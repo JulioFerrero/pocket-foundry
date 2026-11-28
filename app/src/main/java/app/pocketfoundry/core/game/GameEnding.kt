@@ -41,21 +41,38 @@ object GameEnding {
     }
 
     /**
-     * Android killed the game for memory while it had High sprites: the sprites' doing more than the driver's, so the
-     * next game loads Medium ones on the same driver instead of passing it over. A Xiaomi 15 lost Turnip that way after
-     * 136 minutes at 60 FPS on it, for one load with 593 MB free, and played the same sprites on Phone's OpenGL ES.
-     * With Medium already, the driver is passed over as for any failure.
+     * A game with High sprites that ended in a way the phone's memory explains: the sprites' doing more than the
+     * driver's, so the next game loads Medium ones on the same driver instead of passing it over. That's an end
+     * Android said was for memory ([forMemory]), whenever it came, or, while the game loaded its sprites and their
+     * textures, the most memory it takes, one that may have been ([maybeMemory]): the driver lost the GPU, or Android
+     * closed the app and didn't say it was for memory. With Medium already, the driver is passed over as for any
+     * failure.
+     *
+     * A Xiaomi 15 lost Turnip for memory after 136 minutes at 60 FPS on it, for one load with 593 MB free, and played the
+     * same sprites on Phone's OpenGL ES. A Redmi K50i's Phone's Vulkan lost the GPU loading High sprites with 1 GB free,
+     * and played Medium ones. A OnePlus Ace 3 Pro's ColorOS closed the app loading High sprites six times with 2-4 GB
+     * free, as "OTHER" ("o-kill").
      */
-    fun lowersSprites(failure: Failure?, sprites: String) = failure == Failure.OUT_OF_MEMORY && sprites == Settings.HIGH
+    fun lowersSprites(sprites: String, stage: Stage?, forMemory: Boolean, maybeMemory: Boolean) =
+        sprites == Settings.HIGH && (forMemory || maybeMemory && stage in LOADING)
+
+    /** The game failed: was it for memory, or may it have been (lowersSprites)? */
+    fun lowersSprites(sprites: String, stage: Stage?, failure: Failure?) =
+        lowersSprites(sprites, stage, forMemory = failure == Failure.OUT_OF_MEMORY,
+                      maybeMemory = failure == Failure.LOST_GPU)
 
     /** "The phone ran out of memory loading sprites. The next game loads Medium sprites." */
-    fun spritesLowered(stage: Stage?) =
-        listOfNotNull("The phone ran out of memory", stage?.words).joinToString(" ") +
-            ". The next game loads Medium sprites."
+    fun spritesLowered(ended: String) = "$ended The next game loads Medium sprites."
 
-    /** "PanVK-kbase lost the GPU loading textures." */
+    /**
+     * "PanVK-kbase lost the GPU loading textures." Out of memory, it's "The phone ran out of memory loading sprites.":
+     * Android's killer, short of the phone's memory, not the driver.
+     */
     fun sentence(driverName: String, failure: Failure, stage: Stage?) =
-        listOfNotNull(driverName, failure.words, stage?.words).joinToString(" ") + "."
+        listOfNotNull(if (failure == Failure.OUT_OF_MEMORY) "The phone" else driverName, failure.words, stage?.words)
+            .joinToString(" ") + "."
+
+    private val LOADING = setOf(Stage.SPRITES, Stage.TEXTURES)
 
     /** How far the game whose log is [log] got. Factorio says so early: a long log of errors isn't read whole. */
     fun stage(log: File): Stage = stage(head(log))

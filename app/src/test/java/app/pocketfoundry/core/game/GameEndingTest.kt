@@ -54,17 +54,27 @@ class GameEndingTest {
         assertTrue(GameEnding.gameError("   1.000 Error Util.cpp:81: " + "x".repeat(300))!!.endsWith("…"))
     }
 
-    @Test fun `out of memory with High sprites lowers them, with Medium or for anything else the driver goes`() {
-        assertTrue(GameEnding.lowersSprites(Failure.OUT_OF_MEMORY, Settings.HIGH))
-        assertFalse(GameEnding.lowersSprites(Failure.OUT_OF_MEMORY, Settings.MEDIUM))
-        assertFalse(GameEnding.lowersSprites(Failure.LOST_GPU, Settings.HIGH))
-        assertFalse(GameEnding.lowersSprites(null, Settings.HIGH))
-        assertEquals("The phone ran out of memory loading sprites. The next game loads Medium sprites.",
-                     GameEnding.spritesLowered(Stage.SPRITES))
+    @Test fun `out of memory with High sprites lowers them whenever, a lost GPU only while they load`() {
+        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.PLAYING, Failure.OUT_OF_MEMORY))
+        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, Failure.LOST_GPU))
+        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.TEXTURES, Failure.LOST_GPU))
+        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.PLAYING, Failure.LOST_GPU))
+        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.STARTING, Failure.LOST_GPU))
     }
 
-    @Test fun `in a sentence`() {
+    @Test fun `with Medium sprites, a crash or no failure, the driver goes as before`() {
+        assertFalse(GameEnding.lowersSprites(Settings.MEDIUM, Stage.SPRITES, Failure.OUT_OF_MEMORY))
+        assertFalse(GameEnding.lowersSprites(Settings.MEDIUM, Stage.SPRITES, Failure.LOST_GPU))
+        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, Failure.CRASHED))
+        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, null))
+    }
+
+    @Test fun `in a sentence, out of memory the phone's`() {
         assertEquals("PanVK-kbase lost the GPU loading textures.",
                      GameEnding.sentence("PanVK-kbase", Failure.LOST_GPU, Stage.TEXTURES))
+        assertEquals("The phone ran out of memory loading sprites.",
+                     GameEnding.sentence("Zink + Turnip", Failure.OUT_OF_MEMORY, Stage.SPRITES))
+        assertEquals("Phone's Vulkan lost the GPU loading sprites. The next game loads Medium sprites.",
+                     GameEnding.spritesLowered(GameEnding.sentence("Phone's Vulkan", Failure.LOST_GPU, Stage.SPRITES)))
     }
 }

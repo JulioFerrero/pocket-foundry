@@ -134,7 +134,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
             val exit = it.exit ?: return@let it.closedBy
             when {
                 it.noWindow -> driverDidntStart(it.driver)
-                it.spritesLowered -> GameEnding.spritesLowered(it.stage)
                 it.failure != null -> driverFailed(it)
                 else -> it.gameError ?: "Factorio stopped unexpectedly (${exit.status}). See Logs."
             }
@@ -160,6 +159,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         val failure = ending.failure ?: return "The graphics driver failed. See Logs."
         val what = GameEnding.sentence(Drivers.find(launcher, ending.driver)?.name ?: "The graphics driver",
                                        failure, ending.stage)
+        if (ending.spritesLowered) return GameEnding.spritesLowered(what)
         val next = Drivers.chosen(launcher)
         if (next != ending.driver) return "$what Next game: ${Drivers.find(launcher, next)?.name ?: next}."
         val gles = Drivers.all(launcher).firstOrNull { it.entry?.kind == Catalog.Kind.GLES && it.id != next }

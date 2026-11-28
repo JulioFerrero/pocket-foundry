@@ -2,11 +2,14 @@ package app.pocketfoundry.core.game
 
 import android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
 import android.app.ApplicationExitInfo.REASON_LOW_MEMORY
+import android.app.ApplicationExitInfo.REASON_OTHER
 import android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED
 import android.app.ApplicationExitInfo.REASON_SIGNALED
 import android.app.ApplicationExitInfo.REASON_USER_REQUESTED
 import app.pocketfoundry.core.game.GameEnding.Stage
 import app.pocketfoundry.core.game.LastRun.Exit
+import app.pocketfoundry.core.system.Settings
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -57,5 +60,21 @@ class LastRunTest {
         assertTrue(line, line.endsWith("; this phone doesn't report low-memory kills)"))
         // A low-memory kill reported as one needs no such note.
         assertTrue(!LastRun.line(exit(REASON_LOW_MEMORY, reported = false), 36, null).contains("doesn't report"))
+    }
+
+    @Test fun `Android closing the app for memory with High sprites lowers them, whenever`() {
+        // A Galaxy Tab S9 at 2560x1600, three times.
+        assertTrue(LastRun.lowersSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, Settings.HIGH))
+        assertTrue(LastRun.lowersSprites(exit(REASON_LOW_MEMORY), Stage.PLAYING, Settings.HIGH))
+        assertFalse(LastRun.lowersSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, Settings.MEDIUM))
+    }
+
+    @Test fun `closed without a word of memory, it lowers them only while they load`() {
+        // A OnePlus Ace 3 Pro's ColorOS, and a Redmi K50i that kept no record.
+        assertTrue(LastRun.lowersSprites(exit(REASON_OTHER, description = "[UNKNOWN] o-kill(109)"), Stage.SPRITES,
+                                         Settings.HIGH))
+        assertTrue(LastRun.lowersSprites(null, Stage.TEXTURES, Settings.HIGH))
+        assertFalse(LastRun.lowersSprites(exit(REASON_OTHER), Stage.PLAYING, Settings.HIGH))
+        assertFalse(LastRun.lowersSprites(exit(REASON_CRASH_NATIVE, 11), Stage.SPRITES, Settings.HIGH))
     }
 }

@@ -43,8 +43,8 @@ object Session {
      * [exit] is Factorio's when it failed, null after a normal quit. [noWindow] says it never opened its window: the
      * graphics driver didn't start. [failure]: the driver failed it later, at [stage]. [closedBy]: the app went with
      * it, said in a sentence (LastRun). [gameError]: Factorio stopped by itself, for a mod or the headless build, in
-     * its words (GameEnding.gameError). [spritesLowered]: Android killed it for memory with High sprites, and the next
-     * game loads Medium ones on the same driver (GameEnding.lowersSprites).
+     * its words (GameEnding.gameError). [spritesLowered]: it ended with High sprites in a way the phone's memory
+     * explains, and the next game loads Medium ones on the same driver (GameEnding.lowersSprites).
      */
     class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean,
                  val failure: GameEnding.Failure? = null, val stage: GameEnding.Stage? = null,
@@ -434,9 +434,9 @@ object Session {
         val failure = if (failed && !noWindow) GameEnding.failure(game.deviceLost, exit.signal, log) else null
         val stage = failure?.let { GameEnding.stage(log) }
         val settings = Settings(context)
-        val spritesLowered = GameEnding.lowersSprites(failure, settings.spriteQuality)
+        val spritesLowered = GameEnding.lowersSprites(settings.spriteQuality, stage, failure)
         if (spritesLowered) settings.spriteQuality = Settings.MEDIUM
-        if (spritesLowered) ScreenLog.add("the phone ran out of memory with High sprites, ${stage?.words}: " +
+        if (spritesLowered) ScreenLog.add("the game ${failure?.words} with High sprites, ${stage?.words}: " +
                                           "the next game loads Medium sprites on the same driver")
         else if (failure != null) ScreenLog.add("the driver ${failure.words}, ${stage?.words}: the next game passes it over")
         // Stopped by itself with an error of its own: a mod or the headless build, which no driver would change.
@@ -460,8 +460,9 @@ object Session {
                                         (SystemClock.elapsedRealtime() - game.startedAt) / 1000)
         val result = if (quitLoading != null) GameResults.Outcome.QUIT_LOADING else outcome?.let(GameResults.Outcome::of)
         if (result != null) {
-            val words = quitLoading ?: GameEnding.spritesLowered(stage).takeIf { spritesLowered } ?: failure?.let {
+            val words = quitLoading ?: failure?.let {
                 GameEnding.sentence(Drivers.find(context, game.driver)?.name ?: game.driver, it, stage)
+                    .let { ended -> if (spritesLowered) GameEnding.spritesLowered(ended) else ended }
             } ?: gameError
             GameResults.finish(context, Paths(context), game.driver, result, words)
         }

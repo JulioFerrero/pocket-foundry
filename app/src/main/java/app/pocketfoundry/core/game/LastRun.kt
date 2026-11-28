@@ -58,14 +58,27 @@ object LastRun {
         val exit = lastExit(context, opened)
         val stage = if (launched) GameEnding.stage(paths.gameLog) else null
         val memory = runCatching { paths.lastMemory.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+        val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
+        val settings = Settings(context)
+        val spritesLowered = ended != null && lowersSprites(exit, stage, settings.spriteQuality)
+        if (spritesLowered) settings.spriteQuality = Settings.MEDIUM
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
-                           line(exit, Build.VERSION.SDK_INT, memory) + if (quit) " · after the game was swiped away" else "")
-        if (quit) return null
-        return sentence(exit, Build.VERSION.SDK_INT, stage)?.let {
-            Session.Ending(driver, null, false, closedBy = it,
-                           closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY)
+                           line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
+                               if (spritesLowered) " · the next game loads Medium sprites on the same driver" else "")
+        return ended?.let {
+            Session.Ending(driver, null, false, closedBy = if (spritesLowered) GameEnding.spritesLowered(it) else it,
+                           closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
+                           spritesLowered = spritesLowered)
         }
     }
+
+    /**
+     * Android closed the app, the game with it, with High sprites: for memory, or without saying, as a phone that doesn't
+     * report its memory kills does, or its maker's own killer (GameEnding.lowersSprites). Its own crash isn't memory.
+     */
+    internal fun lowersSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: String) =
+        GameEnding.lowersSprites(sprites, stage, forMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
+                                 maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
 
     /** What Android kept of the app's last end: none before Android 11. [rssKb]: the app's own memory then. */
     internal class Exit(val reason: Int, val status: Int, val description: String?, val rssKb: Long,
