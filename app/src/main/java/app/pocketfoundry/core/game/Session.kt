@@ -326,13 +326,16 @@ object Session {
         // Before the game's config and its UI scale, which follow the graphics and resolution.
         if (!testing) Drivers.useSpeedTest(context, driver)
         val atlasCache = Settings(context).fastStart && applied.keepsCache
-        AtlasCache.prepare(context, paths, DriverCheck.cacheMaker(context, driver), atlasCache)
-        FactorioConfig.write(context, paths, keyboard,
-                             Drivers.compression(paths, driver, applied.gpuCompression, applied.environment),
+        val low = Settings(context).spriteQuality == Settings.LOW
+        val maker = DriverCheck.cacheMaker(context, driver)
+        AtlasCache.prepare(context, paths, if (low) LowSprites.cacheMaker(maker) else maker, atlasCache)
+        val compression = Drivers.compression(paths, driver, applied.gpuCompression, applied.environment)
+        FactorioConfig.write(context, paths, keyboard, if (low) LowSprites.compression(compression) else compression,
                              atlasCache, Route.of(paths, driver) == Route.MOBILEGLUES)
+        val launched = if (low) LowSprites.over(applied.environment, paths.lowSprites.path) else applied.environment
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         val started = Program.start(paths, command, paths.gameLog,
-                                    Sdl.environment(paths) + applied.environment +
+                                    Sdl.environment(paths) + launched +
                                         ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
                                     Route.of(paths, driver).libraryPath(paths, driver))
         LastRun.launched(context, driver)

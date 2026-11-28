@@ -22,6 +22,7 @@ find $USR/lib -maxdepth 1 -type l -name '*.so' -delete
 cp -a $MESA/share/. $USR/share/
 
 cp "$OUT/programs$PREFIX"/bin/* $USR/bin/
+cp "$OUT/programs$PREFIX"/lib/* $USR/lib/
 cp -a "$OUT/hybris$PREFIX/lib/hybris" $USR/lib/
 
 # Stand-ins for two libraries that Vulkan drivers link but never use here (see the .c files).

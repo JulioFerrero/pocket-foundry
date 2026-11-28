@@ -89,7 +89,12 @@ class Settings(context: Context) {
     companion object {
         const val HIGH = "high"
         const val MEDIUM = "medium"
-        val SPRITE_QUALITIES = listOf(HIGH, MEDIUM)
+        /** Factorio's Medium at half the size, on any driver (LowSprites). */
+        const val LOW = "low"
+        val SPRITE_QUALITIES = listOf(HIGH, MEDIUM, LOW)
+
+        /** What Factorio is told: it has High and Medium, and Low is its Medium made smaller under it. */
+        fun gameQuality(spriteQuality: String) = if (spriteQuality == LOW) MEDIUM else spriteQuality
         val FRAME_RATES = listOf(30, 60)
         val TRACKPAD_SPEEDS = listOf(100, 150, 200, 300)
         const val ASK = "ask"

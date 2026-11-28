@@ -28,6 +28,8 @@ class Paths(val files: File, nativeLibs: File) {
     val drirc = File(prefix, "share/drirc.d")
     /** libhybris and its Vulkan layers (runtime/hybris). */
     val hybris = File(lib, "hybris")
+    /** Low sprites' layer in front of the driver's OpenGL (runtime/programs/pocketfoundry-low.c). */
+    val lowSprites = File(lib, "libpocketfoundry-low.so")
     val hybrisIcd = File(hybris, "hybris_icd.json")
 
     fun program(name: String) = File(prefix, "bin/$name")

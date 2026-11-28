@@ -76,7 +76,7 @@ object FactorioConfig {
             config = setIni(config, "interface", "ui-scale-mode", "manual-display-points")
             config = setIni(config, "interface", "custom-proportional-ui-scale", "1.25")
         }
-        config = setIni(config, "graphics", "graphics-quality", spriteQuality)
+        config = setIni(config, "graphics", "graphics-quality", Settings.gameQuality(spriteQuality))
         for (key in listOf("gpu-accelerated-compression", "gpu-accelerated-mipmap-compression"))
             config = setIni(config, "graphics", key, (compression == Compression.GPU).toString())
         if (textures != null) config = setIni(config, "graphics", "texture-compression-level", textures)

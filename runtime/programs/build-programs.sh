@@ -11,5 +11,9 @@ $CC -O2 -Wall -o "$BIN/pocketfoundry-speedtest" "$RUNTIME/programs/pocketfoundry
 SDL=$OUT/sdl$PREFIX
 $CC -O2 -Wall -DSPEEDTEST_SDL -o "$BIN/pocketfoundry-speedtest-sdl" "$RUNTIME/programs/pocketfoundry-speedtest.c" \
     -I"$SDL/include" -L"$SDL/lib" -lSDL3 -lm
-$STRIP "$BIN"/*
+# Low sprites, laid in front of any driver's OpenGL (pocketfoundry-low.c).
+mkdir -p "$OUT/programs$PREFIX/lib"
+$CC -O2 -Wall -shared -fPIC -o "$OUT/programs$PREFIX/lib/libpocketfoundry-low.so" "$RUNTIME/programs/pocketfoundry-low.c" \
+    -ldl -lpthread
+$STRIP "$BIN"/* "$OUT/programs$PREFIX/lib"/*
 echo "built: $(file -b "$BIN/pocketfoundry-wm")"

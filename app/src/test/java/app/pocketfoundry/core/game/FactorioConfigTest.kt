@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.game
 
 import app.pocketfoundry.core.drivers.Drivers.Compression
+import app.pocketfoundry.core.system.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,6 +76,15 @@ class FactorioConfigTest {
         assertEquals("true", value(config, "graphics", "gpu-accelerated-compression"))
         assertEquals("true", value(config, "graphics", "gpu-accelerated-mipmap-compression"))
         assertEquals("normal", value(config, "graphics", "graphics-quality"))
+    }
+
+    @Test fun `Low sprites tell Factorio Medium, its own sprites the layer makes smaller`() {
+        val low = FactorioConfig.update("", "/game/data", "/game/write", false, Settings.LOW, Compression.CPU, null, null,
+                                        true)
+        assertEquals("medium", value(low, "graphics", "graphics-quality"))
+        val high = FactorioConfig.update("", "/game/data", "/game/write", false, Settings.HIGH, Compression.CPU, null,
+                                         null, true)
+        assertEquals("high", value(high, "graphics", "graphics-quality"))
     }
 
     @Test fun `the player's other settings and the version header stay`() {

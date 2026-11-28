@@ -133,7 +133,9 @@ still works as the mouse too.
   phone. The two below it, the lowest marked CPU, keep the same view with fewer pixels.
 - **Frame rate** capped at 30 or 60 FPS; the game keeps 60 updates a second.
 - **A frame** round the game, which keeps the screen's rounded corners off its menus.
-- **Sprite quality:** Medium takes about 700 MB off the phone's shared memory, for very big saves or Mali GPUs.
+- **Sprite quality:** Medium takes about 700 MB off the phone's shared memory, for very big saves or Mali GPUs. Low
+  keeps Medium's sprites at half their size, a quarter of their memory, a little softer: for a phone Android closes
+  the game on. It works on every driver; the first start with it builds the sprites again.
 - **Graphics:** Light turns off Factorio's smoke, clouds, decoratives, particles, shadows and terrain effects, which
   roughly halves what the phone draws. Full puts them back.
 - **Driver:** see [Phones and drivers](phones.md).
