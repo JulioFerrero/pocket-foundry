@@ -4,7 +4,6 @@ import app.pocketfoundry.core.game.GameEnding.Failure
 import app.pocketfoundry.core.game.GameEnding.Stage
 import app.pocketfoundry.core.system.Settings
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,19 +53,21 @@ class GameEndingTest {
         assertTrue(GameEnding.gameError("   1.000 Error Util.cpp:81: " + "x".repeat(300))!!.endsWith("…"))
     }
 
-    @Test fun `out of memory with High sprites lowers them whenever, a lost GPU only while they load`() {
-        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.PLAYING, Failure.OUT_OF_MEMORY))
-        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, Failure.LOST_GPU))
-        assertTrue(GameEnding.lowersSprites(Settings.HIGH, Stage.TEXTURES, Failure.LOST_GPU))
-        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.PLAYING, Failure.LOST_GPU))
-        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.STARTING, Failure.LOST_GPU))
+    @Test fun `out of memory lowers the sprites a step whenever, a lost GPU only while they load`() {
+        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.PLAYING, Failure.OUT_OF_MEMORY))
+        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, Failure.LOST_GPU))
+        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.TEXTURES, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.PLAYING, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.STARTING, Failure.LOST_GPU))
     }
 
-    @Test fun `with Medium sprites, a crash or no failure, the driver goes as before`() {
-        assertFalse(GameEnding.lowersSprites(Settings.MEDIUM, Stage.SPRITES, Failure.OUT_OF_MEMORY))
-        assertFalse(GameEnding.lowersSprites(Settings.MEDIUM, Stage.SPRITES, Failure.LOST_GPU))
-        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, Failure.CRASHED))
-        assertFalse(GameEnding.lowersSprites(Settings.HIGH, Stage.SPRITES, null))
+    @Test fun `Medium goes to Low, and Low, a crash or no failure passes the driver over as before`() {
+        // A 3.7 GB Redmi 12C ran out of memory loading Space Age's Medium sprites.
+        assertEquals(Settings.LOW, GameEnding.lowerSprites(Settings.MEDIUM, Stage.SPRITES, Failure.OUT_OF_MEMORY))
+        assertEquals(Settings.LOW, GameEnding.lowerSprites(Settings.MEDIUM, Stage.SPRITES, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(Settings.LOW, Stage.SPRITES, Failure.OUT_OF_MEMORY))
+        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, Failure.CRASHED))
+        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, null))
     }
 
     @Test fun `in a sentence, out of memory the phone's`() {
@@ -74,7 +75,8 @@ class GameEndingTest {
                      GameEnding.sentence("PanVK-kbase", Failure.LOST_GPU, Stage.TEXTURES))
         assertEquals("The phone ran out of memory loading sprites.",
                      GameEnding.sentence("Zink + Turnip", Failure.OUT_OF_MEMORY, Stage.SPRITES))
-        assertEquals("Phone's Vulkan lost the GPU loading sprites. The next game loads Medium sprites.",
-                     GameEnding.spritesLowered(GameEnding.sentence("Phone's Vulkan", Failure.LOST_GPU, Stage.SPRITES)))
+        assertEquals("Phone's Vulkan lost the GPU loading sprites. The next game loads Low sprites.",
+                     GameEnding.spritesLowered(GameEnding.sentence("Phone's Vulkan", Failure.LOST_GPU, Stage.SPRITES),
+                                               Settings.LOW))
     }
 }

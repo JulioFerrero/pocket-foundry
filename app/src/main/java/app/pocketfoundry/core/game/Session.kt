@@ -43,13 +43,14 @@ object Session {
      * [exit] is Factorio's when it failed, null after a normal quit. [noWindow] says it never opened its window: the
      * graphics driver didn't start. [failure]: the driver failed it later, at [stage]. [closedBy]: the app went with
      * it, said in a sentence (LastRun). [gameError]: Factorio stopped by itself, for a mod or the headless build, in
-     * its words (GameEnding.gameError). [spritesLowered]: it ended with High sprites in a way the phone's memory
-     * explains, and the next game loads Medium ones on the same driver (GameEnding.lowersSprites).
+     * its words (GameEnding.gameError). [spritesLoweredTo]: it ended in a way the phone's memory explains, and the
+     * next game loads these sprites, a step lower, on the same driver (GameEnding.lowerSprites).
      */
     class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean,
                  val failure: GameEnding.Failure? = null, val stage: GameEnding.Stage? = null,
                  val closedBy: String? = null, private val closedForMemory: Boolean = false,
-                 val gameError: String? = null, val spritesLowered: Boolean = false) {
+                 val gameError: String? = null, val spritesLoweredTo: String? = null) {
+        val spritesLowered get() = spritesLoweredTo != null
         /** Android, or its low-memory killer, ended the game for memory. */
         val outOfMemory get() = closedForMemory || failure == GameEnding.Failure.OUT_OF_MEMORY
     }
@@ -437,19 +438,20 @@ object Session {
         val failure = if (failed && !noWindow) GameEnding.failure(game.deviceLost, exit.signal, log) else null
         val stage = failure?.let { GameEnding.stage(log) }
         val settings = Settings(context)
-        val spritesLowered = GameEnding.lowersSprites(settings.spriteQuality, stage, failure)
-        if (spritesLowered) settings.spriteQuality = Settings.MEDIUM
-        if (spritesLowered) ScreenLog.add("the game ${failure?.words} with High sprites, ${stage?.words}: " +
-                                          "the next game loads Medium sprites on the same driver")
-        else if (failure != null) ScreenLog.add("the driver ${failure.words}, ${stage?.words}: the next game passes it over")
+        val lowered = GameEnding.lowerSprites(settings.spriteQuality, stage, failure)
+        if (lowered != null) {
+            ScreenLog.add("the game ${failure?.words} with ${Settings.spriteName(settings.spriteQuality)} sprites, " +
+                          "${stage?.words}: the next game loads ${Settings.spriteName(lowered)} sprites on the same driver")
+            settings.spriteQuality = lowered
+        } else if (failure != null) ScreenLog.add("the driver ${failure.words}, ${stage?.words}: the next game passes it over")
         // Stopped by itself with an error of its own: a mod or the headless build, which no driver would change.
         val gameError = if (failed && !noWindow && failure == null) GameEnding.gameError(log) else null
         lastGame = Ending(game.driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
-                          spritesLowered = spritesLowered)
+                          spritesLoweredTo = lowered)
         val outcome = when {
             game.testing -> null
             noWindow -> Drivers.Outcome.DIDNT_START
-            spritesLowered -> Drivers.Outcome.STOPPED
+            lowered != null -> Drivers.Outcome.STOPPED
             failure != null -> Drivers.Outcome.FAILED
             failed -> Drivers.Outcome.STOPPED
             game.windowOpened -> Drivers.Outcome.RAN
@@ -465,7 +467,7 @@ object Session {
         if (result != null) {
             val words = quitLoading ?: failure?.let {
                 GameEnding.sentence(Drivers.find(context, game.driver)?.name ?: game.driver, it, stage)
-                    .let { ended -> if (spritesLowered) GameEnding.spritesLowered(ended) else ended }
+                    .let { ended -> lowered?.let { GameEnding.spritesLowered(ended, it) } ?: ended }
             } ?: gameError
             GameResults.finish(context, Paths(context), game.driver, result, words)
         }

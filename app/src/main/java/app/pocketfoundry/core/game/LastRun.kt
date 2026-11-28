@@ -60,25 +60,26 @@ object LastRun {
         val memory = runCatching { paths.lastMemory.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
         val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
         val settings = Settings(context)
-        val spritesLowered = ended != null && lowersSprites(exit, stage, settings.spriteQuality)
-        if (spritesLowered) settings.spriteQuality = Settings.MEDIUM
+        val lowered = if (ended != null) lowerSprites(exit, stage, settings.spriteQuality) else null
+        if (lowered != null) settings.spriteQuality = lowered
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
-                               if (spritesLowered) " · the next game loads Medium sprites on the same driver" else "")
+                               (lowered?.let { " · the next game loads ${Settings.spriteName(it)} sprites on the same driver" } ?: ""))
         return ended?.let {
-            Session.Ending(driver, null, false, closedBy = if (spritesLowered) GameEnding.spritesLowered(it) else it,
+            Session.Ending(driver, null, false, closedBy = lowered?.let { to -> GameEnding.spritesLowered(it, to) } ?: it,
                            closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
-                           spritesLowered = spritesLowered)
+                           spritesLoweredTo = lowered)
         }
     }
 
     /**
-     * Android closed the app, the game with it, with High sprites: for memory, or without saying, as a phone that doesn't
-     * report its memory kills does, or its maker's own killer (GameEnding.lowersSprites). Its own crash isn't memory.
+     * Android closed the app, the game with it: for memory, or without saying, as a phone that doesn't report its memory
+     * kills does, or its maker's own killer. The sprites a step lower (GameEnding.lowerSprites), or null. Its own crash
+     * isn't memory.
      */
-    internal fun lowersSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: String) =
-        GameEnding.lowersSprites(sprites, stage, forMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
-                                 maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
+    internal fun lowerSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: String) =
+        GameEnding.lowerSprites(sprites, stage, forMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
+                                maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
 
     /** What Android kept of the app's last end: none before Android 11. [rssKb]: the app's own memory then. */
     internal class Exit(val reason: Int, val status: Int, val description: String?, val rssKb: Long,

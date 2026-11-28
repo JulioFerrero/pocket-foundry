@@ -41,28 +41,29 @@ object GameEnding {
     }
 
     /**
-     * A game with High sprites that ended in a way the phone's memory explains: the sprites' doing more than the
-     * driver's, so the next game loads Medium ones on the same driver instead of passing it over. That's an end
-     * Android said was for memory ([forMemory]), whenever it came, or, while the game loaded its sprites and their
-     * textures, the most memory it takes, one that may have been ([maybeMemory]): the driver lost the GPU, or Android
-     * closed the app and didn't say it was for memory. With Medium already, the driver is passed over as for any
-     * failure.
+     * The sprites the next game loads after one that ended in a way the phone's memory explains: the sprites' doing
+     * more than the driver's, so the next game loads them a step lower (Medium from High, Low from Medium) on the same
+     * driver instead of passing it over. That's an end Android said was for memory ([forMemory]), whenever it came, or,
+     * while the game loaded its sprites and their textures, the most memory it takes, one that may have been
+     * ([maybeMemory]): the driver lost the GPU, or Android closed the app and didn't say it was for memory. Null: no
+     * such end, or Low already, and the driver is passed over as for any failure.
      *
      * A Xiaomi 15 lost Turnip for memory after 136 minutes at 60 FPS on it, for one load with 593 MB free, and played the
      * same sprites on Phone's OpenGL ES. A Redmi K50i's Phone's Vulkan lost the GPU loading High sprites with 1 GB free,
      * and played Medium ones. A OnePlus Ace 3 Pro's ColorOS closed the app loading High sprites six times with 2-4 GB
-     * free, as "OTHER" ("o-kill").
+     * free, as "OTHER" ("o-kill"). A 3.7 GB Redmi 12C ran out of memory loading Space Age's Medium sprites on Phone's
+     * OpenGL ES, and a Galaxy S21 FE High ones on Turnip twice: Low is a quarter of their atlases' memory.
      */
-    fun lowersSprites(sprites: String, stage: Stage?, forMemory: Boolean, maybeMemory: Boolean) =
-        sprites == Settings.HIGH && (forMemory || maybeMemory && stage in LOADING)
+    fun lowerSprites(sprites: String, stage: Stage?, forMemory: Boolean, maybeMemory: Boolean): String? =
+        Settings.lower(sprites)?.takeIf { forMemory || maybeMemory && stage in LOADING }
 
-    /** The game failed: was it for memory, or may it have been (lowersSprites)? */
-    fun lowersSprites(sprites: String, stage: Stage?, failure: Failure?) =
-        lowersSprites(sprites, stage, forMemory = failure == Failure.OUT_OF_MEMORY,
-                      maybeMemory = failure == Failure.LOST_GPU)
+    /** The game failed: was it for memory, or may it have been (lowerSprites)? */
+    fun lowerSprites(sprites: String, stage: Stage?, failure: Failure?) =
+        lowerSprites(sprites, stage, forMemory = failure == Failure.OUT_OF_MEMORY,
+                     maybeMemory = failure == Failure.LOST_GPU)
 
-    /** "The phone ran out of memory loading sprites. The next game loads Medium sprites." */
-    fun spritesLowered(ended: String) = "$ended The next game loads Medium sprites."
+    /** "The phone ran out of memory loading sprites. The next game loads Low sprites." */
+    fun spritesLowered(ended: String, to: String) = "$ended The next game loads ${Settings.spriteName(to)} sprites."
 
     /**
      * "PanVK-kbase lost the GPU loading textures." Out of memory, it's "The phone ran out of memory loading sprites.":

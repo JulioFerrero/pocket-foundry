@@ -19,10 +19,10 @@ phones need nothing from you. **Settings -> Driver** shows the one in use and le
 | GPUs without Vulkan 1.1 (Adreno 5xx and older) | Phone's OpenGL ES |
 
 If the first one can't play, the app moves on by itself: the next one for your GPU, then Phone's Vulkan, then
-Phone's OpenGL ES (the other way round on the Malis above that get it first), then the CPU. A game with High sprites
-that Android closes for memory, or that ends while its sprites load (the driver loses the GPU, or Android closes the
-app without saying why), is short of memory more than the driver's fault: the next one loads Medium sprites on the
-same driver.
+Phone's OpenGL ES (the other way round on the Malis above that get it first), then the CPU. A game that Android
+closes for memory, or that ends while its sprites load (the driver loses the GPU, or Android closes the app without
+saying why), is short of memory more than the driver's fault: the next one loads its sprites a step lower on the same
+driver, Medium after High and Low after Medium. Only a game already on Low moves on to the next driver.
 
 Where it comes down to Phone's Vulkan and Phone's OpenGL ES, the first start times both, in about 15 seconds, and
 the one that drew faster plays.

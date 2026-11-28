@@ -95,6 +95,13 @@ class Settings(context: Context) {
 
         /** What Factorio is told: it has High and Medium, and Low is its Medium made smaller under it. */
         fun gameQuality(spriteQuality: String) = if (spriteQuality == LOW) MEDIUM else spriteQuality
+
+        /** The sprite quality one step below [spriteQuality]: Medium from High, Low from Medium, none from Low. */
+        fun lower(spriteQuality: String) =
+            SPRITE_QUALITIES.indexOf(spriteQuality).takeIf { it >= 0 }?.let { SPRITE_QUALITIES.getOrNull(it + 1) }
+
+        /** "Medium", as the settings show it. */
+        fun spriteName(spriteQuality: String) = spriteQuality.replaceFirstChar(Char::uppercase)
         val FRAME_RATES = listOf(30, 60)
         val TRACKPAD_SPEEDS = listOf(100, 150, 200, 300)
         const val ASK = "ask"
