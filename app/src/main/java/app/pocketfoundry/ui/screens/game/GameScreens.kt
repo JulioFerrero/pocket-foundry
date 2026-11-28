@@ -28,6 +28,8 @@ import app.pocketfoundry.core.controller.Gamepads
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.game.CpuBoost
 import app.pocketfoundry.core.game.FrameCounter
+import app.pocketfoundry.core.stats.StatsSampler
+import app.pocketfoundry.core.stats.batteryTemperature
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.ui.controller.InputRouter
 import app.pocketfoundry.ui.controller.PointerGestures
@@ -108,7 +110,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         CpuBoost.start(activity)
         val screen = screens[activity]
         screen?.border?.apply()
-        screen?.showFps(activity)
+        screen?.showOverlay(activity)
         if (editorRequested) {
             editorRequested = false
             screen?.view?.startEditing()
@@ -136,8 +138,10 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
 private class GameScreen(activity: MainActivity) {
     private val input = Session.input
     private val settings = Settings(activity)
-    private val fps = FpsCounterView(activity, FrameCounter(Paths(activity).frames)).apply { keys = input == Input.KEYS }
-    val view = ControllerView(activity, input, fps) { fps.sprites = it }
+    private val overlay = OverlayView(activity, StatsSampler(FrameCounter(Paths(activity).frames), gamePid = { Session.gamePid },
+                                                             temperature = { batteryTemperature(activity.applicationContext) }))
+        .apply { keys = input == Input.KEYS }
+    val view = ControllerView(activity, input, overlay) { overlay.sprites = it }
     private val gestures = PointerGestures(activity, padMode = input == Input.PAD) {
         if (settings.vibration) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
@@ -147,10 +151,10 @@ private class GameScreen(activity: MainActivity) {
 
     init {
         activity.addContentView(view, ViewGroup.LayoutParams(MATCH, MATCH))
-        activity.addContentView(fps, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                              ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                              Gravity.TOP or Gravity.START))
-        fps.shown = false
+        activity.addContentView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                  ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                  Gravity.TOP or Gravity.START))
+        overlay.shown = false
         view.onKeyboard = { activity.lorieView.toggleKeyboardVisible() }
         if (input == Input.KEYS) {
             val keys = KeyOut { code, down ->
@@ -161,10 +165,10 @@ private class GameScreen(activity: MainActivity) {
             view.keyOut = keys
             gestures.out = view.gestureOut
             // A window filling the screen: the cursor leaves it as it opens and after each tap, so no tooltip of what
-            // it was on stays; the FPS counter steps off the window's title.
+            // it was on stays; the overlay steps off the window's title.
             gestures.parkAfterTap = { view.windowOpen }
             view.onSetShown = {
-                fps.aside = it == KeySets.WINDOW
+                overlay.aside = it == KeySets.WINDOW
                 if (it == KeySets.WINDOW) gestures.parkCursor()
             }
         }
@@ -173,11 +177,15 @@ private class GameScreen(activity: MainActivity) {
                                                panelOpen = { view.panelOpen }, closePanel = view::closePanel)
     }
 
-    /** The FPS counter, on or off as Settings has it now: it shows at once, no new game needed. */
-    fun showFps(activity: MainActivity) {
-        fps.shown = settings.overlayStyle != Settings.OVERLAY_OFF
-        fps.border = activity.dpi(settings.border)
-        if (fps.shown) fps.post(fps::place)
+    /** The overlay, its style and stats, as Settings has them now: it shows at once, no new game needed. */
+    fun showOverlay(activity: MainActivity) {
+        val style = settings.overlayStyle
+        overlay.shown = style != Settings.OVERLAY_OFF
+        overlay.border = activity.dpi(settings.border)
+        if (!overlay.shown) return
+        overlay.style = style
+        overlay.stats = settings.overlayStats
+        overlay.post(overlay::place)
     }
 
     fun pause() {

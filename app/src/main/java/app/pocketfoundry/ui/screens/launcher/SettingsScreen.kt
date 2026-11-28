@@ -70,6 +70,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val border = Dropdown(launcher, BORDERS.map { it.second }) {
         settings.border = BORDERS[it].first
     }
+    private val overlayLabel = label(launcher, "", 15f)
+    private val overlayChange = button(launcher, "Change", size = 15f) { OverlayDialog(launcher, ::showOverlay).show() }
     private val frameRate = Choice(launcher, Settings.FRAME_RATES.map { "$it FPS" }) {
         Runtime.setFrameRate(launcher, Settings.FRAME_RATES[it])
     }
@@ -158,9 +160,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
 
     private fun interfacePage() = page(
         dropdownSetting("Border", border),
-        checkSetting("FPS counter", settings.overlayStyle != Settings.OVERLAY_OFF) {
-            settings.overlayStyle = if (it) Settings.PANEL else Settings.OVERLAY_OFF
-        },
+        setting(overlayLabel, FrameLayout(launcher).apply { add(overlayChange, WRAP, 40, Gravity.END) }),
         checkSetting("Pause in background", settings.pauseInBackground) { settings.pauseInBackground = it })
 
     private fun controlsPage() = page(
@@ -218,6 +218,14 @@ class SettingsScreen(private val launcher: LauncherActivity) {
             add(control, controlWidth, controlHeight)
         }
 
+    /** "Overlay  Panel · FPS CPU RAM GPU", or Off. */
+    private fun showOverlay() {
+        val style = settings.overlayStyle
+        val what = if (style == Settings.OVERLAY_OFF) "Off"
+            else style.replaceFirstChar(Char::uppercase) + " · " + settings.overlayStats.joinToString(" ") { it.label }
+        overlayLabel.text = withNote("Overlay", what, Factorio.FAINT)
+    }
+
     /** With the room its atlases take, once Factorio has kept them. */
     private fun showFastStart() {
         val size = paths.atlasCache.length()
@@ -255,6 +263,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         trackpadSpeed.selected = Settings.TRACKPAD_SPEEDS.indexOf(settings.trackpadSpeed).coerceAtLeast(0)
         trackpadSpeedRow.shown = settings.touch != Settings.DIRECT
         longPress.selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0)
+        showOverlay()
         showFastStart()
         note.shown = Session.inGame
         credit.shown = !Session.inGame

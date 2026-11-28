@@ -12,6 +12,7 @@ import android.widget.ImageView
 import app.pocketfoundry.core.controller.Input
 import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.core.stats.StatsSampler
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.background
@@ -21,7 +22,7 @@ import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.edgeToEdge
 import app.pocketfoundry.ui.kit.immersive
 import app.pocketfoundry.ui.kit.shown
-import app.pocketfoundry.ui.screens.game.FpsCounterView
+import app.pocketfoundry.ui.screens.game.OverlayView
 import java.io.File
 
 /**
@@ -42,19 +43,23 @@ class LayoutActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setColorFilter(DIM, PorterDuff.Mode.SRC_ATOP)
         }
-        val fps = FpsCounterView(this, FrameCounter(Paths(this).frames)).apply {
+        // No game: the overlay shows its rows empty, to be placed.
+        val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
+                                                     temperature = { null }, gpuLoad = null)).apply {
             keys = input == Input.KEYS
             shown = settings.overlayStyle != Settings.OVERLAY_OFF
+            style = settings.overlayStyle
+            stats = settings.overlayStats
         }
-        view = ControllerView(this, input, fps) { fps.sprites = it }
+        view = ControllerView(this, input, overlay) { overlay.sprites = it }
         view.onEditorDone = ::finish
         setContentView(FrameLayout(this).apply {
             addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(fps, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                                                   Gravity.TOP or Gravity.START))
         })
-        if (fps.shown) fps.post(fps::place)
+        if (overlay.shown) overlay.post(overlay::place)
         view.startEditing()
         showBackdrop(backdrop)
     }

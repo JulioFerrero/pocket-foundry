@@ -1,6 +1,6 @@
 /*
-  Pocket Foundry's additions to SDL: sound, a gamepad and a frame cap from the Android app, and the game's frames and
-  GPU memory for its overlay.
+  Pocket Foundry's additions to SDL: sound, a gamepad and a frame cap from the Android app, and the game's frames for
+  its overlay.
   The game's glibc process can't load Android's libraries, so sound and gamepad go over Unix sockets.
   Delaying buffer swaps is enough for the cap: Factorio keeps its 60 updates a second and draws fewer frames. At 60 it
   changes nothing in a game, where Factorio draws a frame an update, but menus, the map editor and a paused game draw
@@ -11,10 +11,9 @@
   little-endian int16 value.
   Frames file: "PFF3", then the frames the game has swapped (a little-endian uint32 that wraps), the time of the last
   swap (CLOCK_MONOTONIC nanoseconds, a little-endian int64), a sequence that is odd while the others change, 1 while
-  MediaTek's FPSGO takes the game's frames, the longest time between two swaps in the last whole second (microseconds),
-  and the driver's GPU memory in use and in all (MB, 0 where it doesn't say): little-endian uint32s. Every driver's
-  frames pass here, so the app's overlay is the same whichever one draws, and the time between frames is exact
-  whenever the app looks.
+  MediaTek's FPSGO takes the game's frames, and the longest time between two swaps in the last whole second
+  (microseconds): little-endian uint32s. Every driver's frames pass here, so the app's overlay is the same whichever one
+  draws, and the time between frames is exact whenever the app looks.
   These names and values are the app's too (core/runtime/Sdl.kt, AudioBridge.kt, InputBridge.kt, Settings.kt):
   SourceContractTest checks they agree.
 
@@ -394,67 +393,8 @@ struct FrameStamp
     Uint32 sequence;
     Uint32 phone_boosts; // 1 while MediaTek's FPSGO takes the game's frames (below): the app's Fast CPU steps aside
     Uint32 longest_frame_us; // the longest time between two swaps in the last whole second: the overlay's stutter
-    Uint32 gpu_used_mb;      // POCKETFOUNDRY_GpuMemory's, once a second; 0 where the driver doesn't say
-    Uint32 gpu_total_mb;
     Uint32 unused;
 };
-
-/*
- * The driver's GPU memory in use and in all, in MB, or false where it doesn't say. MobileGlues says through a function
- * of ours it exports (pocket-foundry-drivers' patches), looked up in the library SDL loaded, under the Low sprites
- * layer when that's in front (POCKETFOUNDRY_LOW_GL): the game's own view of video memory stays as it was. Mesa says
- * through GL_NVX_gpu_memory_info, which Zink fills only on Vulkan drivers with VK_EXT_memory_budget (Turnip, RADV):
- * elsewhere it gives all of it as free, which says nothing. Under a current context, as at a swap.
- */
-static bool POCKETFOUNDRY_GpuMemory(Uint32 *used_mb, Uint32 *total_mb)
-{
-    static int way = -1; // -1 not looked yet, 0 none, 1 the exported function, 2 GL_NVX_gpu_memory_info
-    static bool (*exported)(Uint64 *used_bytes, Uint64 *total_bytes);
-    static void (*get_integer)(unsigned int name, int *value);
-
-    if (way < 0) {
-        const char *library = SDL_getenv("POCKETFOUNDRY_LOW_GL");
-        void *handle;
-        if (!library) {
-            library = SDL_getenv("SDL_OPENGL_LIBRARY");
-        }
-        // Only a library already loaded: this takes a reference, given back at once, and SDL's own keeps it loaded.
-        handle = library ? dlopen(library, RTLD_NOW | RTLD_NOLOAD) : NULL;
-        if (handle) {
-            *(void **)&exported = dlsym(handle, "pocketfoundry_gpu_memory");
-            dlclose(handle);
-        }
-        if (exported) {
-            way = 1;
-        } else if (SDL_GL_ExtensionSupported("GL_NVX_gpu_memory_info") &&
-                   (*(SDL_FunctionPointer *)&get_integer = SDL_GL_GetProcAddress("glGetIntegerv")) != NULL) {
-            way = 2;
-        } else {
-            way = 0;
-        }
-    }
-    if (way == 1) {
-        Uint64 used = 0, total = 0;
-        if (!exported(&used, &total) || used == 0) {
-            return false;
-        }
-        *used_mb = (Uint32)(used >> 20);
-        *total_mb = (Uint32)(total >> 20);
-        return true;
-    }
-    if (way == 2) {
-        int total_kb = 0, free_kb = 0;
-        get_integer(0x9048, &total_kb); // GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX
-        get_integer(0x9049, &free_kb);  // GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX
-        if (total_kb <= 0 || free_kb < 0 || free_kb >= total_kb) {
-            return false;
-        }
-        *used_mb = (Uint32)((total_kb - free_kb) >> 10);
-        *total_mb = (Uint32)(total_kb >> 10);
-        return true;
-    }
-    return false;
-}
 
 // MediaTek's FPSGO, below: the device it's told through, -1 before the first swap, FPSGO_NONE without one.
 #define FPSGO_NONE (-2)
@@ -467,7 +407,7 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
     static Sint64 last_ns, second_ns, longest_ns;
     struct timespec now;
     Sint64 now_ns;
-    Uint32 longest_us = 0, gpu_used_mb = 0, gpu_total_mb = 0;
+    Uint32 longest_us = 0;
     bool second;
 
     if (!looked) {
@@ -498,13 +438,10 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         if (!second_ns) {
             second_ns = now_ns;
         }
-        // Once a whole second has gone: its longest frame, and the GPU's memory, asked no more often than that.
+        // Once a whole second has gone: its longest frame.
         second = now_ns - second_ns >= 1000000000;
         if (second) {
             longest_us = (Uint32)SDL_min(longest_ns / 1000, (Sint64)0xFFFFFFFF);
-            if (!POCKETFOUNDRY_GpuMemory(&gpu_used_mb, &gpu_total_mb)) {
-                gpu_used_mb = gpu_total_mb = 0;
-            }
             longest_ns = 0;
             second_ns = now_ns;
         }
@@ -515,8 +452,6 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         __atomic_store_n(&stamp->phone_boosts, fpsgo >= 0 ? 1 : 0, __ATOMIC_RELAXED);
         if (second) {
             __atomic_store_n(&stamp->longest_frame_us, longest_us, __ATOMIC_RELAXED);
-            __atomic_store_n(&stamp->gpu_used_mb, gpu_used_mb, __ATOMIC_RELAXED);
-            __atomic_store_n(&stamp->gpu_total_mb, gpu_total_mb, __ATOMIC_RELAXED);
         }
         __atomic_add_fetch(&stamp->sequence, 1, __ATOMIC_RELEASE);
     }

@@ -4,77 +4,75 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Build
 import android.view.RoundedCorner
 import android.view.View
 import android.widget.FrameLayout
-import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.game.FrameRate
-import app.pocketfoundry.ui.controller.SpriteSet
+import app.pocketfoundry.core.stats.Stat
+import app.pocketfoundry.core.stats.StatsSampler
+import app.pocketfoundry.core.stats.StatsSource
+import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.controller.Movable
 import app.pocketfoundry.ui.controller.Sprite
-import app.pocketfoundry.ui.kit.Factorio
-import app.pocketfoundry.ui.kit.Tone
+import app.pocketfoundry.ui.controller.SpriteSet
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * The FPS counter (Settings): the game's frames a second and a graph of the last ten seconds. It reads the frames our
- * SDL counts (FrameCounter), so every driver shows the same, and the app draws it over the game: the same size at any
- * resolution, clear of rounded corners and cutouts that hid one drawn into the game's corner. The layout editor moves
- * it.
+ * The game screen's overlay (Settings -> Interface -> Overlay): the stats the player picked ([stats], StatsSampler),
+ * drawn in their [style] (OverlayStyle). The app draws it over the game: the same size at any resolution, clear of
+ * rounded corners and cutouts that hid one drawn into the game's corner. The layout editor moves and sizes it. The FPS
+ * alone in the Panel is the FPS counter it grew from, on the controls' rendered panel while they're loaded.
  */
 @SuppressLint("ViewConstructor")
-class FpsCounterView(context: Context, private val counter: FrameCounter) : View(context), Movable {
-    private val rate = FrameRate()
+class OverlayView(context: Context, private val sampler: StatsSource) : View(context), Movable {
     private val density = resources.displayMetrics.density
     /** The game's border, in pixels: its own corner clears it. */
     var border = 0
     private var spot: PointF? = null
-    private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PANEL }
-    private val number = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Factorio.TEXT
-        typeface = Factorio.font(context, 700)
-        textAlign = Paint.Align.RIGHT
-    }
-    private val unit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Factorio.MUTED
-        typeface = Factorio.font(context, 600)
-        textAlign = Paint.Align.RIGHT
-    }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Tone.GREEN.light
-        style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val guide = Paint().apply { color = GUIDE }
+    private val paints = OverlayPaints(context)
+    private var look = OverlayStyle.PANEL
+    private var rows: List<StatsSampler.Row> = emptyList()
     // Set by [sizeTo]: drawn at its size rather than stretched, so the text stays sharp.
     private var scale = 0f
-    /** A dp at this size. */
-    private var unitPx = 0f
     private var boxWidth = 0
     private var boxHeight = 0
-    // Room round the box for the rendered panel's shadow, which falls to the lower right.
+    // Room round the box for the rendered panel's shadow, which falls to the lower right, and the text's.
     private var padLeft = 0
     private var padTop = 0
     private var padRight = 0
     private var padBottom = 0
     private val bitmap = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val graph = RectF()
-    /** The number's column: two digits or "FPS", whichever is wider; it grows only while the rate has three. */
-    private var column = 0f
     private val box = RectF()
-    private val path = Path()
+    private val graph = RectF()
+
+    /** Placed by [place] over the game; false for a preview, which its parent places. */
+    var anchored = true
+    /** One of Settings.OVERLAY_STYLES. */
+    var style: String = Settings.PANEL
+        set(value) {
+            field = value
+            look = OverlayStyle.of(value)
+            resize()
+        }
+    /** What it shows, in order. */
+    var stats: List<Stat>
+        get() = sampler.stats
+        set(value) {
+            sampler.stats = value
+            rows = sampler.rows()
+            resize()
+        }
     /** Out of the way, unseen: over a window that fills the screen, where it covers its title (Mouse & keys). */
     var aside = false
         set(value) {
             field = value
             invalidate()
         }
-    /** Mouse & keys' counter: a block of its keys' slate plastic (fps-panel-k), not the pad's panel. */
+    /** Mouse & keys' look: a block of its keys' slate plastic (fps-panel-k), not the pad's panel. */
     var keys = false
         set(value) {
             field = value
@@ -88,8 +86,10 @@ class FpsCounterView(context: Context, private val counter: FrameCounter) : View
         }
     private val tick = object : Runnable {
         override fun run() {
-            rate.add(counter.sample(), System.nanoTime())
-            invalidate()
+            sampler.tick(System.nanoTime())
+            // Laid out again only when the box's size changes: a new row, a wider number, what's left showing up.
+            rows = sampler.rows()
+            resize()
             postDelayed(this, FrameRate.TICK_MS)
         }
     }
@@ -97,25 +97,32 @@ class FpsCounterView(context: Context, private val counter: FrameCounter) : View
     init {
         isClickable = false
         isFocusable = false
+        rows = sampler.rows()
         sizeTo(1f)
     }
 
     private fun sizeTo(scale: Float) {
         if (scale == this.scale) return
         this.scale = scale
-        unitPx = density * scale
-        number.textSize = 17 * unitPx
-        unit.textSize = 10 * unitPx
-        line.strokeWidth = 1.5f * unitPx
-        guide.strokeWidth = unitPx
-        column = maxOf(number.measureText("00"), unit.measureText("FPS"))
-        boxWidth = (WIDTH_DP * unitPx).roundToInt()
-        boxHeight = (HEIGHT_DP * unitPx).roundToInt()
-        padLeft = (EDGE_DP * unitPx).roundToInt()
+        paints.sizeTo(density * scale)
+        resize()
+    }
+
+    /** The box for the rows it has, in its style: laid out again only when that changes its size. */
+    private fun resize() {
+        val unit = paints.unit
+        val width = look.width(rows, paints).coerceAtLeast(1)
+        val height = look.height(rows, paints).coerceAtLeast(1)
+        padLeft = (EDGE_DP * unit).roundToInt()
         padTop = padLeft
-        padRight = (SHADOW_RIGHT_DP * unitPx).roundToInt()
-        padBottom = (SHADOW_BOTTOM_DP * unitPx).roundToInt()
-        requestLayout()
+        padRight = (SHADOW_RIGHT_DP * unit).roundToInt()
+        padBottom = (SHADOW_BOTTOM_DP * unit).roundToInt()
+        if (width != boxWidth || height != boxHeight) {
+            boxWidth = width
+            boxHeight = height
+            requestLayout()
+            post(::place)
+        }
         invalidate()
     }
 
@@ -147,8 +154,18 @@ class FpsCounterView(context: Context, private val counter: FrameCounter) : View
         place()
     }
 
+    /** Within [maxWidth] by [maxHeight] pixels, shadow room and all, and no bigger than over the game: a preview's size. */
+    fun fit(maxWidth: Int, maxHeight: Int) {
+        paints.sizeTo(density)
+        val width = look.width(rows, paints) + (EDGE_DP + SHADOW_RIGHT_DP) * density
+        val height = look.height(rows, paints) + (EDGE_DP + SHADOW_BOTTOM_DP) * density
+        scale = 0f
+        sizeTo(minOf(1f, maxWidth / width, maxHeight / height))
+    }
+
     /** Where the layout editor put it, kept on screen; otherwise in its own corner. */
     fun place() {
+        if (!anchored) return
         val params = layoutParams as? FrameLayout.LayoutParams ?: return
         val screen = parent as? View ?: return
         val spot = spot
@@ -182,17 +199,18 @@ class FpsCounterView(context: Context, private val counter: FrameCounter) : View
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (aside) return
+        if (aside || rows.isEmpty()) return
         canvas.save()
         canvas.translate(padLeft.toFloat(), padTop.toFloat())
         val suffix = if (keys) "-k" else ""
-        val rendered = sprites?.get("fps-panel$suffix")
-        if (rendered != null) drawRendered(canvas, rendered, sprites?.get("fps-glass$suffix")) else drawPlain(canvas)
+        val rendered = if (look == OverlayStyle.PANEL && rows.size == 1) sprites?.get("fps-panel$suffix") else null
+        if (rendered != null) drawRendered(canvas, rows[0], rendered, sprites?.get("fps-glass$suffix"))
+        else look.draw(canvas, rows, boxWidth.toFloat(), boxHeight.toFloat(), paints)
         canvas.restore()
     }
 
     /** The rendered panel, its display lit with the number and graph at the places its entry gives. */
-    private fun drawRendered(canvas: Canvas, panel: Sprite, glass: Sprite?) {
+    private fun drawRendered(canvas: Canvas, row: StatsSampler.Row, panel: Sprite, glass: Sprite?) {
         val w = boxWidth.toFloat()
         val h = boxHeight.toFloat()
         val k = h / panel.controlH
@@ -205,66 +223,39 @@ class FpsCounterView(context: Context, private val counter: FrameCounter) : View
         val text = panel.extra.getJSONObject("text")
         val screen = panel.extra.getJSONObject("display")
         val area = panel.extra.getJSONObject("graph")
-        number.textSize = text.getDouble("numberSize").toFloat() * q
-        unit.textSize = text.getDouble("unitSize").toFloat() * q
-        // As the plain counter: the number's column as wide as two digits or "FPS", from the display's left edge,
+        paints.number.textSize = text.getDouble("numberSize").toFloat() * q
+        paints.label.textSize = text.getDouble("unitSize").toFloat() * q
+        paints.number.textAlign = Paint.Align.RIGHT
+        paints.label.textAlign = Paint.Align.RIGHT
+        paints.tint(row.worrying)
+        // As the plain counter: the number's column as wide as its widest or its name, from the display's left edge,
         // right-aligned in it so it doesn't jump as digits change; the graph right after it.
         val inset = (area.getDouble("y") - screen.getDouble("y")).toFloat() * q
         val displayLeft = box.left + screen.getDouble("x").toFloat() * q
         val displayRight = displayLeft + screen.getDouble("w").toFloat() * q
-        val digits = rate.current.roundToInt().toString()
-        val right = displayLeft + inset + maxOf(number.measureText("00"), unit.measureText("FPS"), number.measureText(digits))
-        canvas.drawText(digits, right, box.top + text.getDouble("numberBaseline").toFloat() * q, number)
-        canvas.drawText("FPS", right, box.top + text.getDouble("unitBaseline").toFloat() * q, unit)
+        val digits = row.text()
+        val right = displayLeft + inset + maxOf(paints.numberWidth(row.stat, digits), paints.label.measureText(row.stat.label))
+        canvas.drawText(digits, right, box.top + text.getDouble("numberBaseline").toFloat() * q, paints.number)
+        canvas.drawText(row.stat.label, right, box.top + text.getDouble("unitBaseline").toFloat() * q, paints.label)
         graph.set(right + inset, box.top + area.getDouble("y").toFloat() * q, displayRight - inset, 0f)
         graph.bottom = graph.top + area.getDouble("h").toFloat() * q
-        drawGraph(canvas, graph.left, graph.top, graph.right, graph.bottom)
+        // The phone's memory left (RAM), small over the graph's right end, the graph below it.
+        row.detail?.let { detail ->
+            paints.detail.textSize = paints.label.textSize * 0.9f
+            paints.detail.textAlign = Paint.Align.RIGHT
+            canvas.drawText(detail, graph.right, graph.top + paints.detail.textSize * 0.8f, paints.detail)
+            paints.detail.textAlign = Paint.Align.LEFT
+            graph.top += paints.detail.textSize + paints.unit
+        }
+        paints.drawGraph(canvas, row, graph.left, graph.top, graph.right, graph.bottom)
         if (glass != null) canvas.drawBitmap(glass.bitmap, null, box, bitmap)
     }
 
-    private fun drawPlain(canvas: Canvas) {
-        val w = boxWidth.toFloat()
-        val h = boxHeight.toFloat()
-        val pad = 6 * unitPx
-        number.textSize = 17 * unitPx
-        unit.textSize = 10 * unitPx
-        box.set(0f, 0f, w, h)
-        canvas.drawRoundRect(box, 4 * unitPx, 4 * unitPx, panel)
-        // The number, right-aligned so it doesn't jump as digits change, "FPS" under it.
-        val text = rate.current.roundToInt().toString()
-        val textRight = pad + maxOf(column, number.measureText(text))
-        canvas.drawText(text, textRight, h / 2 + number.textSize * 0.2f, number)
-        canvas.drawText("FPS", textRight, h - pad * 0.6f, unit)
-        drawGraph(canvas, textRight + pad, pad, w - pad, h - pad)
-    }
-
-    /** The last ten seconds, from 0 to the higher of 60 and the highest rate in them, over a baseline. */
-    private fun drawGraph(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
-        val history = rate.history()
-        canvas.drawLine(left, bottom, right, bottom, guide)
-        if (history.size < 2) return
-        val ceiling = maxOf(60f, history.max())
-        val step = (right - left) / (FrameRate.SAMPLES - 1)
-        // Newest at the right edge; a graph that hasn't filled yet starts partway.
-        val start = right - step * (history.size - 1)
-        path.rewind()
-        history.forEachIndexed { i, fps ->
-            val x = start + i * step
-            val y = bottom - (bottom - top) * (fps / ceiling).coerceIn(0f, 1f)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        canvas.drawPath(path, line)
-    }
-
     private companion object {
-        const val WIDTH_DP = 132
-        const val HEIGHT_DP = 36
         const val MARGIN_DP = 6
         /** Round the box: a hair at the top left, the rendered panel's shadow at the right and bottom. */
         const val EDGE_DP = 1
         const val SHADOW_RIGHT_DP = 5
         const val SHADOW_BOTTOM_DP = 7
-        const val PANEL = 0xB0000000.toInt()
-        const val GUIDE = 0x40FFFFFF
     }
 }

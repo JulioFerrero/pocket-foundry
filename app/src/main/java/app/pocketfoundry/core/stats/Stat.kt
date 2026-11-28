@@ -15,32 +15,35 @@ enum class Stat(val id: String, val label: String) {
     FRAME("ms", "ms"),
     /** The game's share of all the phone's cores, in percent. */
     CPU("cpu", "CPU"),
-    /** The game's memory, in MB. */
+    /** The game's load on each core (bars, CoreLoad); the number is the busiest's, in percent. */
+    CORES("cores", "cores"),
+    /** Each core's clock (bars, against its highest); the number is the fastest's, in GHz. */
+    CLOCK("clock", "GHz"),
+    /** The game's memory, in MB, and the phone's left. */
     RAM("ram", "RAM"),
     /** The GPU's load, in percent, where the phone lets an app read it (GpuLoad). */
     GPU("gpu", "GPU"),
-    /** The driver's GPU memory in use, in MB, where it says (the frames file). */
-    VRAM("vram", "VRAM"),
     /** The battery's temperature, in °C: the one every phone gives an app. */
     TEMP("temp", "°C");
 
-    /** The number as it's shown: 60, 17, 34%, 2.1G, 850M, 41. */
+    /** The number as it's shown: 60, 17, 34%, 2.9, 2.1G, 850M, 41. */
     fun number(value: Float): String = when (this) {
         FPS, FRAME, TEMP -> value.roundToInt().toString()
-        CPU, GPU -> "${value.roundToInt()}%"
-        RAM, VRAM -> megabytes(value)
+        CPU, CORES, GPU -> "${value.roundToInt()}%"
+        CLOCK -> String.format(Locale.ROOT, "%.1f", value)
+        RAM -> megabytes(value)
     }
 
     /**
-     * The graph's top for [history]: what the stat runs up to, or the highest value in it where that's higher. [totalMb]:
-     * the memory it's out of, for RAM (the phone's) and VRAM (the driver's), 0 where unknown.
+     * The graph's top for [history]: what the stat runs up to, or the highest value in it where that's higher. [outOf]:
+     * what it's out of where that's the phone's, 0 where unknown: RAM's memory, CLOCK's fastest clock.
      */
-    fun top(history: FloatArray, totalMb: Float): Float {
+    fun top(history: FloatArray, outOf: Float): Float {
         val usual = when (this) {
             FPS -> 60f
             FRAME -> 50f
-            CPU, GPU -> 100f
-            RAM, VRAM -> totalMb
+            CPU, CORES, GPU -> 100f
+            CLOCK, RAM -> outOf
             TEMP -> 50f
         }
         return maxOf(usual, history.maxOrNull() ?: 0f, 1f)
@@ -52,7 +55,7 @@ enum class Stat(val id: String, val label: String) {
         FRAME -> value > 50f
         RAM -> phoneFreeMb != null && phoneFreeMb < LOW_FREE_MB
         TEMP -> value >= 45f
-        CPU, GPU, VRAM -> false
+        CPU, CORES, CLOCK, GPU -> false
     }
 
     companion object {

@@ -17,7 +17,7 @@ class StatsTest {
         assertEquals("60", Stat.FPS.number(59.6f))
         assertEquals("34%", Stat.CPU.number(34.2f))
         assertEquals("2.1G", Stat.RAM.number(2150f))
-        assertEquals("850M", Stat.VRAM.number(850f))
+        assertEquals("850M", Stat.RAM.number(850f))
         assertEquals("41", Stat.TEMP.number(41.3f))
     }
 
@@ -25,7 +25,7 @@ class StatsTest {
         assertEquals(60f, Stat.FPS.top(floatArrayOf(30f, 58f), 0f))
         assertEquals(120f, Stat.FPS.top(floatArrayOf(30f, 120f), 0f))
         assertEquals(7354f, Stat.RAM.top(floatArrayOf(2100f), 7354f))
-        assertEquals(1450f, Stat.VRAM.top(floatArrayOf(1450f), 0f))
+        assertEquals(2.85f, Stat.CLOCK.top(floatArrayOf(2.0f), 2.85f))
     }
 
     @Test fun `trouble shows`() {
@@ -71,16 +71,28 @@ class StatsTest {
         assertEquals(listOf(Stat.CPU, Stat.TEMP), Settings.overlayStatsOf("cpu,nonsense,temp", fpsCounter = true))
     }
 
-    @Test fun `a stat with nothing to say leaves after a few seconds, but not from a preview`() {
+    @Test fun `a thread's time and the core it ran on are counted after its command`() {
+        val stat = "4438 (factorio:gdrv0) S 1498 1498 0 0 -1 4194624 9 0 0 0 1200 300 0 0 20 0 41 0 123 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 0"
+        assertEquals(1500L to 6, CoreLoad.thread(stat))
+        assertNull(CoreLoad.thread("4438 (short) S 1"))
+    }
+
+    @Test fun `each core's load is its threads' time on it since the last look`() {
+        val load = CoreLoad(cores = 4, clockTicks = 100)
+        assertNull(load.add(mapOf(1 to (100L to 3), 2 to (50L to 0)), 0))
+        // In a second: thread 1 ran 80 ticks, last on core 3; thread 2 ran 20 on core 1; thread 3 is new, not counted.
+        val loads = load.add(mapOf(1 to (180L to 3), 2 to (70L to 1), 3 to (500L to 2)), 1_000_000_000)!!
+        assertEquals(listOf(0f, 20f, 0f, 80f), loads.toList())
+    }
+
+    @Test fun `a stat the player picked keeps its row, empty while there's nothing to read`() {
         val frames = FrameCounter(folder.root.resolve("none"))
         val sampler = StatsSampler(frames, gamePid = { null }, temperature = { null }, gpuLoad = null,
-                                   cpu = CpuUse(100, 8)).apply { stats = listOf(Stat.FPS, Stat.GPU) }
+                                   cpu = CpuUse(100, 8), cores = Cores(intArrayOf(0, 0, 1, 1), LongArray(4) { 2_000_000L }),
+                                   clockTicks = 100).apply { stats = listOf(Stat.FPS, Stat.GPU, Stat.CORES) }
         repeat(20) { sampler.tick(it * 250_000_000L) }
-        assertTrue(sampler.rows().isEmpty())
-        val preview = StatsSampler(frames, gamePid = { null }, temperature = { null }, gpuLoad = null, preview = true,
-                                   cpu = CpuUse(100, 8)).apply { stats = listOf(Stat.FPS, Stat.GPU) }
-        repeat(20) { preview.tick(it * 250_000_000L) }
-        assertEquals(listOf(Stat.FPS, Stat.GPU), preview.rows().map { it.stat })
-        assertNull(preview.rows().first().value)
+        assertEquals(listOf(Stat.FPS, Stat.GPU, Stat.CORES), sampler.rows().map { it.stat })
+        assertTrue(sampler.rows().all { it.value == null })
+        assertEquals("—", sampler.rows().first().let { if (it.value == null) "—" else "" })
     }
 }
