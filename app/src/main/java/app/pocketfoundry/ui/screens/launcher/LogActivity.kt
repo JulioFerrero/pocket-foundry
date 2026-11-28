@@ -261,7 +261,10 @@ class LogActivity : Activity() {
         fun onOff(on: Boolean) = if (on) "on" else "off"
         val chosen = listOf("${settings.frameRate} FPS", "sprites ${settings.spriteQuality}",
                             "graphics " + if (settings.lightGraphics) "light" else "full",
-                            "FPS counter ${onOff(settings.fpsCounter)}",
+                            "overlay " + settings.overlayStyle.let { style ->
+                                if (style == Settings.OVERLAY_OFF) style
+                                else "$style: " + settings.overlayStats.joinToString(" ") { it.label }
+                            },
                             "pause in background ${onOff(settings.pauseInBackground)}",
                             "detailed logs ${onOff(settings.detailedLogs)}",
                             "fast start ${onOff(settings.fastStart)}",

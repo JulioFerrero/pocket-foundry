@@ -175,7 +175,7 @@ private class GameScreen(activity: MainActivity) {
 
     /** The FPS counter, on or off as Settings has it now: it shows at once, no new game needed. */
     fun showFps(activity: MainActivity) {
-        fps.shown = settings.fpsCounter
+        fps.shown = settings.overlayStyle != Settings.OVERLAY_OFF
         fps.border = activity.dpi(settings.border)
         if (fps.shown) fps.post(fps::place)
     }

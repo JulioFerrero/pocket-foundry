@@ -141,6 +141,9 @@ object Session {
     private var game: Game? = null
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
+    /** The running game's process, for the overlay's CPU and memory; null with none. */
+    val gamePid: Int? get() = game?.program?.pid
+
     /** Listeners run on the main thread. */
     fun addListener(listener: () -> Unit) = listeners.add(listener)
     fun removeListener(listener: () -> Unit) = listeners.remove(listener)

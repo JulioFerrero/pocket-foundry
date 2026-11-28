@@ -158,7 +158,9 @@ class SettingsScreen(private val launcher: LauncherActivity) {
 
     private fun interfacePage() = page(
         dropdownSetting("Border", border),
-        checkSetting("FPS counter", settings.fpsCounter) { settings.fpsCounter = it },
+        checkSetting("FPS counter", settings.overlayStyle != Settings.OVERLAY_OFF) {
+            settings.overlayStyle = if (it) Settings.PANEL else Settings.OVERLAY_OFF
+        },
         checkSetting("Pause in background", settings.pauseInBackground) { settings.pauseInBackground = it })
 
     private fun controlsPage() = page(

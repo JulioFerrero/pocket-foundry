@@ -44,7 +44,7 @@ class LayoutActivity : Activity() {
         }
         val fps = FpsCounterView(this, FrameCounter(Paths(this).frames)).apply {
             keys = input == Input.KEYS
-            shown = settings.fpsCounter
+            shown = settings.overlayStyle != Settings.OVERLAY_OFF
         }
         view = ControllerView(this, input, fps) { fps.sprites = it }
         view.onEditorDone = ::finish

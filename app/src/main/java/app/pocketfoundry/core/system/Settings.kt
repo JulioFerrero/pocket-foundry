@@ -3,6 +3,7 @@ package app.pocketfoundry.core.system
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import app.pocketfoundry.core.stats.Stat
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -28,7 +29,17 @@ class Settings(context: Context) {
     var trackpadSpeed by prefs.int("trackpadSpeed", 150)
     /** How long a finger stays still before it long presses, in milliseconds, 0 for never: one of LONG_PRESSES. */
     var longPress by prefs.int("longPressMs", 300)
-    var fpsCounter by prefs.bool("fpsCounter", false)
+    /**
+     * The game screen's overlay (OverlayView): OVERLAY_OFF or one of OVERLAY_STYLES. A player who had the FPS counter on
+     * before the overlay has the panel, with only the FPS until they pick more.
+     */
+    var overlayStyle: String
+        get() = overlayStyleOf(prefs.getString(OVERLAY_STYLE, null), prefs.getBoolean(FPS_COUNTER, false))
+        set(value) = prefs.edit().putString(OVERLAY_STYLE, value).apply()
+    /** The stats the overlay shows, in order: Stat.DEFAULT until the player picks, the FPS alone after the FPS counter. */
+    var overlayStats: List<Stat>
+        get() = overlayStatsOf(prefs.getString(OVERLAY_STATS, null), prefs.getBoolean(FPS_COUNTER, false))
+        set(value) = prefs.edit().putString(OVERLAY_STATS, value.joinToString(",") { it.id }).apply()
     /**
      * Whether the driver list and its drivers come from pocket-foundry-drivers: outside the app, so outside F-Droid's
      * checks. ASK until the player answers; one of ASK, ON and OFF (Drivers.downloads).
@@ -115,6 +126,20 @@ class Settings(context: Context) {
         const val KEYS = "keys"
         val CONTROLS = listOf(PAD, KEYS)
         val LONG_PRESSES = listOf(300, 500, 750, 1000, 0)
+        const val OVERLAY_OFF = "off"
+        const val PANEL = "panel"
+        const val STRIP = "strip"
+        const val MINIMAL = "minimal"
+        const val GRAPHS = "graphs"
+        val OVERLAY_STYLES = listOf(PANEL, STRIP, MINIMAL, GRAPHS)
+
+        /** The overlay's style as kept, or, never set, the FPS counter's switch carried over. */
+        internal fun overlayStyleOf(kept: String?, fpsCounter: Boolean) =
+            kept?.takeIf { it == OVERLAY_OFF || it in OVERLAY_STYLES } ?: if (fpsCounter) PANEL else OVERLAY_OFF
+
+        /** The overlay's stats as kept ("fps,cpu"), or, never picked, the FPS counter's FPS or the default. */
+        internal fun overlayStatsOf(kept: String?, fpsCounter: Boolean) =
+            kept?.split(',')?.mapNotNull(Stat::of) ?: if (fpsCounter) listOf(Stat.FPS) else Stat.DEFAULT
 
         /** A [LONG_PRESSES] wait as it's shown: 300 ms, 1 s, Off. */
         fun longPressName(ms: Int) = when {
@@ -138,6 +163,10 @@ class Settings(context: Context) {
 
         private const val SPRITE_QUALITY = "spriteQuality"
         private const val LIGHT_GRAPHICS = "lightGraphics"
+        private const val OVERLAY_STYLE = "overlayStyle"
+        private const val OVERLAY_STATS = "overlayStats"
+        /** The FPS counter's switch, before the overlay: read to carry it over. */
+        private const val FPS_COUNTER = "fpsCounter"
         private const val GRAPHICS_CHOSEN = "graphicsChosen"
     }
 }

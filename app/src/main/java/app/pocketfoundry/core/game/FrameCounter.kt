@@ -8,15 +8,22 @@ import java.nio.channels.FileChannel
 
 /**
  * The frames the game has handed over, as our SDL counts them at each buffer swap (runtime/sdl/pocketfoundry): every
- * driver's frames pass there, so the FPS counter reads the same whichever one draws. [file] holds [MAGIC], the count
- * (a little-endian uint32 that wraps), the time of the last swap (CLOCK_MONOTONIC nanoseconds, as System.nanoTime), a
- * sequence that is odd while those two change, and 1 while MediaTek's FPSGO takes the game's frames.
+ * driver's frames pass there, so the overlay reads the same whichever one draws. [file] holds [MAGIC], the count (a
+ * little-endian uint32 that wraps), the time of the last swap (CLOCK_MONOTONIC nanoseconds, as System.nanoTime), a
+ * sequence that is odd while the others change, 1 while MediaTek's FPSGO takes the game's frames, the longest time
+ * between two swaps in the last whole second (microseconds), and the driver's GPU memory in use and in all (MB, 0 where
+ * it doesn't say). A runtime older than the app writes [MAGIC_2], without the last three.
  */
 class FrameCounter(private val file: File) {
     private var map: ByteBuffer? = null
+    private var full = false
 
-    /** A count and the time of its last frame. [phoneBoosts]: the phone's own booster takes the game's frames. */
-    class Sample(val frames: Long, val swappedNs: Long, val phoneBoosts: Boolean = false)
+    /**
+     * A count and the time of its last frame. [phoneBoosts]: the phone's own booster takes the game's frames.
+     * [longestFrameUs], [gpuUsedMb], [gpuTotalMb]: 0 where they're unknown.
+     */
+    class Sample(val frames: Long, val swappedNs: Long, val phoneBoosts: Boolean = false, val longestFrameUs: Long = 0,
+                 val gpuUsedMb: Int = 0, val gpuTotalMb: Int = 0)
 
     /** The frames so far and when the last one was swapped, or null before the game's first frame made the file. */
     fun sample(): Sample? {
@@ -27,25 +34,38 @@ class FrameCounter(private val file: File) {
             val frames = map.getInt(FRAMES).toLong() and 0xFFFF_FFFFL
             val swapped = map.getLong(SWAPPED)
             val boosts = map.getInt(PHONE_BOOSTS) == 1
-            if (map.getInt(SEQUENCE) == before) return Sample(frames, swapped, boosts)
+            val longest = if (full) map.getInt(LONGEST_FRAME).toLong() and 0xFFFF_FFFFL else 0L
+            val gpuUsed = if (full) map.getInt(GPU_USED) else 0
+            val gpuTotal = if (full) map.getInt(GPU_TOTAL) else 0
+            if (map.getInt(SEQUENCE) == before) return Sample(frames, swapped, boosts, longest, gpuUsed, gpuTotal)
         }
         return null
     }
 
     private fun open(): ByteBuffer? = runCatching {
-        if (file.length() < SIZE) return null
-        RandomAccessFile(file, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, SIZE) }
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .takeIf { buffer -> String(CharArray(MAGIC.length) { buffer.get(it).toInt().toChar() }) == MAGIC }
+        val length = file.length()
+        if (length < SIZE_2) return null
+        val buffer = RandomAccessFile(file, "r").use {
+            it.channel.map(FileChannel.MapMode.READ_ONLY, 0, if (length >= SIZE) SIZE else SIZE_2)
+        }.order(ByteOrder.LITTLE_ENDIAN)
+        val magic = String(CharArray(MAGIC.length) { buffer.get(it).toInt().toChar() })
+        full = magic == MAGIC && buffer.capacity() >= SIZE
+        buffer.takeIf { full || magic == MAGIC_2 }
     }.getOrNull()?.also { map = it }
 
     companion object {
-        const val MAGIC = "PFF2"
+        const val MAGIC = "PFF3"
+        /** The frames file before the overlay's stats: no longest frame, no GPU memory. */
+        const val MAGIC_2 = "PFF2"
         private const val FRAMES = 4
         private const val SWAPPED = 8
         private const val SEQUENCE = 16
         private const val PHONE_BOOSTS = 20
-        private const val SIZE = 24L
+        private const val LONGEST_FRAME = 24
+        private const val GPU_USED = 28
+        private const val GPU_TOTAL = 32
+        private const val SIZE_2 = 24L
+        private const val SIZE = 40L
         /** A swap takes nanoseconds: a read that keeps overlapping one gives up for this tick. */
         private const val TRIES = 4
     }
