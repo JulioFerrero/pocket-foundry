@@ -1,0 +1,81 @@
+--- a/lorie/src/main/cpp/lorie/renderer.cpp
++++ b/lorie/src/main/cpp/lorie/renderer.cpp
+@@ -1018,7 +1018,19 @@
+ 
+     state->renderedFrames++;
+ }
++
++// Pocket Foundry: a moved cursor alone doesn't redraw the screen at once. Every redraw is the whole picture, and at
++// every move, as fast as the display went (120 Hz on a Xiaomi 12T), they took the GPU from the game, which fell from 60
++// FPS to 45-50 while the cursor moved. While the game is drawing, the cursor goes with its next frame (within 34 ms);
++// when it isn't, at most every 16 ms. A new cursor image still draws at once.
++static int64_t lastDrawNs, lastFrameNs, cursorDueNs;
+ 
++static int64_t monotonicNs() {
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return (int64_t) t.tv_sec * 1000000000LL + t.tv_nsec;
++}
++
+ bool Renderer::shouldWait(bool *waitingForBuffers) {
+     bool buffersChanged;
+     if (viewportChanged) {
+@@ -1044,9 +1056,19 @@
+         // Even in the case if there are pending changes, we can not draw it without rendering surface
+         return true;
+ 
+-    if (state->drawRequested || state->cursor.moved || state->cursor.updated)
+-        // X server reported drawing or cursor changes, no need to wait.
++    cursorDueNs = 0;
++    if (state->drawRequested || state->cursor.updated)
++        // X server reported drawing or a new cursor, no need to wait.
+         return false;
++
++    if (state->cursor.moved) {
++        const int64_t now = monotonicNs();
++        const bool gameDrawing = now - lastFrameNs < 100000000LL;
++        const int64_t due = lastDrawNs + (gameDrawing ? 34000000LL : 16000000LL);
++        if (now >= due)
++            return false;
++        cursorDueNs = due;
++    }
+ 
+     // Probably spurious wake, no changes we can work with.
+     return true;
+@@ -1056,8 +1078,19 @@
+     LorieBuffer* buf;
+     bool waitingForBuffers = false;
+     while (!stopping) {
+-        while (!stopping && shouldWait(&waitingForBuffers))
+-            pthread_cond_wait(stateCond, &stateLock);
++        while (!stopping && shouldWait(&waitingForBuffers)) {
++            if (!cursorDueNs) {
++                pthread_cond_wait(stateCond, &stateLock);
++                continue;
++            }
++            // A moved cursor waits for the game's next frame, or its turn.
++            struct timespec at;
++            clock_gettime(CLOCK_REALTIME, &at);
++            const int64_t ns = at.tv_nsec + (cursorDueNs - monotonicNs());
++            at.tv_sec += (time_t) (ns / 1000000000LL);
++            at.tv_nsec = (long) (ns % 1000000000LL);
++            pthread_cond_timedwait(stateCond, &stateLock, &at);
++        }
+         if (stopping)
+             break;
+ 
+@@ -1100,8 +1133,13 @@
+         pthread_mutex_unlock(&stateLock);
+ 
+         if (state && state->surfaceAvailable && !state->waitForNextFrame &&
+-            (state->drawRequested || state->cursor.moved || state->cursor.updated))
++            (state->drawRequested || state->cursor.moved || state->cursor.updated)) {
++            const bool frame = state->drawRequested;
+             redrawLocked(&waitingForBuffers);
++            lastDrawNs = monotonicNs();
++            if (frame)
++                lastFrameNs = lastDrawNs;
++        }
+ 
+         pthread_spin_lock(&bufferLock);
+         // Remove all buffers which were attached to GL.
