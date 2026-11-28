@@ -89,13 +89,16 @@ From players' reports, the game results players share, and tests on the vivo and
 | Galaxy Z Fold (SM-F971U1) | Adreno 840 | Turnip | 60 |
 | Galaxy S24 Ultra | Adreno 750 | Turnip | |
 | Redmi K80 | Adreno 750 | Turnip | 60, High sprites |
+| OnePlus Ace 3 Pro | Adreno 750 | Turnip | 45, High sprites |
 | Galaxy S23 | Adreno 740 | Turnip | 60 |
 | Xiaomi 13 | Adreno 740 | Turnip | |
 | AYN Thor | Adreno 740 | Turnip | 60 on a big factory |
+| Galaxy Tab S9 | Adreno 740 | Turnip | 60, Medium sprites |
 | POCO F5 Pro | Adreno 730 | Turnip | [60](https://github.com/JulioFerrero/pocket-foundry/issues/20) |
 | POCO F5 | Adreno 725 | Turnip | 60, High sprites |
+| HONOR 400 | Adreno 720 | Turnip | 60, High sprites |
 | iQOO Z10 5G | Adreno 810 | Turnip | 55–58 |
-| POCO X6 | Adreno 710 | Turnip | 30, its 30 FPS setting |
+| POCO X6 | Adreno 710 | Turnip | 60 |
 | Galaxy Z Fold 8 Ultra | Adreno | Turnip | Folded and unfolded |
 | Retroid Pocket Flip 2 | Adreno 650 | Turnip | |
 | Galaxy S20 FE | Adreno 650 | Turnip | [Plays](https://github.com/JulioFerrero/pocket-foundry/issues/12) |
@@ -137,6 +140,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | OnePlus Nord 3 5G | Mali-G710 | Phone's OpenGL ES | [60, highest settings](https://github.com/JulioFerrero/pocket-foundry/issues/30) |
 | Redmi Note 13 Pro+ | Mali-G610 | Phone's Vulkan | [30–46, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/27) |
 | Redmi Note 13 Pro+ | Mali-G610 | Phone's OpenGL ES | 44–59 |
+| Redmi K50i | Mali-G610 | Phone's Vulkan | 30, its 30 FPS setting |
 | Galaxy A54 | Mali-G68 | Phone's Vulkan | [60](https://github.com/JulioFerrero/pocket-foundry/issues/64) |
 | Galaxy A34 5G | Mali-G68 | Phone's OpenGL ES | [22–60, Medium sprites, Space Age](https://github.com/JulioFerrero/pocket-foundry/issues/53) |
 | Poco M6 Pro 4G | Mali-G57 | Phone's Vulkan | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/51) |
@@ -144,6 +148,8 @@ From players' reports, the game results players share, and tests on the vivo and
 | Redmi Note 10T 5G | Mali-G57 | Phone's OpenGL ES | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/86) |
 | Ulefone Armor 33 | Mali-G57 | Phone's OpenGL ES | 47–60 |
 | realme C61 | Mali-G57 | Phone's OpenGL ES | 52–57 |
+| Redmi Pad 2 | Mali-G57 | Phone's OpenGL ES | 58–60 |
+| Infinix NOTE 30 | Mali-G57 | Phone's OpenGL ES | 52–60 |
 | Galaxy Tab S6 Lite | Mali-G72 | Phone's Vulkan | [29–60, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/59) |
 | Infinix Hot 60i | Mali-G52 | Phone's Vulkan | [35–52, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/1) |
 | Redmi 12C | Mali-G52 | Phone's OpenGL ES | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/71) |
