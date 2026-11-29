@@ -1,0 +1,59 @@
+--- a/lorie/src/main/cpp/lorie/InitOutput.c
++++ b/lorie/src/main/cpp/lorie/InitOutput.c
+@@ -54,8 +54,9 @@
+ 
+ /* Pocket Foundry's Detailed logs: the log goes to stderr too, which the app keeps in x11.log. */
+ static Bool lorieDetailedLogs = FALSE;
+-/* Detailed logs' frames: the game's that the X server passed to the renderer, and how many of them were flips. */
+-static int lorieUpdatedFrames = 0, lorieFlippedFrames = 0;
++/* Detailed logs' frames: the game's that the X server passed to the renderer, and how many of them were flips. Then
++ * the screen's refreshes (Android's Choreographer), at most one drawing each, as the renderer waits for the next. */
++static int lorieUpdatedFrames = 0, lorieFlippedFrames = 0, lorieRefreshes = 0;
+ 
+ static void lorieLog(int prio, const char *format, ...) {
+     va_list args;
+@@ -580,6 +581,7 @@
+ 
+     lorieRequestLockRelease();
+     pvfb->current_msc++;
++    lorieRefreshes++;
+     loriePerformVblanks();
+ 
+     pvfb->state->waitForNextFrame = false;
+@@ -629,16 +631,18 @@
+ }
+ 
+ /* Each frame's way to the screen, a line whenever a rate moves: the game's frames that reached the X server (flips
+- * among them) and the frames the renderer drew. The app copies these lines into screen.log. */
+-static void lorieLogFrames(int updated, int flipped, int drawn, Bool surface) {
+-    static int lastUpdated = -1, lastFlipped = -1, lastDrawn = -1, lastSurface = -1;
++ * among them), the frames the renderer drew and the screen's refreshes, which cap them: a phone that slows its screen
++ * down shows fewer of the game's frames than it makes. The app copies these lines into screen.log. */
++static void lorieLogFrames(int updated, int flipped, int drawn, int refreshes, Bool surface) {
++    static int lastUpdated = -1, lastFlipped = -1, lastDrawn = -1, lastRefreshes = -1, lastSurface = -1;
+ #define MOVED(now, last) (abs((now) - (last)) >= 3 || ((now) == 0) != ((last) == 0))
+-    if (!MOVED(updated, lastUpdated) && !MOVED(flipped, lastFlipped) && !MOVED(drawn, lastDrawn) && surface == lastSurface)
++    if (!MOVED(updated, lastUpdated) && !MOVED(flipped, lastFlipped) && !MOVED(drawn, lastDrawn) &&
++        !MOVED(refreshes, lastRefreshes) && surface == lastSurface)
+         return;
+ #undef MOVED
+-    lastUpdated = updated, lastFlipped = flipped, lastDrawn = drawn, lastSurface = surface;
+-    fprintf(stderr, "frames: %d/s from the game (%d/s flipped), %d/s drawn on screen%s\n", updated, flipped, drawn,
+-            surface ? "" : ", no screen surface");
++    lastUpdated = updated, lastFlipped = flipped, lastDrawn = drawn, lastRefreshes = refreshes, lastSurface = surface;
++    fprintf(stderr, "frames: %d/s from the game (%d/s flipped), %d/s drawn on screen, which refreshed %d/s%s\n",
++            updated, flipped, drawn, refreshes, surface ? "" : ", no screen surface");
+ }
+ 
+ static CARD32 lorieFramecounter(unused OsTimerPtr timer, unused CARD32 time, unused void *arg) {
+@@ -647,8 +651,8 @@
+             pvfb->state->renderedFrames, ((float) pvfb->state->renderedFrames) / 5);
+     if (lorieDetailedLogs)
+         lorieLogFrames((lorieUpdatedFrames + 2) / 5, (lorieFlippedFrames + 2) / 5, (pvfb->state->renderedFrames + 2) / 5,
+-                       pvfb->state->surfaceAvailable);
+-    lorieUpdatedFrames = lorieFlippedFrames = 0;
++                       (lorieRefreshes + 2) / 5, pvfb->state->surfaceAvailable);
++    lorieUpdatedFrames = lorieFlippedFrames = lorieRefreshes = 0;
+     pvfb->state->renderedFrames = 0;
+     return 5000;
+ }
