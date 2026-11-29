@@ -1,0 +1,108 @@
+--- a/lorie/src/main/cpp/lorie/renderer.cpp
++++ b/lorie/src/main/cpp/lorie/renderer.cpp
+@@ -80,6 +80,42 @@
+         repeats = 0;
+     }
+     pthread_mutex_unlock(&lock);
++}
++
++/* Pocket Foundry: the renderer's context asks the GPU for high priority where the driver offers priorities, as
++ * Android's own compositor does. Its one drawing a frame then goes ahead of the game's queued work instead of behind
++ * it: on a realme 9 Pro 5G (Adreno 619) the drawings took longer than a refresh and showed half the game's frames.
++ * What the driver granted, for Detailed logs, which turn on only once the X server connects. */
++static const char* contextPriority = "normal, the driver offers no priorities";
++
++/* Pocket Foundry: how long the drawings take, for Detailed logs. The renderer draws at most once a refresh, so
++ * drawings longer than one show the game's frames at half their rate: waiting for the X server's lock, for the GPU
++ * (behind the game's own work, as both share it) or for the swap to hand back a buffer. A line every 5 s while
++ * drawing, when a part moved by 2 ms or more. */
++static int64_t monotonicNs();
++
++static void timeDrawing(int64_t start, int64_t locked, int64_t gpuFrom, int64_t gpuDone, int64_t end) {
++    static int64_t windowStart, total, lock, gpu, swap, longest;
++    static int draws;
++    static float last[4] = {-100.f, -100.f, -100.f, -100.f};
++    if (!draws)
++        windowStart = start;
++    draws++;
++    total += end - start, lock += locked - start, gpu += gpuDone - gpuFrom, swap += end - gpuDone;
++    if (end - start > longest)
++        longest = end - start;
++    if (end - windowStart < 5000000000LL)
++        return;
++    const float ms[4] = {total / 1e6f / draws, lock / 1e6f / draws, gpu / 1e6f / draws, swap / 1e6f / draws};
++    bool moved = false;
++    for (int i = 0; i < 4; i++)
++        moved = moved || fabsf(ms[i] - last[i]) >= 2.f;
++    if (moved && detailedLogs) {
++        log("drawing takes %.1f ms, at most %.1f: %.1f waiting for the X server, %.1f for the GPU, %.1f to swap",
++            ms[0], longest / 1e6f, ms[1], ms[2], ms[3]);
++        memcpy(last, ms, sizeof(last));
++    }
++    draws = 0, total = lock = gpu = swap = longest = 0;
+ }
+ 
+ static constexpr EGLTimeKHR FENCE_TIMEOUT_NANOS = 100000000;
+@@ -304,7 +340,24 @@
+         eglChooseConfig(egl_display, configAttribs, &cfg, 1, &numConfigs) != EGL_TRUE)
+         return printEglError("eglChooseConfig failed", __LINE__);
+ 
+-    ctx = eglCreateContext(egl_display, cfg, nullptr, ctxattribs);
++    const char* eglExtensions = eglQueryString(egl_display, EGL_EXTENSIONS);
++    if (eglExtensions && strstr(eglExtensions, "EGL_IMG_context_priority")) {
++        const EGLint highAttribs[] = {
++                EGL_CONTEXT_CLIENT_VERSION, 2, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_HIGH_IMG, EGL_NONE
++        };
++        EGLint level = 0;
++        ctx = eglCreateContext(egl_display, cfg, nullptr, highAttribs);
++        if (ctx == EGL_NO_CONTEXT)
++            contextPriority = "normal, the driver refused high";
++        else if (eglQueryContext(egl_display, ctx, EGL_CONTEXT_PRIORITY_LEVEL_IMG, &level) != EGL_TRUE)
++            contextPriority = "unknown, the driver doesn't say";
++        else
++            contextPriority = level == EGL_CONTEXT_PRIORITY_HIGH_IMG ? "high, as asked"
++                              : level == EGL_CONTEXT_PRIORITY_MEDIUM_IMG ? "medium, asked high"
++                              : level == EGL_CONTEXT_PRIORITY_LOW_IMG ? "low, asked high" : "unknown, asked high";
++    }
++    if (ctx == EGL_NO_CONTEXT)
++        ctx = eglCreateContext(egl_display, cfg, nullptr, ctxattribs);
+     if (ctx == EGL_NO_CONTEXT)
+         return printEglError("eglCreateContext failed", __LINE__);
+ 
+@@ -967,7 +1020,9 @@
+                    sourceLeft, sourceTop, logicalSourceWidth, logicalSourceHeight);
+ 
+     // We should signal X server to not use root window while we actively copy it
++    const int64_t drawStart = monotonicNs();
+     lockServerState(state, connFd());
++    const int64_t lockedAt = monotonicNs();
+     // The X server sets it again when the screen reconnects.
+     if (relockRefused)
+         state->rendererRelock = 0;
+@@ -1000,7 +1055,9 @@
+     glFlush();
+ 
+     // Wait until root window drawing is finished before giving control back to X server
++    const int64_t gpuFrom = monotonicNs();
+     waitForFence(egl_display, fence, 0);
++    const int64_t gpuDone = monotonicNs();
+     state->waitForNextFrame = true;
+     lorie_mutex_unlock(&state->lock, &state->lockingPid);
+ 
+@@ -1017,6 +1074,7 @@
+     waitForFence(egl_display, fence, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR);
+ 
+     state->renderedFrames++;
++    timeDrawing(drawStart, lockedAt, gpuFrom, gpuDone, monotonicNs());
+ }
+ 
+ // Pocket Foundry: a moved cursor alone doesn't redraw the screen at once. Every redraw is the whole picture, and at
+@@ -1103,6 +1161,8 @@
+             pendingState = nullptr;
+             stateChanged = false;
+             detailedLogs = state && state->detailedLogs;
++            if (detailedLogs)
++                log("GPU priority for drawing: %s", contextPriority);
+             waitingForBuffers = false;
+ 
+             if (state)
