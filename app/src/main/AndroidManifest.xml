@@ -81,6 +81,24 @@
 
         <service android:name="com.termux.x11.utils.KeyInterceptor" tools:node="remove" />
 
+        <!-- Termux:X11's own settings, for its own code only. Android's App info listed the screen as "Additional
+             settings in the app": unlabeled switches that can break the game. Its receivers let any app change
+             those settings or stop the screen. -->
+        <activity
+            android:name="com.termux.x11.LoriePreferences"
+            android:exported="false"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <receiver
+            android:name="com.termux.x11.LoriePreferences$Receiver"
+            android:exported="false"
+            tools:replace="android:exported" />
+        <receiver
+            android:name="com.termux.x11.LorieApp$Receiver"
+            android:exported="false"
+            tools:replace="android:exported" />
+
         <!-- Factorio's folder (mods, saves, config) in the phone's Files app and file pickers. -->
         <provider
             android:name=".core.saves.GameFilesProvider"
