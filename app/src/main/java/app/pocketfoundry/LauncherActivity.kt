@@ -504,25 +504,44 @@ class LauncherActivity : Activity() {
      * as Android would close the game halfway through loading without a word. Back stays in the launcher. debug.env's
      * app.memory_warning=always shows it whatever the numbers, to read them on a phone with room.
      */
+    /**
+     * Once for each save and sprite quality, so a phone that plays it anyway isn't asked before every game; every time
+     * after Android closed the last one for memory. Low, where it'd fit better, is a button away.
+     */
     private fun warnShortOfMemory(save: File?, then: () -> Unit): Boolean {
-        val check = MemoryNeed.check(this, save)
+        val sprites = Drivers.nextSprites(this)
+        val check = MemoryNeed.check(this, save, sprites)
         // Not where the app already lowered the sprites for it: the check counts the new ones.
         val closedLastTime = Session.lastGame?.let { it.outOfMemory && !it.spritesLowered } == true
         val always = DebugEnv.read(this, "app")["memory_warning"] == "always"
-        if (!check.short && !closedLastTime && !always) return false
+        if (!closedLastTime && !always && (!check.short || MemoryNeed.warned(this, save, sprites))) return false
+        MemoryNeed.warned(this, save, sprites, mark = true)
         val start = button(this, "Start anyway") {
             host.close()
             then()
         }
+        // The player's own choice, as in Settings: it's theirs to change back.
+        val low = if (sprites == Settings.LOW || check.mapHeavy) null else button(this, "Lower to Low", tone = Tone.GREEN) {
+            Settings(this).apply {
+                spriteQuality = Settings.LOW
+                graphicsChosen = true
+            }
+            host.close()
+            then()
+        }
+        val lowNeeds = MemoryNeed.check(this, save, Settings.LOW).neededMb
         val have = check.freeMb?.let { "This phone has ${megabytes(it)} free. " }.orEmpty()
         val why = if (closedLastTime) "Last time Android closed it for memory while it loaded."
                   else "Android may close it while it loads."
-        host.show("Short of memory", 520, "Back", start) {
+        host.show("Short of memory", 560, "Back", *listOfNotNull(start, low).toTypedArray()) {
             add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
                 add(label(this@LauncherActivity, "${have}Factorio needs about ${megabytes(check.neededMb)}.", 16f,
                           weight = 600))
-                val help = if (check.mapHeavy) "Most of it is this save's map: lower sprites wouldn't free enough."
-                           else "Close other apps to free memory, or lower Sprite quality in Settings."
+                val help = when {
+                    check.mapHeavy -> "Most of it is this save's map, which lower sprites wouldn't make up for."
+                    low != null -> "Low sprites need about ${megabytes(lowNeeds)}. Closing other apps frees memory too."
+                    else -> "Closing other apps frees memory."
+                }
                 add(label(this@LauncherActivity, "$why $help", 14f, Factorio.MUTED))
             })
         }

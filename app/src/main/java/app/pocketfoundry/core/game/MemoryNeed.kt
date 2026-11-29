@@ -45,14 +45,28 @@ object MemoryNeed {
         val mapHeavy get() = mapMb * 2 > neededMb
     }
 
-    /** Before starting [save], or the main menu when it's null. */
-    fun check(context: Context, save: File?): Check {
+    /** Before starting [save], or the main menu when it's null, with [sprites]: the next game's, or others to compare. */
+    fun check(context: Context, save: File?, sprites: String = Drivers.nextSprites(context)): Check {
         val paths = Paths(context)
         val cached = Settings(context).fastStart && paths.atlasCache.exists()
         val map = mapMb(save)
         return Check(freeMb(MemoryWatch.read(File("/proc/meminfo"))),
-                     neededMb(spaceAge(paths), Drivers.nextSprites(context), cached) + map, map)
+                     neededMb(spaceAge(paths), sprites, cached) + map, map)
     }
+
+    /**
+     * Whether the warning for [save] with [sprites] was shown already: it's shown once for each, so a phone that
+     * plays it anyway isn't asked before every game. [mark] remembers it.
+     */
+    fun warned(context: Context, save: File?, sprites: String, mark: Boolean = false): Boolean {
+        val prefs = Settings.prefs(context)
+        val key = "${save?.name ?: "main menu"}|$sprites"
+        val seen = prefs.getStringSet(WARNED, emptySet()).orEmpty()
+        if (mark && key !in seen) prefs.edit().putStringSet(WARNED, seen + key).apply()
+        return key in seen
+    }
+
+    private const val WARNED = "memoryWarned"
 
     /**
      * What [save]'s map takes once loaded. Factorio 2.0 stores level.dat as level.dat0, level.dat1, ... of a MiB each
