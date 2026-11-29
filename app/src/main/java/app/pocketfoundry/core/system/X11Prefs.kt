@@ -19,7 +19,8 @@ class X11Prefs(private val context: Context) {
 
     var resolutionScale: Int
         get() = if (prefs.contains(SCALE)) prefs.getInt(SCALE, 0) else defaultResolutionScale
-        set(scale) = prefs.edit().putString("displayResolutionMode", "scaled").putInt(SCALE, scale).apply()
+        set(scale) = prefs.edit().putString("displayResolutionMode", "scaled").putInt(SCALE, scale)
+            .putString(FILTERING, ResolutionScale.filtering(scale)).apply()
 
     val uiScale get() = ResolutionScale.uiScale(dpi, resolutionScale)
 
@@ -42,6 +43,9 @@ class X11Prefs(private val context: Context) {
         val scales = resolutionScales
         val saved = resolutionScale
         if (saved !in scales) resolutionScale = ResolutionScale.nearest(scales, saved)
+        // Installs from before the filtering followed the scale.
+        val filtering = ResolutionScale.filtering(resolutionScale)
+        if (prefs.getString(FILTERING, null) != filtering) prefs.edit().putString(FILTERING, filtering).apply()
         // Own flag so existing installs get it too. A hardware keyboard's keys go to the game before the keyboard app
         // sees them (scancodes workaround off), so it can't turn them into text and the game sees them held (WASD).
         // Char-based input stays off: it hides the game from keyboard apps as a text field, and Chinese or Japanese
@@ -67,6 +71,7 @@ class X11Prefs(private val context: Context) {
 
     private companion object {
         const val SCALE = "displayScale"
+        const val FILTERING = "displayFilteringMode"
     }
 }
 
@@ -83,8 +88,21 @@ object ResolutionScale {
 
     fun default(dpi: Int) = natural(dpi).roundToInt().let { if (it < MIN_ABOVE_NATIVE) NATIVE else it }
 
-    fun options(default: Int) =
-        listOf(NATIVE, 125, 150).filter { it <= default - MIN_GAP } + default + default * 3 / 2 + cpu(default)
+    /** Half the screen's pixels each way, each of the game's 2 × 2 of the screen's: sharp (filtering). */
+    const val HALF = 200
+
+    /** HALF among them always; it takes the place of 1.5 × the default when the two are close. */
+    fun options(default: Int): List<Int> {
+        val coarser = (default * 3 / 2).takeIf { abs(it - HALF) >= MIN_GAP }
+        return (listOf(NATIVE, 125, 150).filter { it <= default - MIN_GAP } + default + listOfNotNull(coarser) + HALF +
+            cpu(default)).distinct().sorted()
+    }
+
+    /**
+     * Termux:X11's filtering for [scale]: a whole number of screen pixels per game pixel stays sharp drawn nearest
+     * (Native, HALF), any other blurs less drawn bilinear.
+     */
+    fun filtering(scale: Int) = if (scale % NATIVE == 0) "nearest" else "bilinear"
 
     /** The CPU driver draws a quarter of the pixels. */
     fun cpu(default: Int) = default * 2

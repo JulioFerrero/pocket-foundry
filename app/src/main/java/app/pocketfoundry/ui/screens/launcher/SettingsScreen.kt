@@ -245,6 +245,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
                 ResolutionScale.NATIVE -> "Native"
                 default -> "Default"
                 ResolutionScale.cpu(default) -> "CPU"
+                ResolutionScale.HALF -> "Half"
                 else -> null
             }
             if (note != null) withNote(size, note) else size

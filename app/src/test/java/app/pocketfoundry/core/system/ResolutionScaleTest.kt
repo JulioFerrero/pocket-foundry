@@ -20,13 +20,28 @@ class ResolutionScaleTest {
     }
 
     @Test fun `native, 125 and 150 are offered only 15 or more under the default`() {
-        assertEquals(listOf(100, 125, 160, 240, 320), ResolutionScale.options(160))
-        assertEquals(listOf(100, 125, 150, 165, 247, 330), ResolutionScale.options(165))
-        assertEquals(listOf(100, 115, 172, 230), ResolutionScale.options(115))
+        assertEquals(listOf(100, 125, 160, 200, 240, 320), ResolutionScale.options(160))
+        assertEquals(listOf(100, 125, 150, 165, 200, 247, 330), ResolutionScale.options(165))
+        assertEquals(listOf(100, 115, 172, 200, 230), ResolutionScale.options(115))
     }
 
     @Test fun `a native default offers only native and its multiples`() {
         assertEquals(listOf(100, 150, 200), ResolutionScale.options(100))
+    }
+
+    @Test fun `half is always offered, near the default too`() {
+        // A Galaxy S25 Ultra: 3120 x 1440 at 640 dpi, default 213 (1464 x 676), half 1560 x 720 (#103).
+        assertEquals(listOf(100, 125, 150, 200, 213, 319, 426), ResolutionScale.options(213))
+    }
+
+    @Test fun `half takes the place of one and a half times the default when they're close`() {
+        assertEquals(listOf(100, 135, 200, 270), ResolutionScale.options(135))
+    }
+
+    @Test fun `whole screen pixels per game pixel are drawn nearest, the rest bilinear`() {
+        assertEquals("nearest", ResolutionScale.filtering(100))
+        assertEquals("nearest", ResolutionScale.filtering(200))
+        assertEquals("bilinear", ResolutionScale.filtering(213))
     }
 
     @Test fun `the CPU driver's scale is twice the default`() {
