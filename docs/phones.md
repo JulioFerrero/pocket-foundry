@@ -22,7 +22,9 @@ If the first one can't play, the app moves on by itself: the next one for your G
 Phone's OpenGL ES (the other way round on the Malis above that get it first), then the CPU. A game that Android
 closes for memory, or that ends while its sprites load (the driver loses the GPU, or Android closes the app without
 saying why), is short of memory more than the driver's fault: the next one loads its sprites a step lower on the same
-driver, Medium after High and Low after Medium. Only a game already on Low moves on to the next driver.
+driver, Medium after High and Low after Medium. Only a game already on Low moves on to the next driver. Whatever the
+app changes this way, the launcher shows when you're back, from what to what and why, and **Put back** gives you what
+you had.
 
 Where it comes down to Phone's Vulkan and Phone's OpenGL ES, the first start times both, in about 15 seconds, and
 the one that drew faster plays.

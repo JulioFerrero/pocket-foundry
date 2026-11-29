@@ -61,7 +61,8 @@ object LastRun {
         val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
         val settings = Settings(context)
         val lowered = if (ended != null) lowerSprites(exit, stage, settings.spriteQuality) else null
-        if (lowered != null) settings.spriteQuality = lowered
+        // The player sees it, with why (AutoChanges).
+        if (lowered != null) AutoChanges.around(context, { ended }) { settings.spriteQuality = lowered }
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
                                (lowered?.let { " · the next game loads ${Settings.spriteName(it)} sprites on the same driver" } ?: ""))

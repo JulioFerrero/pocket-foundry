@@ -13,13 +13,15 @@ import java.util.zip.ZipFile
  * Whether the phone has the memory a game is about to take. Short of it, Android closes the app without a word, most
  * often as Factorio makes its atlases, halfway through loading: so the launcher says so before starting.
  *
- * Counted as the memory Android calls available plus the free swap, but no more swap than that: swap is compressed into
- * the same memory, and Android closes the app long before a big swap fills (a 3.6 GB Galaxy F07, 2026-11-26, with 773
- * MB available and 1.9 GB of swap free, lost Space Age at Medium with 2.4 GB of swap still free). What loads took,
+ * Counted as the memory Android calls available, and nothing of the swap: swap is compressed into the same memory, and
+ * Android closes the app long before it fills (a 3.6 GB Galaxy F07, 2026-11-26, with 773 MB available and 1.9 GB of
+ * swap free, lost Space Age at Medium with 2.4 GB of swap still free; a Galaxy Tab S9, 2026-11-28, with 3 GB available
+ * and 9.3 GB of swap free, lost Space Age's sprites). What loads took,
  * measured with low VRAM on (2026-11-21): the base game started on a 3 GB Redmi 10C with 1.16 GB of that, at Medium and
  * at High; Space Age at Medium didn't with 0.94 GB (closed as its atlases began); Space Age at High took 4.6 GB of a
  * Galaxy Tab S8's 6.1 GB (atlases 2.4 GB on the GPU, which is the same RAM, and up to 1.3 GB the game's own). Fast
- * start's cache skips the decoding: a quarter less.
+ * start's cache skips the decoding: a quarter less. Low takes a fifth less than Medium (a Xiaomi 12T's Space Age, 2026-11-28:
+ * 2180 MB at its peak against 2737 building the cache, 2022 against 2656 from it).
  *
  * A save's map comes on top, about 15 MB a MiB of its level.dat as Factorio unpacks it (2026-11-21): flame_Sla's 86 MiB
  * took 1.26 GB more than a small save on a Xiaomi 12T; gridlocked's 501 MiB held 7.3 GB on a vivo X200 Ultra, and
@@ -32,6 +34,7 @@ object MemoryNeed {
     private const val SPACE_AGE_MEDIUM = 2200L
     private const val SPACE_AGE_HIGH = 4500L
     private const val CACHED = 0.75
+    private const val LOW = 0.8
     private const val MAP_PER_MIB = 15L
     private const val MIB = 1L shl 20
 
@@ -48,7 +51,7 @@ object MemoryNeed {
         val cached = Settings(context).fastStart && paths.atlasCache.exists()
         val map = mapMb(save)
         return Check(freeMb(MemoryWatch.read(File("/proc/meminfo"))),
-                     neededMb(spaceAge(paths), Drivers.nextSprites(context) == Settings.HIGH, cached) + map, map)
+                     neededMb(spaceAge(paths), Drivers.nextSprites(context), cached) + map, map)
     }
 
     /**
@@ -73,19 +76,21 @@ object MemoryNeed {
 
     private val CHUNK = Regex("level\\.dat\\d+")
 
-    internal fun neededMb(spaceAge: Boolean, high: Boolean, cached: Boolean): Long {
+    /** [sprites]: one of Settings.SPRITE_QUALITIES. */
+    internal fun neededMb(spaceAge: Boolean, sprites: String, cached: Boolean): Long {
+        val high = sprites == Settings.HIGH
         val building = when {
             spaceAge && high -> SPACE_AGE_HIGH
             spaceAge -> SPACE_AGE_MEDIUM
             high -> BASE_HIGH
             else -> BASE_MEDIUM
         }
-        return if (cached) (building * CACHED).toLong() else building
+        val sized = if (sprites == Settings.LOW) building * LOW else building.toDouble()
+        return (if (cached) sized * CACHED else sized).toLong()
     }
 
-    /** From /proc/meminfo's kB: available memory and free swap up to as much again, in MB. */
-    internal fun freeMb(meminfo: Map<String, Long>): Long? =
-        meminfo["MemAvailable"]?.let { (it + minOf(meminfo["SwapFree"] ?: 0L, it)) / 1024 }
+    /** From /proc/meminfo's kB: the memory Android calls available, in MB. Swap isn't memory. */
+    internal fun freeMb(meminfo: Map<String, Long>): Long? = meminfo["MemAvailable"]?.let { it / 1024 }
 
     /** Space Age is there and Factorio's mod list doesn't turn it off. */
     internal fun spaceAge(paths: Paths): Boolean {

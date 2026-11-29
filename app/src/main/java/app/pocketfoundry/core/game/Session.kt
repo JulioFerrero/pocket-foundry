@@ -162,7 +162,10 @@ object Session {
         startBridges(context, paths)
         try {
             startXServer(context, paths)
-            val driver = setUpDriver(context, paths, onStep)
+            var failedCheck: String? = null
+            val driver = AutoChanges.around(context, { failedCheck }) {
+                setUpDriver(context, paths, onStep) { failedCheck = it }
+            }
             ScreenLog.playing(driver)
             wm = Program.start(paths, listOf(paths.windowManager.path), paths.wmLog)
             launchGame(context, paths, driver, gameArgs)
@@ -190,14 +193,19 @@ object Session {
     fun setUpDriver(context: Context, onStep: (String, Float) -> Unit = { _, _ -> }): String {
         check(!inGame) { "Quit the game first." }
         val paths = Paths(context)
+        // A driver that fails its check is passed over for the next: the player sees that, with why (AutoChanges).
+        var failedCheck: String? = null
         try {
-            return setUpDriver(context, paths, onStep)
+            return AutoChanges.around(context, { failedCheck }) {
+                setUpDriver(context, paths, onStep) { failedCheck = it }
+            }
         } finally {
             stopServers()
         }
     }
 
-    private fun setUpDriver(context: Context, paths: Paths, onStep: (String, Float) -> Unit): String {
+    private fun setUpDriver(context: Context, paths: Paths, onStep: (String, Float) -> Unit,
+                            onFailedCheck: (String) -> Unit): String {
         while (true) {
             Drivers.prepare(context) { name, percent -> onStep("Downloading $name", percent / 100f) }
             val driver = Drivers.chosen(context)
@@ -212,6 +220,7 @@ object Session {
                     Log.i(TAG, if (DriverCheck.passed(found)) "$name passed, but $nextName comes first now: " +
                                    DriverCheck.summary(found)
                                else "$name can't play here: ${DriverCheck.summary(found)}")
+                    if (!DriverCheck.passed(found)) onFailedCheck("$name failed its check on this phone.")
                     continue
                 }
             }
@@ -320,12 +329,15 @@ object Session {
         val applied = if (testing) DriverCheck.Applied(environment)
                       else DriverCheck.apply(context, paths, driver, environment)
         if (!applied.opens) {
-            Drivers.record(context, driver, Drivers.Outcome.DIDNT_START)
-            // A driver that can't run here isn't a choice any more: before 0.8.17 Mesa fell back to the CPU on its
-            // own, so a player may have picked one that "worked".
-            if (DriverRecords.choice(context) == driver) Drivers.choose(context, null)
+            val name = Drivers.find(context, driver)?.name ?: driver
+            AutoChanges.around(context, { "$name gives no OpenGL on this phone." }) {
+                Drivers.record(context, driver, Drivers.Outcome.DIDNT_START)
+                // A driver that can't run here isn't a choice any more: before 0.8.17 Mesa fell back to the CPU on its
+                // own, so a player may have picked one that "worked".
+                if (DriverRecords.choice(context) == driver) Drivers.choose(context, null)
+            }
             ScreenLog.add("not started: the driver gives no OpenGL, the next game skips it")
-            throw NoOpenGL(Drivers.find(context, driver)?.name ?: driver)
+            throw NoOpenGL(name)
         }
         // Before the game's config and its UI scale, which follow the graphics and resolution.
         if (!testing) Drivers.useSpeedTest(context, driver)
@@ -441,26 +453,36 @@ object Session {
         val failure = if (failed && !noWindow) GameEnding.failure(game.deviceLost, exit.signal, log) else null
         val stage = failure?.let { GameEnding.stage(log) }
         val settings = Settings(context)
-        val lowered = GameEnding.lowerSprites(settings.spriteQuality, stage, failure)
-        if (lowered != null) {
-            ScreenLog.add("the game ${failure?.words} with ${Settings.spriteName(settings.spriteQuality)} sprites, " +
-                          "${stage?.words}: the next game loads ${Settings.spriteName(lowered)} sprites on the same driver")
-            settings.spriteQuality = lowered
-        } else if (failure != null) ScreenLog.add("the driver ${failure.words}, ${stage?.words}: the next game passes it over")
+        val name = Drivers.find(context, game.driver)?.name ?: game.driver
+        // What the app changes below for the next game, the player sees, with why (AutoChanges).
+        val why = when {
+            failure != null -> GameEnding.sentence(name, failure, stage)
+            noWindow -> "$name didn't start."
+            else -> null
+        }
+        val (lowered, outcome) = AutoChanges.around(context, { why }) {
+            val lowered = GameEnding.lowerSprites(settings.spriteQuality, stage, failure)
+            if (lowered != null) {
+                ScreenLog.add("the game ${failure?.words} with ${Settings.spriteName(settings.spriteQuality)} sprites, " +
+                              "${stage?.words}: the next game loads ${Settings.spriteName(lowered)} sprites on the same driver")
+                settings.spriteQuality = lowered
+            } else if (failure != null) ScreenLog.add("the driver ${failure.words}, ${stage?.words}: the next game passes it over")
+            val outcome = when {
+                game.testing -> null
+                noWindow -> Drivers.Outcome.DIDNT_START
+                lowered != null -> Drivers.Outcome.STOPPED
+                failure != null -> Drivers.Outcome.FAILED
+                failed -> Drivers.Outcome.STOPPED
+                game.windowOpened -> Drivers.Outcome.RAN
+                else -> null   // quit while loading
+            }
+            outcome?.let { Drivers.record(context, game.driver, it) }
+            lowered to outcome
+        }
         // Stopped by itself with an error of its own: a mod or the headless build, which no driver would change.
         val gameError = if (failed && !noWindow && failure == null) GameEnding.gameError(log) else null
         lastGame = Ending(game.driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
                           spritesLoweredTo = lowered)
-        val outcome = when {
-            game.testing -> null
-            noWindow -> Drivers.Outcome.DIDNT_START
-            lowered != null -> Drivers.Outcome.STOPPED
-            failure != null -> Drivers.Outcome.FAILED
-            failed -> Drivers.Outcome.STOPPED
-            game.windowOpened -> Drivers.Outcome.RAN
-            else -> null   // quit while loading
-        }
-        outcome?.let { Drivers.record(context, game.driver, it) }
         if (outcome == Drivers.Outcome.RAN) settings.played = true
         // Quit before Factorio was ready: after a long wait, a load that may have been stuck (#93).
         val quitLoading = if (!quit || noWindow || game.testing) null

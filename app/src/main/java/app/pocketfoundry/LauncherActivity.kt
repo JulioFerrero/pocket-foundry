@@ -22,6 +22,7 @@ import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
 import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.MemoryNeed
+import app.pocketfoundry.core.game.AutoChanges
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.logs.ScreenLog
@@ -33,6 +34,7 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.isStock
 import app.pocketfoundry.ui.screens.game.GameScreens
+import app.pocketfoundry.ui.screens.launcher.ChangesDialog
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
 import app.pocketfoundry.ui.screens.launcher.ImportScreen
 import app.pocketfoundry.ui.screens.launcher.SettingsScreen
@@ -200,7 +202,14 @@ class LauncherActivity : Activity() {
         if (version != null) {
             home.update(busy, error)
             settingsScreen.update(busy == null)
+            showChanges()
         }
+    }
+
+    /** What the app changed by itself for the next game, once it's back here with no game and nothing under way. */
+    private fun showChanges() {
+        if (Session.inGame || busy != null || host.isOpen) return
+        AutoChanges.pending(this)?.let { ChangesDialog(this, it).show() }
     }
 
     private fun showScreen(version: String?, inGame: Boolean) {

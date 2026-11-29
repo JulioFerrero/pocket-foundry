@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.game
 
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,28 +18,26 @@ class MemoryNeedTest {
     private val paths by lazy { Paths(folder.root, folder.root) }
 
     @Test fun `Space Age at High needs the most, the base game at Medium the least, a made cache a quarter less`() {
-        assertEquals(4500, MemoryNeed.neededMb(spaceAge = true, high = true, cached = false))
-        assertEquals(2200, MemoryNeed.neededMb(spaceAge = true, high = false, cached = false))
-        assertEquals(1100, MemoryNeed.neededMb(spaceAge = false, high = true, cached = false))
-        assertEquals(900, MemoryNeed.neededMb(spaceAge = false, high = false, cached = false))
-        assertEquals(3375, MemoryNeed.neededMb(spaceAge = true, high = true, cached = true))
+        assertEquals(4500, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.HIGH, cached = false))
+        assertEquals(2200, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.MEDIUM, cached = false))
+        assertEquals(1100, MemoryNeed.neededMb(spaceAge = false, sprites = Settings.HIGH, cached = false))
+        assertEquals(900, MemoryNeed.neededMb(spaceAge = false, sprites = Settings.MEDIUM, cached = false))
+        assertEquals(3375, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.HIGH, cached = true))
     }
 
-    @Test fun `the 3 GB phone that lost Space Age at Medium is short of it, the one that played the base game isn't`() {
+    @Test fun `swap doesn't count, so the phones that lost Space Age are short of it`() {
         // A Redmi 10C, 2026-11-21: 552 MB available and 385 MB of swap free when Space Age was closed.
-        val free = MemoryNeed.freeMb(mapOf("MemAvailable" to 552L * 1024, "SwapFree" to 385L * 1024))
-        val spaceAge = MemoryNeed.Check(free, MemoryNeed.neededMb(spaceAge = true, high = false, cached = false))
-        assertTrue(spaceAge.short)
-        val base = MemoryNeed.Check(MemoryNeed.freeMb(mapOf("MemAvailable" to 652L * 1024, "SwapFree" to 508L * 1024)),
-                                    MemoryNeed.neededMb(spaceAge = false, high = true, cached = false))
-        assertFalse(base.short)
+        val redmi = MemoryNeed.freeMb(mapOf("MemAvailable" to 552L * 1024, "SwapFree" to 385L * 1024))
+        assertEquals(552L, redmi)
+        assertTrue(MemoryNeed.Check(redmi, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.MEDIUM, cached = false)).short)
+        // A Galaxy Tab S9, 2026-11-28: 3 GB available and 9.3 GB of swap free, closed loading Space Age's High sprites.
+        val tab = MemoryNeed.freeMb(mapOf("MemAvailable" to 3028L * 1024, "SwapFree" to 9305L * 1024))
+        assertTrue(MemoryNeed.Check(tab, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.HIGH, cached = false)).short)
     }
 
-    @Test fun `a big swap counts only up to the memory available, so the Galaxy F07 that lost Space Age is short`() {
-        // 2026-11-26: 773 MB available and 1888 MB of swap free; Android closed it with 2.4 GB of swap still free.
-        val free = MemoryNeed.freeMb(mapOf("MemAvailable" to 773L * 1024, "SwapFree" to 1888L * 1024))
-        assertEquals(1546L, free)
-        assertTrue(MemoryNeed.Check(free, MemoryNeed.neededMb(spaceAge = true, high = false, cached = false)).short)
+    @Test fun `Low sprites need a fifth less than Medium`() {
+        assertEquals(1760, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.LOW, cached = false))
+        assertEquals(1320, MemoryNeed.neededMb(spaceAge = true, sprites = Settings.LOW, cached = true))
     }
 
     private fun save(vararg entries: Pair<String, Int>) = folder.newFile().apply {
@@ -60,7 +59,7 @@ class MemoryNeedTest {
     @Test fun `gridlocked's map is short on the Xiaomi 12T that lost it, flame_Sla's isn't, and the map is to blame`() {
         // 2026-11-21: 3.15 GB available and 3.98 GB of swap free as gridlocked (501 level chunks) started.
         val free = MemoryNeed.freeMb(mapOf("MemAvailable" to 3227624L, "SwapFree" to 4080636L))
-        val base = MemoryNeed.neededMb(spaceAge = false, high = false, cached = true)
+        val base = MemoryNeed.neededMb(spaceAge = false, sprites = Settings.MEDIUM, cached = true)
         val gridlocked = MemoryNeed.Check(free, base + 501 * 15, 501 * 15)
         assertTrue(gridlocked.short)
         assertTrue(gridlocked.mapHeavy)
