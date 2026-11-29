@@ -1,0 +1,1138 @@
+{
+  "brands": {
+    "Xiaomi": "Xiaomi, Redmi, POCO",
+    "vivo": "vivo, iQOO",
+    "nubia": "nubia, REDMAGIC"
+  },
+  "phones": [
+    {
+      "phone": "vivo X200 Ultra",
+      "brand": "vivo",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S25 Ultra",
+      "brand": "Samsung",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/69"
+        }
+      ]
+    },
+    {
+      "phone": "iQOO Neo11",
+      "brand": "vivo",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S25",
+      "brand": "Samsung",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 15",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus 15",
+      "brand": "OnePlus",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "",
+          "source": "other",
+          "date": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "phone": "REDMAGIC 12 Pro",
+      "brand": "nubia",
+      "gpu": "Adreno 850",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60 at 1553×702, High sprites",
+          "source": "shared",
+          "date": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Z Fold (SM-F971U1)",
+      "brand": "Samsung",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S24 Ultra",
+      "brand": "Samsung",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "",
+          "source": "other",
+          "date": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi K80",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus Ace 3 Pro",
+      "brand": "OnePlus",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "45, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Poco F7 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S23",
+      "brand": "Samsung",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 13",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "",
+          "source": "other",
+          "date": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "phone": "AYN Thor",
+      "brand": "AYN",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60 on a big factory",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab S9",
+      "brand": "Samsung",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F5 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/20"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F5",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 725",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 12 Turbo",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 725",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR 400",
+      "brand": "Honor",
+      "gpu": "Adreno 720",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "iQOO Z10 5G",
+      "brand": "vivo",
+      "gpu": "Adreno 810",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "55–58",
+          "source": "shared",
+          "date": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X6",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Z Fold 8 Ultra",
+      "brand": "Samsung",
+      "gpu": "Adreno",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "Folded and unfolded",
+          "source": "other",
+          "date": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "phone": "Retroid Pocket Flip 2",
+      "brand": "Retroid",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S20 FE",
+      "brand": "Samsung",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "Plays",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/12"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F3",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "30–60, High sprites",
+          "source": "issue",
+          "date": "2026-11-24",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/92"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi Pad 6",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "realme GT Master Edition",
+      "brand": "realme",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "15–60, crDroid ROM",
+          "source": "issue",
+          "date": "2026-11-23",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/81"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X5 5G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 619",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 10 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 618",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "Plays",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/17"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 12 Pro 4G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 618",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "58–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "realme GT 2 Pro",
+      "brand": "realme",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Freedreno",
+          "result": "58–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Nothing Phone (1)",
+      "brand": "Nothing",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Freedreno",
+          "result": "",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X5 Pro 5G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Freedreno",
+          "result": "Plays",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/36"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S21 FE",
+      "brand": "Samsung",
+      "gpu": "Adreno 660",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F9 Ultra",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S25 FE",
+      "brand": "Samsung",
+      "gpu": "Xclipse 940",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/18"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A56",
+      "brand": "Samsung",
+      "gpu": "Xclipse 540",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "54–59",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/62"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S24 FE",
+      "brand": "Samsung",
+      "gpu": "Xclipse 940",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "60, maximum graphics",
+          "source": "issue",
+          "date": "2026-11-25",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/94"
+        }
+      ]
+    },
+    {
+      "phone": "realme 16 Pro",
+      "brand": "realme",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "60, High sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/35"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 14T",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "46–59, High sprites",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Poco X6 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-11-27"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/10"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Camon 50 Ultra",
+      "brand": "Tecno",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/76"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Pova 7 Ultra 5G",
+      "brand": "Tecno",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-17",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/77"
+        }
+      ]
+    },
+    {
+      "phone": "realme P4 5G",
+      "brand": "realme",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–59",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix GT 30 Pro",
+      "brand": "Infinix",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "57",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 11T",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G77",
+      "reports": [
+        {
+          "driver": "PanVK-kbase RC3",
+          "result": "60, High sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/55"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S20",
+      "brand": "Samsung",
+      "gpu": "Mali-G77",
+      "reports": [
+        {
+          "driver": "PanVK-kbase RC3",
+          "result": "37–45",
+          "source": "other",
+          "date": "2026-11-13"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "40–60, 60 on low settings",
+          "source": "issue",
+          "date": "2026-11-28",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/101"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 6",
+      "brand": "Google",
+      "gpu": "Mali-G78",
+      "reports": [
+        {
+          "driver": "PanVK-kbase RC3",
+          "result": "Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/11"
+        },
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "41–49, High sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Huawei P30",
+      "brand": "Huawei",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "PanVK 1.2.9",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/56"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S10",
+      "brand": "Samsung",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "PanVK 1.2.9",
+          "result": "17–37",
+          "source": "other",
+          "date": "2026-11-13"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 10S",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "54–60",
+          "source": "issue",
+          "date": "2026-11-23",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/85"
+        }
+      ]
+    },
+    {
+      "phone": "HUAWEI nova 5T",
+      "brand": "Huawei",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "53–60",
+          "source": "other",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 8",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "60, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/13"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 9 Pro",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–60",
+          "source": "shared",
+          "date": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 9 Pro XL",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "42–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 10a",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 15T Pro",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G925",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "60, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/2"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "57–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "iQOO Z10 Turbo+",
+      "brand": "vivo",
+      "gpu": "Mali-G925",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "57–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Turbo 4",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G720",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus Nord 3 5G",
+      "brand": "OnePlus",
+      "gpu": "Mali-G710",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, highest settings",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/30"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 13 Pro+",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "30–46, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/27"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "44–59",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi K50i",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A54",
+      "brand": "Samsung",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/64"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A34 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "22–60, Medium sprites, Space Age",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/53"
+        }
+      ]
+    },
+    {
+      "phone": "Poco M6 Pro 4G",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "50–60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/51"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy XCover7",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "55–60",
+          "source": "other",
+          "date": "2026-11-15"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 10T 5G",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "50–60",
+          "source": "issue",
+          "date": "2026-11-23",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/86"
+        }
+      ]
+    },
+    {
+      "phone": "Ulefone Armor 33",
+      "brand": "Ulefone",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "47–60",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 12S",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "realme C61",
+      "brand": "realme",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "52–57",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Pad 2",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–60",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix NOTE 30",
+      "brand": "Infinix",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "52–60",
+          "source": "shared",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab S6 Lite",
+      "brand": "Samsung",
+      "gpu": "Mali-G72",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "29–60, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/59"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix Hot 60i",
+      "brand": "Infinix",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "35–52, Medium sprites",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/1"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 12C",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "50–60",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/71"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 12",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "45–60",
+          "source": "other",
+          "date": "2026-11-15"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 13C",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-11-24",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/78"
+        }
+      ]
+    },
+    {
+      "phone": "vivo Y33s",
+      "brand": "vivo",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "15–23, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 9",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "PanVK 1.2.9",
+          "result": "25–32",
+          "source": "issue",
+          "date": "2026-11-16",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/21"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 10 Pro",
+      "brand": "Google",
+      "gpu": "PowerVR",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "58–60, High sprites",
+          "source": "other",
+          "date": "2026-11-15"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 11",
+      "brand": "Google",
+      "gpu": "PowerVR",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "50–60",
+          "source": "issue",
+          "date": "2026-11-27",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/65#issuecomment-7220899075"
+        }
+      ]
+    }
+  ]
+}

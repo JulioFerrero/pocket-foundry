@@ -35,7 +35,7 @@ Releases are signed with the certificate whose SHA-256 is
 
 ## Phones
 
-82 phones play so far, and more than half of them have a Mali GPU. Pocket Foundry picks the driver for the phone's
+82 phones play so far, and half of them have a Mali GPU. Pocket Foundry picks the driver for the phone's
 GPU by itself. If it doesn't start, the next game uses the next one.
 
 | GPU | Found in | Plays on | Runs with |
