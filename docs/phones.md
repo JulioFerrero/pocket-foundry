@@ -121,6 +121,12 @@ From players' reports, the game results players share, and tests on the vivo and
 | Infinix Hot 60i | Mali-G52 | Phone's Vulkan | [35–52, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/1) |
 | Infinix NOTE 30 | Mali-G57 | Phone's OpenGL ES | 52–60 |
 
+#### Motorola
+
+| Phone | GPU | Driver | FPS |
+|---|---|---|---|
+| Motorola Edge 60 Pro | Mali-G615 | Phone's OpenGL ES | 58 |
+
 #### Nothing
 
 | Phone | GPU | Driver | FPS |
@@ -131,6 +137,7 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
+| nubia Neo 2 5G | Mali-G57 | Phone's OpenGL ES | 60 |
 | REDMAGIC 12 Pro | Adreno 850 | Turnip | 60 at 1553×702, High sprites |
 
 #### OnePlus
@@ -170,7 +177,8 @@ From players' reports, the game results players share, and tests on the vivo and
 | Galaxy S20 FE | Adreno 650 | Turnip | [Plays](https://github.com/JulioFerrero/pocket-foundry/issues/12) |
 | Galaxy S21 FE | Adreno 660 | Phone's OpenGL ES | 60, Medium sprites |
 | Galaxy S23 | Adreno 740 | Turnip | 60 |
-| Galaxy S24 FE | Xclipse 940 | RADV for Xclipse | [60, maximum graphics](https://github.com/JulioFerrero/pocket-foundry/issues/94) |
+| Galaxy S24 FE | Xclipse 940 | Phone's OpenGL ES | [53–55](https://github.com/JulioFerrero/pocket-foundry/issues/102) |
+|  |  | RADV for Xclipse | [60, maximum graphics](https://github.com/JulioFerrero/pocket-foundry/issues/94) |
 | Galaxy S24 Ultra | Adreno 750 | Turnip |  |
 | Galaxy S25 | Adreno 830 | Turnip | 60 |
 | Galaxy S25 FE | Xclipse 940 | RADV for Xclipse | [60](https://github.com/JulioFerrero/pocket-foundry/issues/18) |
@@ -203,6 +211,12 @@ From players' reports, the game results players share, and tests on the vivo and
 | iQOO Z10 Turbo+ | Mali-G925 | Phone's OpenGL ES | 57–60 |
 | vivo X200 Ultra | Adreno 830 | Turnip | 60 |
 | vivo Y33s | Mali-G52 | Phone's OpenGL ES | 15–23, its 30 FPS setting |
+
+#### WIKO
+
+| Phone | GPU | Driver | FPS |
+|---|---|---|---|
+| WIKO SNP-AN00 | Adreno 613 | Turnip | 30, its 30 FPS setting |
 
 #### Xiaomi, Redmi, POCO
 
@@ -248,6 +262,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | GPU | Phones |
 |---|---|
 | Adreno | Galaxy Z Fold 8 Ultra |
+| Adreno 613 | WIKO SNP-AN00 |
 | Adreno 618 | Redmi Note 10 Pro, Redmi Note 12 Pro 4G |
 | Adreno 619 | POCO X5 5G |
 | Adreno 642L | Nothing Phone (1), POCO X5 Pro 5G, realme GT Master Edition |
@@ -264,14 +279,14 @@ From players' reports, the game results players share, and tests on the vivo and
 | Adreno 840 | Galaxy Z Fold (SM-F971U1), OnePlus 15, POCO F9 Ultra |
 | Adreno 850 | REDMAGIC 12 Pro |
 | Mali-G52 | Infinix Hot 60i, Redmi 12, Redmi 12C, Redmi 13C, Redmi Note 9, vivo Y33s |
-| Mali-G57 | Galaxy XCover7, Infinix NOTE 30, Poco M6 Pro 4G, realme C61, Redmi Note 10T 5G, Redmi Note 12S, Redmi Pad 2, Ulefone Armor 33 |
+| Mali-G57 | Galaxy XCover7, Infinix NOTE 30, nubia Neo 2 5G, Poco M6 Pro 4G, realme C61, Redmi Note 10T 5G, Redmi Note 12S, Redmi Pad 2, Ulefone Armor 33 |
 | Mali-G68 | Galaxy A34 5G, Galaxy A54 |
 | Mali-G72 | Galaxy Tab S6 Lite |
 | Mali-G76 | Galaxy S10, HUAWEI nova 5T, Huawei P30, Redmi Note 10S |
 | Mali-G77 | Galaxy S20, Xiaomi 11T |
 | Mali-G78 | Pixel 6 |
 | Mali-G610 | Redmi K50i, Redmi Note 13 Pro+ |
-| Mali-G615 | Infinix GT 30 Pro, Poco X6 Pro, realme 16 Pro, realme P4 5G, Tecno Camon 50 Ultra, Tecno Pova 7 Ultra 5G, Xiaomi 14T |
+| Mali-G615 | Infinix GT 30 Pro, Motorola Edge 60 Pro, Poco X6 Pro, realme 16 Pro, realme P4 5G, Tecno Camon 50 Ultra, Tecno Pova 7 Ultra 5G, Xiaomi 14T |
 | Mali-G710 | OnePlus Nord 3 5G |
 | Mali-G715 | Pixel 8, Pixel 9 Pro, Pixel 9 Pro XL, Pixel 10a |
 | Mali-G720 | Redmi Turbo 4 |

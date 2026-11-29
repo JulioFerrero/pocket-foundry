@@ -519,6 +519,13 @@
           "source": "issue",
           "date": "2026-11-25",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/94"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "53–55",
+          "source": "issue",
+          "date": "2026-11-29",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/102"
         }
       ]
     },
@@ -1131,6 +1138,45 @@
           "source": "issue",
           "date": "2026-11-27",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/65#issuecomment-7220899075"
+        }
+      ]
+    },
+    {
+      "phone": "nubia Neo 2 5G",
+      "brand": "nubia",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "Motorola Edge 60 Pro",
+      "brand": "Motorola",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "WIKO SNP-AN00",
+      "brand": "WIKO",
+      "gpu": "Adreno 613",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-29"
         }
       ]
     }
