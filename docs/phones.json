@@ -14,7 +14,7 @@
           "driver": "Turnip",
           "result": "60",
           "source": "other",
-          "date": "2026-11-13"
+          "date": "2026-11-10"
         }
       ]
     },
@@ -27,7 +27,7 @@
           "driver": "Turnip",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-06",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/69"
         }
       ]
@@ -197,7 +197,7 @@
           "driver": "Turnip",
           "result": "60 on a big factory",
           "source": "other",
-          "date": "2026-11-13"
+          "date": "2026-11-10"
         }
       ]
     },
@@ -223,7 +223,7 @@
           "driver": "Turnip",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/20"
         }
       ]
@@ -289,7 +289,7 @@
           "driver": "Turnip",
           "result": "60",
           "source": "shared",
-          "date": "2026-11-28"
+          "date": "2026-11-26"
         }
       ]
     },
@@ -315,7 +315,7 @@
           "driver": "Turnip",
           "result": "",
           "source": "other",
-          "date": "2026-11-13"
+          "date": "2026-11-10"
         }
       ]
     },
@@ -328,7 +328,7 @@
           "driver": "Turnip",
           "result": "Plays",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-28",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/12"
         }
       ]
@@ -369,7 +369,7 @@
           "driver": "Turnip",
           "result": "15–60, crDroid ROM",
           "source": "issue",
-          "date": "2026-11-23",
+          "date": "2026-11-18",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/81"
         }
       ]
@@ -396,7 +396,7 @@
           "driver": "Turnip",
           "result": "Plays",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/17"
         }
       ]
@@ -436,7 +436,7 @@
           "driver": "Freedreno",
           "result": "",
           "source": "other",
-          "date": "2026-11-13"
+          "date": "2026-10-29"
         }
       ]
     },
@@ -449,7 +449,7 @@
           "driver": "Freedreno",
           "result": "Plays",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-31",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/36"
         }
       ]
@@ -489,7 +489,7 @@
           "driver": "RADV for Xclipse",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/18"
         }
       ]
@@ -503,7 +503,7 @@
           "driver": "RADV for Xclipse",
           "result": "54–59",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-04",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/62"
         }
       ]
@@ -531,7 +531,7 @@
           "driver": "PanVK-kbase 26.3.1",
           "result": "60, High sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-30",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/35"
         }
       ]
@@ -558,13 +558,13 @@
           "driver": "PanVK-kbase 26.3.1",
           "result": "60, High sprites",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-24"
         },
         {
           "driver": "Phone's Vulkan",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-28",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/10"
         }
       ]
@@ -578,7 +578,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-12",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/76"
         }
       ]
@@ -592,7 +592,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "60, Medium sprites",
           "source": "issue",
-          "date": "2026-11-17",
+          "date": "2026-11-16",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/77"
         }
       ]
@@ -606,7 +606,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "58–59",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-26"
         }
       ]
     },
@@ -632,7 +632,7 @@
           "driver": "PanVK-kbase RC3",
           "result": "60, High sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/55"
         }
       ]
@@ -666,7 +666,7 @@
           "driver": "PanVK-kbase RC3",
           "result": "Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-28",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/11"
         },
         {
@@ -686,7 +686,7 @@
           "driver": "PanVK 1.2.9",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/56"
         }
       ]
@@ -740,7 +740,7 @@
           "driver": "Phone's Vulkan",
           "result": "60, Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/13"
         }
       ]
@@ -767,7 +767,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "42–60",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-26"
         }
       ]
     },
@@ -780,7 +780,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "30, its 30 FPS setting",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-26"
         }
       ]
     },
@@ -793,14 +793,14 @@
           "driver": "Phone's Vulkan",
           "result": "60, Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-28",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/2"
         },
         {
           "driver": "Phone's OpenGL ES",
           "result": "57–60",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-25"
         }
       ]
     },
@@ -826,7 +826,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "60",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-26"
         }
       ]
     },
@@ -839,7 +839,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "60, highest settings",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-30",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/30"
         }
       ]
@@ -853,14 +853,14 @@
           "driver": "Phone's Vulkan",
           "result": "30–46, Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/27"
         },
         {
           "driver": "Phone's OpenGL ES",
           "result": "44–59",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-25"
         }
       ]
     },
@@ -886,7 +886,7 @@
           "driver": "Phone's Vulkan",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-05",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/64"
         }
       ]
@@ -900,7 +900,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "22–60, Medium sprites, Space Age",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/53"
         }
       ]
@@ -914,7 +914,7 @@
           "driver": "Phone's Vulkan",
           "result": "50–60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-02",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/51"
         }
       ]
@@ -968,7 +968,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "",
           "source": "shared",
-          "date": "2026-11-28"
+          "date": "2026-11-27"
         }
       ]
     },
@@ -981,7 +981,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "52–57",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-11-24"
         }
       ]
     },
@@ -1020,7 +1020,7 @@
           "driver": "Phone's Vulkan",
           "result": "29–60, Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-04",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/59"
         }
       ]
@@ -1034,7 +1034,7 @@
           "driver": "Phone's Vulkan",
           "result": "35–52, Medium sprites",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-28",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/1"
         }
       ]
@@ -1048,7 +1048,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "50–60",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-11-08",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/71"
         }
       ]
@@ -1075,7 +1075,7 @@
           "driver": "Phone's OpenGL ES",
           "result": "60",
           "source": "issue",
-          "date": "2026-11-24",
+          "date": "2026-11-16",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/78"
         }
       ]
@@ -1102,7 +1102,7 @@
           "driver": "PanVK 1.2.9",
           "result": "25–32",
           "source": "issue",
-          "date": "2026-11-16",
+          "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/21"
         }
       ]
