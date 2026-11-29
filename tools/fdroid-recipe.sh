@@ -15,7 +15,11 @@ code=$(prop versionCode)
 ndk=$(sed -n 's/.*termuxX11NdkVersion = "\(.*\)"/\1/p' third_party/termux-x11/lorie/version.gradle)
 [ -n "$version" ] && [ -n "$code" ] && [ -n "$ndk" ] || { echo "No version or NDK found" >&2; exit 1; }
 # The runtime's tools and arm64 libraries (runtime/deps.sh), from its Debian snapshot: the recipe's sudo lines run
-# before our source is there, so they say what deps.sh does.
+# before our source is there, so they say what deps.sh does. The snapshot is a source of its own, as Electrum's
+# recipe has it, not APT::Snapshot: apt finds a source's snapshot in lists it already has, and F-Droid's server
+# starts with none, so its 0.9.4 build found no packages at all. Its four suites are the ones F-Droid's server and
+# image (our release builds, tools/fdroid-build.sh) both have, backports among them: with the pin, backports'
+# newer builds win, as they did in every release (Wayland 1.26, xkbcommon 1.13, the kernel's 7.2 headers).
 deps() { git show "$commit:runtime/deps.sh" | sh -s -- "$@"; }
 packages=$(deps --list amd64 | fold -s -w 100 | sed -e 's/ *$//' -e '2,$s/^/        /')
 snapshot=$(deps --snapshot)
@@ -51,7 +55,10 @@ Builds:
     submodules: true
     sudo:
       - dpkg --add-architecture arm64
-      - echo 'APT::Snapshot "$snapshot";' > /etc/apt/apt.conf.d/50snapshot
+      - echo 'deb https://snapshot.debian.org/archive/debian/$snapshot trixie main' > /etc/apt/sources.list.d/snapshot.list
+      - echo 'deb https://snapshot.debian.org/archive/debian/$snapshot trixie-updates main' >> /etc/apt/sources.list.d/snapshot.list
+      - echo 'deb https://snapshot.debian.org/archive/debian/$snapshot trixie-backports main' >> /etc/apt/sources.list.d/snapshot.list
+      - echo 'deb https://snapshot.debian.org/archive/debian-security/$snapshot trixie-security main' >> /etc/apt/sources.list.d/snapshot.list
       - echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/51snapshot-valid
       - 'printf "Package: *\nPin: origin snapshot.debian.org\nPin-Priority: 1001\n" > /etc/apt/preferences.d/snapshot'
       - apt-get update
