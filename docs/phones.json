@@ -68,6 +68,12 @@
           "result": "60, High sprites",
           "source": "shared",
           "date": "2026-11-28"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59–60, High sprites",
+          "source": "shared",
+          "date": "2026-11-30"
         }
       ]
     },
@@ -357,6 +363,12 @@
           "result": "60",
           "source": "shared",
           "date": "2026-11-28"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-29"
         }
       ]
     },
@@ -1164,6 +1176,12 @@
           "result": "58",
           "source": "shared",
           "date": "2026-11-29"
+        },
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "50–59",
+          "source": "shared",
+          "date": "2026-11-30"
         }
       ]
     },
@@ -1175,6 +1193,97 @@
         {
           "driver": "Turnip",
           "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi K80 Ultra",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G925",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO K13 Turbo Pro",
+      "brand": "OPPO",
+      "gpu": "Adreno 825",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "57–59",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "POCO 26077PC53G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "REDMAGIC 9 Pro",
+      "brand": "nubia",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Camon 20 Pro",
+      "brand": "Tecno",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "28–30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 11T 5G",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "19–50",
+          "source": "shared",
+          "date": "2026-11-29"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 9",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "35–45, Low sprites",
           "source": "shared",
           "date": "2026-11-29"
         }
