@@ -38,7 +38,7 @@ object InputUse {
      */
     fun key(event: KeyEvent) {
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return
-        val device = event.device?.takeIf { !it.isVirtual && !isGamepad(it) } ?: return
+        val device = event.device?.takeIf { it.isExternal && !it.isVirtual && !isGamepad(it) } ?: return
         when {
             event.isFromSource(InputDevice.SOURCE_MOUSE) -> count(With.MOUSE, device)
             device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC -> count(With.KEYBOARD, device)
@@ -48,7 +48,7 @@ object InputUse {
     /** A click also sends a touch-like down. */
     fun pointer(event: MotionEvent) {
         if (!event.isFromSource(InputDevice.SOURCE_MOUSE) && !event.isFromSource(InputDevice.SOURCE_TOUCHPAD)) return
-        val device = event.device?.takeIf { !it.isVirtual } ?: return
+        val device = event.device?.takeIf { it.isExternal && !it.isVirtual } ?: return
         when (event.actionMasked) {
             MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_SCROLL -> count(With.MOUSE, device)
         }
@@ -58,7 +58,8 @@ object InputUse {
     fun snapshot(): JSONObject = counted(With.entries.associateWith { counts[it.ordinal] }, used.toList())
 
     fun connected(context: Context): JSONArray {
-        val listed = devices(context).filter { !it.isVirtual }.mapNotNull { d ->
+        // A vivo X200 Ultra's fingerprint sensors (vivo_fp, vivo_ts_fp) and qbt_key_input claim to be mice.
+        val listed = devices(context).filter { !it.isVirtual && (it.isExternal || isGamepad(it)) }.mapNotNull { d ->
             val kinds = listOfNotNull(
                 "gamepad".takeIf { isGamepad(d) },
                 "keyboard".takeIf { d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC },
