@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.kit
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
@@ -11,6 +12,7 @@ import android.view.MotionEvent
 import android.widget.PopupWindow
 import android.widget.ScrollView
 
+@SuppressLint("ViewConstructor")
 class Dropdown(context: Context, private val options: List<CharSequence>, private val onSelect: (Int) -> Unit) :
     FButton(context, "", size = 15f) {
     var selected = -1
@@ -33,6 +35,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> touchDown = event.downTime

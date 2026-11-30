@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Replaces Termux:X11's X icon (its notification, its "no display" screen) with Pocket Foundry's. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources"
     android:drawable="@mipmap/ic_launcher" android:inset="0dp" />

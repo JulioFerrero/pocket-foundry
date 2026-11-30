@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.kit
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -109,6 +110,7 @@ fun <V : View> FrameLayout.add(view: V, width: Int = MATCH, height: Int = MATCH,
 
 fun LinearLayout.spacer() = add(View(context), 0, 0, weight = 1f)
 
+@SuppressLint("ViewConstructor")
 class Fitting(context: Context, gap: Int = 0) : ViewGroup(context) {
     private val gapPx = context.dpi(gap)
 
@@ -133,6 +135,7 @@ class Fitting(context: Context, gap: Int = 0) : ViewGroup(context) {
     }
 }
 
+@SuppressLint("ViewConstructor")
 class Window(context: Context, max: Int) : FrameLayout(context) {
     private val maxPx = context.dpi(max)
 

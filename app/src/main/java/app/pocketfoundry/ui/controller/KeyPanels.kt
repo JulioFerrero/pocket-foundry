@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.controller
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Canvas
 import android.os.SystemClock
@@ -136,6 +137,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
             else if (cells.any { !painter.sprites.hasCap(it.control.light, it.units) }) postInvalidateDelayed(LOADING_MS)
         }
 
+        @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
             val row = floor(event.y / unit).toInt()
             val under = cells.firstOrNull { it.row == row && event.x >= it.left * unit && event.x < (it.left + it.units) * unit }

@@ -135,6 +135,7 @@ open class ButtonDrawable(context: Context, tone: Tone, private val arrow: Arrow
     }
 }
 
+@SuppressLint("ViewConstructor", "AppCompatCustomView")
 open class FButton(context: Context, label: CharSequence, tone: Tone = Tone.GREY, arrow: Arrow = Arrow.NONE,
                    size: Float = 16f) : Button(context) {
     protected val bevel = ButtonDrawable(context, tone, arrow)

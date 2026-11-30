@@ -1,6 +1,7 @@
 package app.pocketfoundry
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -170,6 +171,8 @@ class LauncherActivity : ComponentActivity() {
         super.onPause()
     }
 
+    // androidx.core marks ComponentActivity's dispatchKeyEvent restricted, though Activity's is public API.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (keyCapture?.invoke(event) == true) return true
         val device = event.device
