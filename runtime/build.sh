@@ -1,8 +1,8 @@
-#!/bin/sh
-set -e
+#!/bin/bash
+set -euo pipefail
 cd "$(dirname "$0")"
 here=
-[ "$1" = --here ] && { here=1; shift; }
+[ "${1:-}" = --here ] && { here=1; shift; }
 PREFIX=/data/data/dev.pocketfoundry/files/usr
 # hybris compiles against Mesa's Vulkan headers.
 PIECES="glibc mesa sdl programs hybris gles"
@@ -50,7 +50,8 @@ esac
 
 mkdir -p out
 # The same commit has to pack the same bytes, and assemble and the compilers write dates.
-export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
 if [ -n "$here" ]; then
     run() {
         env PREFIX="$PREFIX" VERSION="${VERSION:-}" SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \

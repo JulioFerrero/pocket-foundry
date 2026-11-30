@@ -3,9 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=$PWD
 source /etc/profile.d/bsenv.sh
+source tools/props.sh
 export ANDROID_HOME=/opt/android-sdk serverwebroot=/tmp
 appid=dev.pocketfoundry
-code=$(sed -n 's/^versionCode=//p' gradle.properties)
+code=$(prop gradle.properties versionCode)
 
 # fdroid build clones this checkout as F-Droid's vagrant user.
 git config --system --add safe.directory '*'
@@ -18,7 +19,7 @@ tools/fdroid-recipe.sh HEAD "$SRC" | grep -v -e '^Binaries:' -e '^AllowedAPKSign
 apt-get update -qq
 apt-get install -qq -y --no-install-recommends sudo openjdk-21-jdk-headless > /dev/null
 update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
-sdkmanager "platform-tools" "build-tools;31.0.0" > /dev/null
+sdkmanager "platform-tools" "build-tools;$BUILD_TOOLS" > /dev/null
 [ -d "$fdroidserver" ] || git clone -q --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$fdroidserver"
 git -C "$home_vagrant/gradlew-fdroid" pull -q
 chown -R vagrant "$home_vagrant"

@@ -13,7 +13,7 @@ mkdir -p "$SRC/headers/include" "$SRC/headers/src/vulkan/registry"
 cp -R "$MESA/include/vulkan" "$MESA/include/vk_video" "$SRC/headers/include/"
 cp "$MESA/src/vulkan/registry/vk.xml" "$SRC/headers/src/vulkan/registry/"
 cd "$SRC"
-for p in "$RUNTIME"/hybris/patches/*.patch; do patch -p1 --silent < "$p"; done
+apply_patches "$RUNTIME/hybris/patches"
 # The compat layer refuses any feature structure Zink chains to vkCreateDevice that it has no size for, and newer phone
 # drivers support structures it doesn't list (maintenance9 on Android 17's Mali).
 # The registry files core structures under VK_BASE/COMPUTE/GRAPHICS_VERSION_1_x, which the headers call VK_VERSION_1_x;
@@ -62,7 +62,7 @@ EOF
 LAYER_SRC=$WORK/vulkan-extensionlayer
 unpack "$RUNTIME/hybris/vulkan-extensionlayer" "$LAYER_SRC"
 cd "$LAYER_SRC"
-for p in "$RUNTIME"/hybris/timeline/*.patch; do patch -p1 --silent < "$p"; done
+apply_patches "$RUNTIME/hybris/timeline"
 cd layers
 flags="-O2 -fPIC -DNDEBUG -I. -I../utils -I$SRC/headers/include"
 $CC $flags -c timeline_semaphore.c

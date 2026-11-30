@@ -1,25 +1,30 @@
-#!/bin/sh
+#!/bin/bash
 # Versions before 0.8.18 have their own update check (Updates.kt, since removed), which reads the version, the assets'
 # names and the notes' "Since" list.
-set -e
+set -euo pipefail
 cd "$(dirname "$0")/.."
+source tools/props.sh
 fail() { echo "$*" >&2; exit 1; }
 VERSION='^[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[0-9]+)?$'
 beta() { case $1 in *-beta.*) return 0 ;; *) return 1 ;; esac; }
 bump() { echo "Pocket Foundry $1"; }
 
-case $1 in check|publish) mode=$1; version=$2 ;; *) mode=tag; version=$1 ;; esac
-echo "$version" | grep -Eq "$VERSION" ||
+case ${1:-} in check|publish) mode=$1; version=${2:-} ;; *) mode=tag; version=${1:-} ;; esac
+grep -Eq "$VERSION" <<< "$version" ||
     fail "usage: $0 [check|publish] <version: 0.8.17-beta.1 from dev, 0.8.17 from main>"
 tag=v$version
 name=pocket-foundry-$version.apk
 out=build/release
 apk=${APK:-app/build/outputs/apk/release/app-release.apk}
-prop() { sed -n "s/^$1=//p" "$POCKETFOUNDRY_SIGNING"; }
+signing=${POCKETFOUNDRY_SIGNING:-../pocketfoundry-keys/keystore.properties}
 
 certificate() {
-    PF_STOREPASS=$(prop storePassword) keytool -exportcert -keystore "$(prop storeFile)" -alias "$(prop keyAlias)" \
-        -storepass:env PF_STOREPASS | sha256sum | cut -d' ' -f1
+    local sum
+    [ -f "$signing" ] || fail "No $signing: set POCKETFOUNDRY_SIGNING to Pocket Foundry's keystore.properties."
+    sum=$(PF_STOREPASS=$(prop "$signing" storePassword) keytool -exportcert -keystore "$(prop "$signing" storeFile)" \
+        -alias "$(prop "$signing" keyAlias)" -storepass:env PF_STOREPASS | sha256sum) ||
+        fail "keytool can't read Pocket Foundry's certificate with $signing."
+    echo "${sum%% *}"
 }
 
 case $mode in
@@ -32,19 +37,20 @@ tag)
         fail "$branch and origin/$branch differ: pull or push first."
     ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag already exists."
 
+    code=$(prop gradle.properties versionCode)
+    named=$(prop gradle.properties versionName)
+    [ "$named" = "$version" ] || code=$((code + 1))
     # F-Droid builds releases, not betas, and shows each one's news from the fastlane folder, named by its versionCode.
     if ! beta "$version"; then
-        next=$(sed -n 's/^versionCode=//p' gradle.properties)
-        grep -qxF "versionName=$version" gradle.properties || next=$((next + 1))
-        news=fastlane/metadata/android/en-US/changelogs/$next.txt
+        news=fastlane/metadata/android/en-US/changelogs/$code.txt
         [ -f "$news" ] || fail "Write and commit $news first: what's new in $version, for F-Droid."
         [ "$(wc -m < "$news")" -le 500 ] || fail "$news is over F-Droid's 500 characters."
     fi
 
-    if ! grep -qxF "versionName=$version" gradle.properties; then
-        code=$(sed -n 's/^versionCode=//p' gradle.properties)
-        sed -i '' -e "s/^versionCode=.*/versionCode=$((code + 1))/" -e "s/^versionName=.*/versionName=$version/" \
-            gradle.properties
+    if [ "$named" != "$version" ]; then
+        sed -e "s/^versionCode=.*/versionCode=$code/" -e "s/^versionName=.*/versionName=$version/" gradle.properties \
+            > gradle.properties.new
+        mv gradle.properties.new gradle.properties
         git commit -q -m "$(bump "$version")" gradle.properties
     fi
     git tag -a "$tag" -m "$(bump "$version")"
@@ -57,13 +63,16 @@ tag)
     echo "GitHub builds and publishes $tag: https://github.com/JulioFerrero/pocket-foundry/actions"
     ;;
 check)
-    [ "$(sed -n 's/^versionName=//p' gradle.properties)" = "$version" ] || fail "gradle.properties isn't at $version."
+    [ "$(prop gradle.properties versionName)" = "$version" ] || fail "gradle.properties isn't at $version."
     apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-    "$apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $(certificate)" ||
-        fail "The APK isn't signed with Pocket Foundry's key."
+    cert=$(certificate)
+    signers=$("$apksigner" verify --print-certs "$apk") || fail "apksigner can't verify $apk."
+    grep -qF "certificate SHA-256 digest: $cert" <<< "$signers" || fail "The APK isn't signed with Pocket Foundry's key."
     game='(^|/)(data/(base|core)/|bin/(arm64|x64)/|factorio$)|level\.dat0$'
-    ! unzip -Z1 "$apk" | grep -Eq "$game" || fail "The APK holds game files."
-    ! unzip -p "$apk" assets/runtime.tar.xz | xz -dc | tar -t | grep -Eq "$game" || fail "The runtime holds game files."
+    files=$(unzip -Z1 "$apk") || fail "unzip can't list $apk."
+    ! grep -Eq "$game" <<< "$files" || fail "The APK holds game files."
+    files=$(unzip -p "$apk" assets/runtime.tar.xz | xz -dc | tar -t) || fail "Can't list the runtime in $apk."
+    ! grep -Eq "$game" <<< "$files" || fail "The runtime holds game files."
     rm -rf "$out" && mkdir -p "$out"
     cp "$apk" "$out/$name"
     # The in-app updater of 0.8.17 and older only offers a release with a $name.sha256, and can't install this app
@@ -77,6 +86,7 @@ publish)
     repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
     run=$repo/actions/runs/$GITHUB_RUN_ID
     notes=$out/notes.md
+    cert=$(certificate)
     # GitHub keeps a release's line breaks.
     {
         if [ -n "$prerelease" ]; then
@@ -89,7 +99,7 @@ publish)
         echo
         echo "**Updates:** Pocket Foundry doesn't check for them itself. Add it to [Obtainium](https://github.com/ImranR98/Obtainium) with this repository's link, and Obtainium installs each new version. Coming from 0.8, remove the old Pocket Foundry in Obtainium and add it again: 0.9 is a new app."
         echo
-        echo "**Signing certificate (SHA-256):** \`$(certificate)\`"
+        echo "**Signing certificate (SHA-256):** \`$cert\`"
         echo
         echo "**Since $previous:**"
         git log --reverse --no-merges --format='- %s' "$previous..$tag" -- app runtime third_party

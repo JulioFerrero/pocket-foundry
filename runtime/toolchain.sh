@@ -9,3 +9,18 @@ unpack() {
 }
 CMAKE_CROSS="-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64
              -DCMAKE_C_COMPILER=$CC -DCMAKE_CXX_COMPILER=$CXX -DPKG_CONFIG_EXECUTABLE=$PKG_CONFIG"
+# A hunk applied with fuzz can land on lines it wasn't written for, and glibc's disable-clone3.patch only applies with
+# fuzz.
+apply_patches() {
+    local p q
+    for p in "$@"; do
+        if [ -d "$p" ]; then
+            for q in "$p"/*.patch; do
+                [ -f "$q" ] || continue
+                apply_patches "$q"
+            done
+        else
+            patch -p1 --forward < "$p"
+        fi
+    done
+}

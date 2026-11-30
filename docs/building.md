@@ -21,21 +21,22 @@
 
 ```sh
 git submodule update --init --recursive              # the sources: Termux:X11, and the runtime's (glibc, Mesa, SDL...)
-tools/setup.sh                                       # Termux:X11 with Pocket Foundry's patches
+tools/setup.sh                                       # Termux:X11 with Pocket Foundry's patches (stashing changes)
 runtime/build.sh all                                 # the Linux runtime, in an arm64 Docker container
 runtime/build.sh --here all                          # or on this Debian 13 machine, after runtime/deps.sh as root
-tools/build.sh                                       # the debug APK
+tools/build.sh                                       # the debug APK (on a Mac, with GNU patch: brew install gpatch)
 tools/build.sh :app:assembleRelease                  # the release APK
 ```
 
 Every source comes from this repository: the runtime's are submodules in its pieces' folders (`runtime/mesa/src`
 and so on), pinned to a commit, and the build downloads none. Debian's packages come from one snapshot of Debian,
 `SNAPSHOT` in [runtime/deps.sh](../runtime/deps.sh), so the same commit builds the same bytes later, here and on
-F-Droid's build server.
+F-Droid's build server: `runtime/deps.sh --sources` prints its apt sources and pin, which both the Docker image and
+F-Droid's recipe use.
 
 Builds are signed with Pocket Foundry's key when `../pocketfoundry-keys/keystore.properties` exists (or
 `$POCKETFOUNDRY_SIGNING` points at one; relative paths start at the repo root), otherwise with the usual debug
-key.
+key. `tools/release.sh check` reads the same file.
 
 ## Releasing
 

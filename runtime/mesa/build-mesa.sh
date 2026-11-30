@@ -7,7 +7,7 @@ SRC=$WORK/mesa
 
 unpack "$RUNTIME/mesa/src" "$SRC"
 cd "$SRC"
-for p in "$RUNTIME"/mesa/patches/*.patch; do patch -p1 --silent < "$p"; done
+apply_patches "$RUNTIME/mesa/patches"
 
 # Mesa only uses SPIRV-Tools to print a shader it can't parse: 0.7 MB, and Debian's arm64 copy is found only on arm64
 # machines.

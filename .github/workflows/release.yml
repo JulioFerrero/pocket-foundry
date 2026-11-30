@@ -27,9 +27,10 @@ jobs:
           java-version: 17
       - name: Android SDK
         run: |
+          . tools/props.sh
           sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
           yes | $sdkmanager --licenses > /dev/null
-          ndk=$(sed -n 's/.*termuxX11NdkVersion = "\(.*\)"/\1/p' third_party/termux-x11/lorie/version.gradle)
+          ndk=$(ndk_version)
           $sdkmanager 'platforms;android-36' 'build-tools;36.0.0' "ndk;$ndk" 'cmake;3.22.1' > /dev/null
       - name: Test
         run: ./gradlew --no-daemon :app:testDebugUnitTest
@@ -70,10 +71,11 @@ jobs:
       # downloads them too) pads every stored entry its own way, and F-Droid can't copy that signature onto its build.
       - name: Sign
         run: |
-          prop() { sed -n "s/^$1=//p" "$POCKETFOUNDRY_SIGNING"; }
-          PF_STOREPASS=$(prop storePassword) PF_KEYPASS=$(prop keyPassword) \
-              /opt/android-sdk/build-tools/31.0.0/apksigner sign \
-              --ks "$(prop storeFile)" --ks-key-alias "$(prop keyAlias)" \
+          . tools/props.sh
+          signing=$POCKETFOUNDRY_SIGNING
+          PF_STOREPASS=$(prop "$signing" storePassword) PF_KEYPASS=$(prop "$signing" keyPassword) \
+              "/opt/android-sdk/build-tools/$BUILD_TOOLS/apksigner" sign \
+              --ks "$(prop "$signing" storeFile)" --ks-key-alias "$(prop "$signing" keyAlias)" \
               --ks-pass env:PF_STOREPASS --key-pass env:PF_KEYPASS \
               --out build/fdroid/signed.apk build/fdroid/dev.pocketfoundry_*.apk
           echo "APK=build/fdroid/signed.apk" >> "$GITHUB_ENV"
@@ -83,10 +85,11 @@ jobs:
         shell: bash   # bsenv.sh, which says where fdroidserver is, is bash
         run: |
           source /etc/profile.d/bsenv.sh
+          source tools/props.sh
           PYTHONPATH="$fdroidserver" python3 -c 'import sys; from fdroidserver import apksigcopier
           apksigcopier.do_copy(sys.argv[1], sys.argv[2], sys.argv[3], v1_only=None, exclude=apksigcopier.exclude_meta)' \
               build/fdroid/signed.apk build/fdroid/dev.pocketfoundry_*.apk "$RUNNER_TEMP/copied.apk"
-          /opt/android-sdk/build-tools/31.0.0/apksigner verify "$RUNNER_TEMP/copied.apk"
+          "/opt/android-sdk/build-tools/$BUILD_TOOLS/apksigner" verify "$RUNNER_TEMP/copied.apk"
       - name: Check the APK
         run: ANDROID_HOME=/opt/android-sdk tools/release.sh check "${GITHUB_REF_NAME#v}"
       - uses: actions/attest-build-provenance@v4

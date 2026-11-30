@@ -10,6 +10,12 @@ DEB=/usr/lib/$T
 GLIBC_LIBS="ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libresolv.so.2 libpthread.so.0 \
             libdl.so.2 librt.so.1 libutil.so.1 libanl.so.1 libnss_files.so.2 libnss_dns.so.2"
 
+# F-Droid rebuilds each release and ships ours only if it matches.
+pack() {
+    tar -C "$1" --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
+        --mode=u+rwX,go+rX,go-w --format=gnu -cf - "$2"
+}
+
 rm -rf "$OUT/runtime" && mkdir -p $USR/lib $USR/bin $USR/share $USR/etc $USR/tmp
 
 cp -a $MESA/lib/. $USR/lib/
@@ -79,10 +85,7 @@ find $USR -name '*.so*' -type f -exec $STRIP --strip-unneeded {} +
 du -sh $USR/lib $USR/share
 # With xz's ARM64 filter and -9e the runtime packs about 11% smaller than tar -J, and with lp=2 and pb=2 (ARM64's
 # 4-byte instructions) 1.4% smaller again.
-# F-Droid rebuilds each release and ships ours only if it matches.
-cd "$OUT/runtime" && tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
-    --mode=u+rwX,go+rX,go-w --format=gnu -cf - usr |
-    xz --arm64 --lzma2=preset=9e,lc=2,lp=2,pb=2 -T1 > "$OUT/runtime.tar.xz"
+pack "$OUT/runtime" usr | xz --arm64 --lzma2=preset=9e,lc=2,lp=2,pb=2 -T1 > "$OUT/runtime.tar.xz"
 ls -la "$OUT/runtime.tar.xz"
 
 # Android extracts an APK's libraries to the one place an app may exec from.
@@ -95,8 +98,7 @@ echo "$PREFIX" > "$APK/assets/runtime.prefix"
 cp $USR/lib/ld-linux-aarch64.so.1 "$APK/jniLibs/arm64-v8a/libld-linux.so"
 
 mkdir -p "$APK/assets/drivers"
-tar -C "$OUT/gles/mobileglues" --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
-    --mode=u+rwX,go+rX,go-w --format=gnu -cf - . | xz -9e -T1 > "$APK/assets/drivers/mobileglues.tar.xz"
+pack "$OUT/gles/mobileglues" . | xz -9e -T1 > "$APK/assets/drivers/mobileglues.tar.xz"
 jq --arg sha256 "$(sha256sum "$APK/assets/drivers/mobileglues.tar.xz" | cut -d' ' -f1)" \
    --argjson size "$(stat -c %s "$APK/assets/drivers/mobileglues.tar.xz")" \
    --arg built "$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)" \

@@ -13,7 +13,9 @@ ref=$(spec .source.ref)
     { echo "src isn't MobileGlues $ref, the recipe's" >&2; exit 1; }
 unpack "$RUNTIME/gles/src" "$SRC"
 cd "$SRC"
-for p in $(spec '.build.patches[]'); do patch -p1 --silent < "$DRIVERS/$p"; done
+patches=$(spec '.build.patches[]' | sed "s|^|$DRIVERS/|")
+# shellcheck disable=SC2086
+apply_patches $patches
 
 # The runtime's libstdc++ is older than this compiler's.
 cmake -S "$(spec .build.cmake)" -B build -G Ninja $CMAKE_CROSS -DCMAKE_BUILD_TYPE=Release \

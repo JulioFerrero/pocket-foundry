@@ -4,7 +4,6 @@ import bmesh
 import json
 import math
 import os
-import random
 import sys
 import zlib
 from mathutils import Quaternion, Vector
@@ -89,10 +88,6 @@ scene.cycles.filter_width = 1.3
 font = bpy.data.fonts.load(FONT)
 
 
-def circle(cx, cy, r):
-    return lambda x, y: math.hypot(x - cx, y - cy) - r
-
-
 def rbox(cx, cy, half_w, half_h, r, turn=0.0):
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
 
@@ -153,9 +148,6 @@ def letters(text, location, size, material, extrude=0.0006, keyline=None, grow=0
         obj.scale = (squeeze, 1, 1)
         made.append(obj)
     return made
-
-
-RND = random.Random(1)
 
 
 def polar(radius, degrees, z=0.0):
@@ -328,14 +320,10 @@ def glow_paint(amount):
 PANEL = plastic('panel', linear('#313031'), rough=0.60, spec=0.35, worn=linear('#5E5C5D'))
 EDGE = plastic('edge', linear('#141314'), rough=0.6, spec=0.3)
 INSET = plastic('inset', linear('#242324'), rough=0.68, spec=0.3)
-PANEL_EVEN = plastic('panel even', linear('#313031'), rough=0.60, spec=0.35, worn=linear('#5E5C5D'), even=True)
-INSET_EVEN = plastic('inset even', linear('#242324'), rough=0.68, spec=0.3, even=True)
 SCREEN = plastic('screen', linear('#0D0F10'), rough=0.22, spec=0.12, grain=0, even=True)
 GLASS = plastic('smoked', linear('#1C1B1C'), rough=0.30, spec=0.5, alpha=0.70, grain=0)
 LINE = plastic('line', linear('#8A8887'), rough=0.5, grain=0)
-STUD = plastic('stud', linear('#414040'), rough=0.6, spec=0.35, worn=linear('#6E6C6C'))
 INK = plastic('ink', linear('#050505'), rough=0.38, grain=0)
-WHITE = plastic('white', linear('#F4F4F4'), rough=0.38, grain=0)
 TONES = {
     'grey': ('#8E8E8E', '#E3E3E3'), 'green': ('#5EB663', '#95DF99'), 'red': ('#E8605A', '#F5A29E'),
     'orange': ('#E39C40', '#F7CC8F'), 'dark': ('#454445', '#8A8889'),
@@ -421,9 +409,10 @@ def rim(outer, count):
     return [(outer, 0, 0), (outer, 0, TOP - 0.0010, 0.4)] + rounded(outer, TOP, 0.0010, 5)
 
 
-def panel(outer, well, count=512, well_z=WELL):
-    floor = sweep([(well, -0.0002, well_z)], (0, 0, 0), GLASS, count, bottom=False)
-    floor.visible_shadow = floor.visible_diffuse = floor.visible_glossy = floor.visible_transmission = False
+def panel(outer, well, count=512, well_z=WELL, floor=GLASS, hide_floor=True):
+    under = sweep([(well, -0.0002, well_z)], (0, 0, 0), floor, count, bottom=False)
+    if hide_floor:
+        under.visible_shadow = under.visible_diffuse = under.visible_glossy = under.visible_transmission = False
     depth = TOP - well_z
     slope = depth * 0.45
     rings = rim(outer, count) + [(well, -slope - 0.0006, TOP, 0.25), (well, -slope - 0.0002, TOP - 0.00005, 1.0),
@@ -431,16 +420,16 @@ def panel(outer, well, count=512, well_z=WELL):
     return sweep(rings, (0, 0, 0), PANEL, count, bottom=False, top=False)
 
 
-def socket(hole, lead, count=512, face=None, floor=None):
+def socket(hole, lead, count=512):
     def well(angle, inset=0.0):
         return hole(angle, inset - FLOOR_W)
     depth = TOP - SHELF
     slope = depth * 0.6
     rings = lead + [(well, -slope - 0.0006, TOP, 0.25), (well, -slope - 0.0002, TOP - 0.00005, 1.0),
                     (well, -slope * 0.9, TOP - depth * 0.1, 1.0), (well, 0, SHELF)]
-    sweep(rings, (0, 0, 0), face or PANEL, count, bottom=False, top=False)
+    sweep(rings, (0, 0, 0), PANEL, count, bottom=False, top=False)
     sweep([(well, -0.0002, SHELF), (hole, -0.0005, SHELF, 0.3), (hole, -0.0002, SHELF - 0.00008, 1.0), (hole, 0, SHELF - 0.0004, 1.0),
-           (hole, 0, 0.0003)], (0, 0, 0), floor or INSET, count, bottom=False, top=False)
+           (hole, 0, 0.0003)], (0, 0, 0), INSET, count, bottom=False, top=False)
     sweep([(hole, -0.001, 0.0003)], (0, 0, 0), EDGE, count, bottom=False)
 
 
@@ -645,6 +634,11 @@ KC_SUNK = 0.0012         # a cap that springs back can show a gap at the plate
 KC_DISH = 0.0030
 KC_FLARE = 0.45
 KC_TRAVEL = 0.0050
+KC_GRIME = 0.74
+KC_ROUGH = 0.50
+KC_POLISH = 0.18
+KC_GRAIN = 0.80
+KC_LIT = 0.22
 KEY_PLASTIC = {'pearl': '#CEC8B6', 'slate': '#2D2C2A', 'held': '#E9982F'}
 
 
@@ -691,11 +685,20 @@ def keycap_paint(tone, glow):
     return material
 
 
-KC_GRIME = 0.74
-KC_ROUGH = 0.50
-KC_POLISH = 0.18
-KC_GRAIN = 0.80
-KC_LIT = 0.22
+def flare(t):
+    return t + (1 - (1 - t) ** 2 - t) * KC_FLARE
+
+
+def round_over():
+    for k in range(1, 7):
+        a = k / 6 * math.pi / 2
+        yield math.cos(a), math.sin(a), 1.0 if k < 6 else 0.6
+
+
+def polished():
+    for f in (0.05, 0.12, 0.21, 0.32, 0.44, 0.56, 0.68, 0.8, 0.9, 0.96):
+        polish = min(max((f - 0.25) / 0.6, 0.0), 1.0)
+        yield f, 0.55 * polish * polish * (3 - 2 * polish)
 
 
 def _round_rect(half_w, half_h, r, cy, nx, ny, corner):
@@ -763,18 +766,15 @@ def keycap_body(units, tone, glow, height, scale=1.0, scoop=KC_DISH):
     rim = [dish(x, y) for x, y in ring(span + face, face, top_r - edge, 0.0)]
     rings = []
     for t in (0.0, 0.08, 0.18, 0.3, 0.42, 0.55, 0.68, 0.8, 0.9, 1.0):
-        g = t + (1 - (1 - t) ** 2 - t) * KC_FLARE
+        g = flare(t)
         rings.append((ring(*(a + (b - a) * g for a, b in zip(foot, shoulder))),
                       [-deep + (scoop - edge + deep) * t + (z - scoop) * t ** 3 for z in rim], 0.0, t))
-    for k in range(1, 7):
-        a = k / 6 * math.pi / 2
-        inset = edge * (1 - math.cos(a))
-        rings.append((ring(shoulder[0] - inset, shoulder[1] - inset, top_r - inset, 0.0),
-                      [z - edge + edge * math.sin(a) for z in rim], 1.0 if k < 6 else 0.6, 1.0))
-    for f in (0.05, 0.12, 0.21, 0.32, 0.44, 0.56, 0.68, 0.8, 0.9, 0.96):
+    for cos, sin, wear in round_over():
+        inset = edge * (1 - cos)
+        rings.append((ring(shoulder[0] - inset, shoulder[1] - inset, top_r - inset, 0.0), [z - edge + edge * sin for z in rim], wear, 1.0))
+    for f, wear in polished():
         points = ring(span + face * (1 - f), face * (1 - f), (top_r - edge) * (1 - f), 0.0)
-        polish = min(max((f - 0.25) / 0.6, 0.0), 1.0)
-        rings.append((points, [dish(x, y) for x, y in points], 0.55 * polish * polish * (3 - 2 * polish), 1.0))
+        rings.append((points, [dish(x, y) for x, y in points], wear, 1.0))
     return _keycap_mesh(rings, 0.0, height, span, keycap_paint(tone, glow))
 
 
@@ -848,14 +848,11 @@ def key_stick_knob(p, glow):
 
     rings = []
     for t in (0.0, 0.1, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.0):
-        g = t + (1 - (1 - t) ** 2 - t) * KC_FLARE
-        rings.append((ring(foot + (top + KC_EDGE - foot) * g), [-tall + (scoop - KC_EDGE + tall) * t] * 256, 0.0, t))
-    for k in range(1, 7):
-        a = k / 6 * math.pi / 2
-        rings.append((ring(top + KC_EDGE * math.cos(a)), [scoop - KC_EDGE + KC_EDGE * math.sin(a)] * 256, 1.0 if k < 6 else 0.6, 1.0))
-    for f in (0.05, 0.12, 0.21, 0.32, 0.44, 0.56, 0.68, 0.8, 0.9, 0.96):
-        polish = min(max((f - 0.25) / 0.6, 0.0), 1.0)
-        rings.append((ring(top * (1 - f)), [scoop * (1 - f) ** 2] * 256, 0.55 * polish * polish * (3 - 2 * polish), 1.0))
+        rings.append((ring(foot + (top + KC_EDGE - foot) * flare(t)), [-tall + (scoop - KC_EDGE + tall) * t] * 256, 0.0, t))
+    for cos, sin, wear in round_over():
+        rings.append((ring(top + KC_EDGE * cos), [scoop - KC_EDGE + KC_EDGE * sin] * 256, wear, 1.0))
+    for f, wear in polished():
+        rings.append((ring(top * (1 - f)), [scoop * (1 - f) ** 2] * 256, wear, 1.0))
     _keycap_mesh(rings, 0.0, 0.0125 - 0.0045 * p, 0.0, keycap_paint('pearl', glow))
 
 
@@ -869,8 +866,10 @@ def key_trackpad():
         box((bw, bh, 0.0001), (0, 0, KC_GLASS + 0.0001), mark, bevel=0)
 
 
-TOOLBAR_GLASS = True
 TOOL_SCALE = 0.62
+CELL = 122 / PPM          # the pieces only join on whole pixels
+END = 5 / PPM
+TOOLS = ('adjust', 'keyboard', 'hide', 'show', 'add', 'remove', 'smaller', 'bigger', 'opacity', 'reset', 'done', 'touch')
 
 
 def key_toolbar_panel(keys):
@@ -883,27 +882,8 @@ def key_tool_cap(kind):
         keycap_body(1, 'slate', glow, height, TOOL_SCALE, scoop=0.0003)
         sign = plastic('sign', lerp(linear('#EDEBE6'), linear('#2A2926'), glow), rough=0.38, grain=0)
         with pose(0, 0, height):
-            tool_sign(kind, 0.0003, sign, None)
+            tool_sign(kind, 0.0003, sign)
     return build
-
-
-CELL = 122 / PPM          # the pieces only join on whole pixels
-END = 5 / PPM
-TOOL_KEY = outline(rbox(0, 0, CELL / 2 - 0.0080, CELL / 2 - 0.0080, 0.0022))
-TOOLS = ('adjust', 'keyboard', 'hide', 'show', 'add', 'remove', 'smaller', 'bigger', 'opacity', 'reset', 'done', 'touch')
-
-
-def toolbar_panel(keys):
-    half_w, half_h, edge = keys * CELL / 2 + END, CELL / 2, 0.0013
-    outer = outline(rbox(0, 0, half_w, half_h, 0.0016), reach=0.5)
-    sweep(rim(outer, 2048), (0, 0, 0), PANEL_EVEN, 2048, bottom=False, top=False)
-    cell = outline(rbox(0, 0, CELL / 2, half_h - edge, 0.0))
-    for i in range(keys):
-        with inside(group('cell', location=((i - (keys - 1) / 2) * CELL, 0, 0))):
-            socket(hole_of(TOOL_KEY), [(cell, 0, TOP)], 1024, PANEL_EVEN, INSET_EVEN)
-    for side in (-1, 1):
-        x0, x1, y = side * keys * CELL / 2, side * (half_w - edge), half_h - edge
-        shape([(x0, -y), (x1, -y), (x1, y), (x0, y)], (0, 0, TOP), PANEL_EVEN, normal=(0, 0, 1))
 
 
 def stroke(points, width, z, material, closed=False):
@@ -926,7 +906,7 @@ def arc(radius, start, end, steps=24):
              math.sin(math.radians(start + (end - start) * i / steps)) * radius) for i in range(steps + 1)]
 
 
-def tool_sign(kind, z, sign, face):
+def tool_sign(kind, z, sign):
     w = 0.0017
     if kind == 'adjust':
         for y, knob in ((0.0048, -0.0028), (0, 0.0032), (-0.0048, -0.0004)):
@@ -983,28 +963,15 @@ def tool_sign(kind, z, sign, face):
         stroke([(x, y + 3.0 * u) for x, y in arc(2.7 * u, 25, 155, 6)], 0.0013, z, sign)
 
 
-def tool_cap(kind):
-    def build(p, glow):
-        sign = plastic('sign', lerp(linear('#F4F4F4'), linear('#141314'), glow), rough=0.38, grain=0)
-        face = plastic('patch', lerp(linear(TONES['dark'][0]), linear(TONES['orange'][0]), glow), grain=0)
-        button(TOOL_KEY, p, glow, 'dark', lambda z: tool_sign(kind, z + 0.0002, sign, face), reach=0.009)
-    return build
-
-
 FPS_BOX = (990 / 2 / PPM, 270 / 2 / PPM)
 FPS_RIM, FPS_DEPTH = 0.0036, 0.0026
+FPS_WELL = (FPS_BOX[0] / 2 - FPS_RIM - FPS_DEPTH * 0.45, FPS_BOX[1] / 2 - FPS_RIM - FPS_DEPTH * 0.45)
 
 
 def fps_panel():
     w, h = FPS_BOX
-    slope = FPS_DEPTH * 0.45
-    outer = outline(rbox(0, 0, w / 2 - LINE_W, h / 2 - LINE_W, 0.0026), reach=0.3)
-    well = outline(rbox(0, 0, w / 2 - FPS_RIM - slope, h / 2 - FPS_RIM - slope, 0.0012), reach=0.3)
-    z = TOP - FPS_DEPTH
-    rings = rim(outer, 2048) + [(well, -slope - 0.0006, TOP, 0.25), (well, -slope - 0.0002, TOP - 0.00005, 1.0),
-                                (well, -slope * 0.95, TOP - FPS_DEPTH * 0.05, 1.0), (well, -slope * 0.86, TOP - FPS_DEPTH * 0.14, 0.5), (well, 0, z)]
-    sweep(rings, (0, 0, 0), PANEL, 2048, bottom=False, top=False)
-    sweep([(well, -0.0002, z)], (0, 0, 0), SCREEN, 2048, bottom=False)
+    panel(outline(rbox(0, 0, w / 2 - LINE_W, h / 2 - LINE_W, 0.0026), reach=0.3), outline(rbox(0, 0, *FPS_WELL, 0.0012), reach=0.3),
+          2048, TOP - FPS_DEPTH, SCREEN, hide_floor=False)
 
 
 FPS_KEY_HEIGHT = 0.0060      # a keycap's 12.5 mm would throw a shadow three times the room it has
@@ -1029,13 +996,11 @@ def key_fps_panel():
     count = len(ring(*foot))
     rings = []
     for t in (0.0, 0.12, 0.26, 0.42, 0.58, 0.74, 0.88, 1.0):
-        g = t + (1 - (1 - t) ** 2 - t) * KC_FLARE
+        g = flare(t)
         rings.append((ring(*(a + (b - a) * g for a, b in zip(foot, shoulder))), [-FPS_KEY_HEIGHT + (FPS_KEY_HEIGHT - edge) * t] * count, 0.0, t))
-    for k in range(1, 7):
-        a = k / 6 * math.pi / 2
-        inset = edge * (1 - math.cos(a))
-        rings.append((ring(shoulder[0] - inset, shoulder[1] - inset, shoulder[2] - inset), [-edge + edge * math.sin(a)] * count,
-                      1.0 if k < 6 else 0.6, 1.0))
+    for cos, sin, wear in round_over():
+        inset = edge * (1 - cos)
+        rings.append((ring(shoulder[0] - inset, shoulder[1] - inset, shoulder[2] - inset), [-edge + edge * sin] * count, wear, 1.0))
     rings.append((ring(win_w + lip + 0.0002, win_h + lip + 0.0002, r_window + lip), [0.0] * count, 0.3, 1.0))
     for k in range(0, 5):
         a = k / 4 * math.pi / 2
@@ -1070,8 +1035,8 @@ SCENES = [
     small('view', 'view'), small('menu', 'menu'), small('l3', 'L3'), small('r3', 'R3'),
 ] + [keycap_scene(units, tone) for tone in KEY_TONES for units in KEY_WIDTHS] + [
     dict(name=f'tool-{kind}', set='tools', size=(CELL, CELL), private=True,
-         base=('toolbar', lambda: (key_toolbar_panel if TOOLBAR_GLASS else toolbar_panel)(1)), flat=KC_GLASS if TOOLBAR_GLASS else None,
-         caps=[(f'tool-{kind}', (key_tool_cap if TOOLBAR_GLASS else tool_cap)(kind), (0, 0), (CELL, CELL))]) for kind in TOOLS
+         base=('toolbar', lambda: key_toolbar_panel(1)), flat=KC_GLASS, caps=[(f'tool-{kind}', key_tool_cap(kind), (0, 0), (CELL, CELL))])
+    for kind in TOOLS
 ]
 
 PRESS = [(0.0, 0.0), (0.10, 0.0), (0.32, 0.0), (0.60, 0.0), (0.86, 0.0), (1.0, 0.45), (1.0, 1.0)]
@@ -1081,13 +1046,18 @@ if QUICK:
     POSES = [PRESS[0], PRESS[3], PRESS[6], RELEASE[2]]
 
 
-def shoot(path, cx, cy, width, height, ppm=PPM):
+SCRATCH = os.path.join(OUT, '.frame.png')
+SHIFT = (MARGIN_FAR - MARGIN_NEAR) / 2
+
+
+def shoot(cx, cy, width, height, ppm=PPM):
     camera_data.ortho_scale = max(width, height)
     scene.render.resolution_x = round(width * ppm)
     scene.render.resolution_y = round(height * ppm)
     camera.location = (cx, cy, 3)
-    scene.render.filepath = path
+    scene.render.filepath = SCRATCH
     bpy.ops.render.render(write_still=True)
+    return read(SCRATCH)
 
 
 def read(path):
@@ -1126,28 +1096,38 @@ def bounds(frames):
     return max(cols.min() - 2, 0), min(cols.max() + 3, w), max(rows.min() - 2, 0), min(rows.max() + 3, h)
 
 
+def built(name, make):
+    seed = zlib.crc32(name.encode())
+    factory.rng.seed(seed)
+    base = group(name)
+    with inside(base):
+        make()
+    return base, seed
+
+
+def framing(width, height, ppm=PPM):
+    full = (width + MARGIN_NEAR + MARGIN_FAR, height + MARGIN_NEAR + MARGIN_FAR)
+    centre = ((MARGIN_NEAR + width / 2) * ppm, (MARGIN_NEAR + height / 2) * ppm)
+    return full, centre
+
+
+def trim(pixels, centre, far, ppm=PPM):
+    rows = pixels.shape[0]
+    pixels[:max(rows - round(centre[1] * 2 - MARGIN_NEAR * ppm) - far, 0)] = 0
+    pixels[:, round(centre[0] * 2 - MARGIN_NEAR * ppm) + far:] = 0
+
+
 def run(spec, done, places):
     import numpy
     width, height = spec['size']
-    full_w, full_h = width + MARGIN_NEAR + MARGIN_FAR, height + MARGIN_NEAR + MARGIN_FAR
-    shift = (MARGIN_FAR - MARGIN_NEAR) / 2
-    rows = round(full_h * PPM)
-    centre = ((MARGIN_NEAR + width / 2) * PPM, (MARGIN_NEAR + height / 2) * PPM)
-    scratch = os.path.join(OUT, '.frame.png')
+    full, centre = framing(width, height)
+    rows = round(full[1] * PPM)
     base_name, build_base = spec['base']
-    seed = zlib.crc32(base_name.encode())
-    factory.rng.seed(seed)
-    RND.seed(seed)
-    base = group(base_name)
-    with inside(base):
-        build_base()
+    base, seed = built(base_name, build_base)
     if base_name not in done and not spec.get('private'):
         done.add(base_name)
-        shoot(scratch, shift, -shift, full_w, full_h)
-        pixels = read(scratch)
-        far = round(0.022 * PPM)
-        pixels[:max(rows - round(centre[1] * 2 - MARGIN_NEAR * PPM) - far, 0)] = 0
-        pixels[:, round(centre[0] * 2 - MARGIN_NEAR * PPM) + far:] = 0
+        pixels = shoot(SHIFT, -SHIFT, *full)
+        trim(pixels, centre, round(0.022 * PPM))
         left, right, bottom, top = bounds([pixels])
         save(base_name, numpy.ascontiguousarray(pixels[bottom:top, left:right]))
         places[base_name] = {'file': f'{base_name}.png', 'w': int(right - left), 'h': int(top - bottom),
@@ -1170,8 +1150,7 @@ def run(spec, done, places):
             factory.rng.seed(seed)
             with inside(holder):
                 build(p, glow)
-            shoot(scratch, shift, -shift, full_w, full_h)
-            pixels = read(scratch)
+            pixels = shoot(SHIFT, -SHIFT, *full)
             # Far from the cap the catcher leaves only a trace of noise.
             near = numpy.zeros(pixels.shape[:2], dtype=bool)
             near[max(rows - y1, 0):rows - y0, max(x0, 0):x1] = True
@@ -1193,21 +1172,10 @@ def run(spec, done, places):
 
 def run_toolbar(places):
     import numpy
-    seed = zlib.crc32(b'toolbar')
-    factory.rng.seed(seed)
-    RND.seed(seed)
-    base = group('toolbar')
-    with inside(base):
-        (key_toolbar_panel if TOOLBAR_GLASS else toolbar_panel)(3)
+    base, _ = built('toolbar', lambda: key_toolbar_panel(3))
     near, far, cut, cell, end = 26, 84, 24, 122, 5
     width, height = near + end + 3 * cell + end + far, near + cell + far
-    camera_data.ortho_scale = max(width, height) / PPM
-    scene.render.resolution_x, scene.render.resolution_y = width, height
-    camera.location = ((width / 2 - near - end - 1.5 * cell) / PPM, (cell / 2 + near - height / 2) / PPM, 3)
-    scratch = os.path.join(OUT, '.frame.png')
-    scene.render.filepath = scratch
-    bpy.ops.render.render(write_still=True)
-    pixels = read(scratch)
+    pixels = shoot((width / 2 - near - end - 1.5 * cell) / PPM, (cell / 2 + near - height / 2) / PPM, width / PPM, height / PPM)
     pixels[height - (near - 3):] = 0      # the panel's shadow falls down and right
     pixels[:, :near - 3] = 0
     left, right, bottom, top = bounds([pixels])
@@ -1224,26 +1192,15 @@ def run_toolbar(places):
             'panelLeft': near - int(left), 'panelTop': near - int(height - top), 'panelEnd': end}
 
 
-def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen=None, shade_by=1.0):
+def run_fps(places, name='fps-panel', glass_name='fps-glass', build=fps_panel, screen=FPS_WELL, shade_by=1.0):
     import numpy
-    seed = zlib.crc32(b'fps')
-    factory.rng.seed(seed)
-    RND.seed(seed)
-    base = group('fps')
-    with inside(base):
-        (build or fps_panel)()
+    base, _ = built('fps', build)
     ppm = PPM * 2
     w, h = FPS_BOX
-    full_w, full_h = w + MARGIN_NEAR + MARGIN_FAR, h + MARGIN_NEAR + MARGIN_FAR
-    shift = (MARGIN_FAR - MARGIN_NEAR) / 2
-    scratch = os.path.join(OUT, '.frame.png')
-    shoot(scratch, shift, -shift, full_w, full_h, ppm)
-    pixels = read(scratch)
+    full, centre = framing(w, h, ppm)
+    pixels = shoot(SHIFT, -SHIFT, *full, ppm)
     rows = pixels.shape[0]
-    centre = ((MARGIN_NEAR + w / 2) * ppm, (MARGIN_NEAR + h / 2) * ppm)
-    far = round(0.016 * ppm)
-    pixels[:max(rows - round(centre[1] * 2 - MARGIN_NEAR * ppm) - far, 0)] = 0
-    pixels[:, round(centre[0] * 2 - MARGIN_NEAR * ppm) + far:] = 0
+    trim(pixels, centre, round(0.016 * ppm), ppm)
     edge = round(MARGIN_NEAR * ppm) - 4
     pixels[rows - edge:] = 0
     pixels[:, :edge] = 0
@@ -1252,10 +1209,7 @@ def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen
     part = numpy.ascontiguousarray(pixels[bottom:top, left:right])
     save(name, part)
     cx, cy = centre[0] - left, centre[1] - (rows - top)
-    slope = FPS_DEPTH * 0.45
-    half = ((w / 2 - FPS_RIM - slope) * ppm, (h / 2 - FPS_RIM - slope) * ppm)
-    if screen:
-        half = (screen[0] * ppm, screen[1] * ppm)
+    half = (screen[0] * ppm, screen[1] * ppm)
     display = [round(cx - half[0]) + 1, round(cy - half[1]) + 1, round(half[0] * 2) - 2, round(half[1] * 2) - 2]
     dx, dy, dw, dh = display
     pad = round(dh * 0.11)
@@ -1289,25 +1243,30 @@ def wanted(name):
     return not ONLY or name in ONLY
 
 
+def write(rendered):
+    with open(info, 'w') as file:
+        json.dump(sheet, file, indent=1)
+    print('RENDERED', rendered, flush=True)
+
+
 chosen = [s for s in SCENES if wanted(s['name']) or (ONLY and s.get('set') in ONLY)]
 info = os.path.join(OUT, 'sprites.json')
-sheet = json.load(open(info)) if os.path.exists(info) else {'sprites': {}}
+sheet = {'sprites': {}}
+if os.path.exists(info):
+    with open(info) as file:
+        sheet = json.load(file)
 sheet.update({'pixelsPerMetre': PPM, 'screen': [3168, 1440]})
 places = sheet['sprites']
 done = set()
 for spec in chosen:
     run(spec, done, places)
-    json.dump(sheet, open(info, 'w'), indent=1)
-    print('RENDERED', spec['name'], flush=True)
+    write(spec['name'])
 if wanted('toolbar') or wanted('tools'):
     sheet['toolbar'] = run_toolbar(places)
-    json.dump(sheet, open(info, 'w'), indent=1)
-    print('RENDERED toolbar', flush=True)
+    write('toolbar')
 if wanted('fps'):
     run_fps(places)
-    json.dump(sheet, open(info, 'w'), indent=1)
-    print('RENDERED fps', flush=True)
+    write('fps')
 if wanted('fps') or wanted('fps-k'):
     run_fps(places, 'fps-panel-k', 'fps-glass-k', key_fps_panel, key_fps_screen(), shade_by=0.5)
-    json.dump(sheet, open(info, 'w'), indent=1)
-    print('RENDERED fps-k', flush=True)
+    write('fps-k')

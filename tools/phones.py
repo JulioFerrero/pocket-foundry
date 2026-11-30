@@ -58,6 +58,13 @@ def doc(data, text):
     return text[:start] + reported(data['phones'], data['brands']) + text[end:]
 
 
+def once(pattern, replacement, text, flags=0):
+    text, count = re.subn(pattern, replacement, text, flags=flags)
+    if count != 1:
+        raise ValueError(f'README.md: {pattern} matched {count} times, not once')
+    return text
+
+
 def readme(phones, text):
     total = len(phones)
     by_family = defaultdict(list)
@@ -70,14 +77,14 @@ def readme(phones, text):
         numbers = sorted({int(m.group(1)) for p in by_family[family_name] if (m := re.search(r'(\d+)', p['gpu']))})
         return f'{prefix}{numbers[0]} to {prefix}{numbers[-1]}'
 
-    text = re.sub(r'^\d+ phones play so far, and [^.]* of them have a Mali GPU\.',
-                  f'{total} phones play so far, and {share} of them have a Mali GPU.', text, flags=re.M)
-    text = re.sub(r'(\| Mali \| [^|]+\| )\d+ phones, G\d+ to G\d+',
-                  lambda m: f'{m.group(1)}{mali} phones, {span("Mali", "G")}', text)
-    text = re.sub(r'(\| Adreno 6xx and newer \| [^|]+\| )\d+ phones, \d+ to \d+',
-                  lambda m: f'{m.group(1)}{len(by_family["Adreno"])} phones, {span("Adreno")}', text)
-    text = re.sub(r'(\| Xclipse \| [^|]+\| )\d+ phones',
-                  lambda m: f'{m.group(1)}{len(by_family["Xclipse"])} phones', text)
+    text = once(r'^\d+ phones play so far, and [^.]* of them have a Mali GPU\.',
+                f'{total} phones play so far, and {share} of them have a Mali GPU.', text, flags=re.M)
+    text = once(r'(\| Mali \| [^|]+\| )\d+ phones, G\d+ to G\d+',
+                lambda m: f'{m.group(1)}{mali} phones, {span("Mali", "G")}', text)
+    text = once(r'(\| Adreno 6xx and newer \| [^|]+\| )\d+ phones, \d+ to \d+',
+                lambda m: f'{m.group(1)}{len(by_family["Adreno"])} phones, {span("Adreno")}', text)
+    text = once(r'(\| Xclipse \| [^|]+\| )\d+ phones',
+                lambda m: f'{m.group(1)}{len(by_family["Xclipse"])} phones', text)
     return text
 
 

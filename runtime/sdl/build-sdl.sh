@@ -10,7 +10,7 @@ SRC=$WORK/sdl
 grep -q "VERSION \"$VERSION\"" "$RUNTIME/sdl/src/CMakeLists.txt" || { echo "src isn't SDL $VERSION" >&2; exit 1; }
 unpack "$RUNTIME/sdl/src" "$SRC"
 cd "$SRC"
-for p in "$RUNTIME"/sdl/patches/*.patch; do patch -p1 --silent < "$p"; done
+apply_patches "$RUNTIME/sdl/patches"
 mkdir -p src/pocketfoundry && cp "$RUNTIME"/sdl/pocketfoundry/* src/pocketfoundry/
 
 # Android's syscall filter kills processes that use io_uring.

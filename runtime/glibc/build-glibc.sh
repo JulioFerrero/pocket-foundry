@@ -14,11 +14,9 @@ cd "$SRC"
 for p in "$PATCHES"/*.patch; do
     sed -e "s#@TERMUX_PREFIX@/bin/sh#/system/bin/sh#g" \
         -e "s#@TERMUX_PREFIX_CLASSICAL@#$PREFIX#g" \
-        -e "s#@TERMUX_PREFIX@#$PREFIX#g" "$p" | patch -p1 --silent
+        -e "s#@TERMUX_PREFIX@#$PREFIX#g" "$p" | apply_patches /dev/stdin
 done
-for p in "$RUNTIME"/glibc/patches/*.patch; do
-    patch -p1 --silent < "$p"
-done
+apply_patches "$RUNTIME/glibc/patches"
 
 # As termux_step_pre_configure in termux-patches/build.sh, aarch64 only.
 rm sysdeps/unix/sysv/linux/*/clone3.S
