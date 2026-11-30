@@ -24,7 +24,7 @@ enum class Route(
         // mesa-x11-android-hardware-buffers.patch, in Turnip). A driver without the patch doesn't read it.
         MESA_VULKAN -> hybris(paths, vndk()) + mapOf(
             "VK_DRIVER_FILES" to DriverImport.icd(paths, id).path,
-            ANDROID_BUFFERS to File(paths.hybris, "libhybris-common.so.1").path)
+            ANDROID_BUFFERS to hybrisCommon(paths).path)
         // Imported drivers lack the app's wait-before-present patch.
         IMPORTED -> mapOf("VK_DRIVER_FILES" to DriverImport.icd(paths, id).path, "MESA_VK_WSI_DEBUG" to "sw")
         MESA_OPENGL, CPU -> emptyMap()
@@ -90,6 +90,8 @@ enum class Route(
         /** libhybris's linker can't read Android's properties; Android 10 names its linker config by VNDK. */
         internal fun hybris(paths: Paths, vndk: String) =
             mapOf(HYBRIS_PROPERTIES to paths.androidProperties.path, HYBRIS_VNDK to vndk)
+
+        fun hybrisCommon(paths: Paths) = File(paths.hybris, "libhybris-common.so.1")
 
         private fun mobileGlues(folder: File, paths: Paths) = mapOf(
             "SDL_VIDEO_FORCE_EGL" to "1",

@@ -1,7 +1,7 @@
 package app.pocketfoundry.ui.controller
 
 import android.annotation.SuppressLint
-import android.content.Context
+import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.RectF
@@ -11,50 +11,61 @@ import android.os.Vibrator
 import android.view.KeyEvent
 import android.view.View
 import app.pocketfoundry.core.controller.Input
-import app.pocketfoundry.core.controller.PadAxis
 import app.pocketfoundry.core.controller.VirtualPad
 import app.pocketfoundry.core.controller.VirtualPad.Source.SCREEN
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.mainHandler
+import app.pocketfoundry.ui.kit.GuiSheet
 import app.pocketfoundry.ui.kit.GuiSprites
 import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
-class ControllerView(context: Context, private val input: Input, private val counter: Movable,
-                     private val onSprites: (SpriteSet?) -> Unit = {}) : View(context) {
-    private val layout = PadLayout(context, keysMode = input == Input.KEYS)
-
-    val windowOpen get() = layout.set == KeySets.WINDOW
-
-    var onSetShown: ((String) -> Unit)?
-        get() = layout.onSwitch
-        set(value) { layout.onSwitch = value }
-    private val painter = PadPainter(context, layout)
+class ControllerView(activity: Activity, private val input: Input, private val counter: Movable,
+                     private val onSprites: (SpriteSet?) -> Unit = {}) : View(activity) {
+    private val layout = PadLayout(activity, keysMode = input == Input.KEYS)
+    private val painter = PadPainter(activity, layout)
     private val toolbar = Toolbar(layout, painter) { editor.active }
     private val editor: LayoutEditor = LayoutEditor(layout, painter, toolbar, counter, ::haptic)
     private val panels = if (input == Input.KEYS) {
-        KeyPanels(context as android.app.Activity, layout, painter) {
+        KeyPanels(activity, layout, painter) {
             layout.refreshShown()
             invalidate()
         }.also { editor.panels = it }
     } else null
-
-    val panelOpen get() = panels?.open == true
-
-    fun closePanel() {
-        panels?.close()
-    }
-    private val vibrator = context.getSystemService(Vibrator::class.java)
-    private val settings = Settings(context)
+    private val vibrator = activity.getSystemService(Vibrator::class.java)
+    private val settings = Settings(activity)
     private val pressed = arrayOfNulls<Control>(POINTER_IDS)
     private val counterBox = RectF()
 
+    val windowOpen get() = layout.set == KeySets.WINDOW
+    val panelOpen get() = panels?.open == true
+    var onSetShown: ((String) -> Unit)?
+        get() = layout.onSwitch
+        set(value) { layout.onSwitch = value }
     var onKeyboard: () -> Unit = {}
     var onEditorDone: (() -> Unit)? = null
 
     var keyOut: KeyOut?
         get() = layout.keyOut
         set(value) { layout.keyOut = value }
+
+    val gestureOut = object : GestureOut {
+        override fun sends(gesture: Gesture) = layout.gestures[gesture]
+        override fun press(codes: IntArray) { layout.keyOut?.press(codes) }
+        override fun release(codes: IntArray) { layout.keyOut?.release(codes) }
+        override fun heldButtons() = layout.keyOut?.heldButtons() ?: IntArray(0)
+
+        override fun tap(codes: IntArray) {
+            val out = layout.keyOut ?: return
+            out.press(codes)
+            out.release(codes)
+            // Esc closes what Factorio had open.
+            if (!codes.contentEquals(ESC)) return
+            layout.closeDrawer()
+            layout.switchTo(KeySets.GAME)
+            invalidate()
+        }
+    }
 
     var padInHand = false
         set(value) {
@@ -69,6 +80,10 @@ class ControllerView(context: Context, private val input: Input, private val cou
 
     init {
         reload()
+    }
+
+    fun closePanel() {
+        panels?.close()
     }
 
     fun reload() {
@@ -87,9 +102,9 @@ class ControllerView(context: Context, private val input: Input, private val cou
 
     fun trackpadBoxAt(x: Float, y: Float): Boolean {
         if (!controlsShown || editor.active) return false
-        if (layout.controlAt(x, y)?.kind == Kind.Trackpad) return true
+        if (layout.controlAt(x, y)?.kind is Kind.Trackpad) return true
         if (settings.touch != Settings.BOX) return false
-        val pad = layout.shownControls.firstOrNull { (it.kind as? Kind.Stick)?.axisX == PadAxis.RIGHT_X } ?: return false
+        val pad = layout.shownControls.firstOrNull { it.kind.isRightStick } ?: return false
         // The pad is wider than the stick it stands for.
         val r = layout.radius(pad)
         val onPad = abs(x - layout.cx(pad)) <= r * Kind.Trackpad.HALF_WIDTH && abs(y - layout.cy(pad)) <= r
@@ -123,7 +138,7 @@ class ControllerView(context: Context, private val input: Input, private val cou
 
     private fun press(id: Int, control: Control, x: Float, y: Float): Boolean {
         pressed[id] = control
-        if (control.press(id, x, y, layout)) haptic(if (control.kind == Kind.Dpad) TICK else CLICK)
+        if (control.press(id, x, y, layout)) haptic(if (control.kind is Kind.Dpad) TICK else CLICK)
         if (control.waiting) {
             mainHandler.removeCallbacksAndMessages(control)
             mainHandler.postAtTime({ longPressed(control) }, control, SystemClock.uptimeMillis() + control.longPressMs)
@@ -151,24 +166,6 @@ class ControllerView(context: Context, private val input: Input, private val cou
             }
             Kind.Key -> control.shows?.let { layout.switchTo(KeySets.next(layout.set, it)) }
             else -> {}
-        }
-    }
-
-    val gestureOut = object : GestureOut {
-        override fun sends(gesture: Gesture) = layout.gestures[gesture]
-        override fun press(codes: IntArray) { layout.keyOut?.press(codes) }
-        override fun release(codes: IntArray) { layout.keyOut?.release(codes) }
-        override fun heldButtons() = layout.keyOut?.heldButtons() ?: IntArray(0)
-
-        override fun tap(codes: IntArray) {
-            val keys = layout.keyOut ?: return
-            keys.press(codes)
-            keys.release(codes)
-            // Esc closes what Factorio had open.
-            if (!codes.contentEquals(ESC)) return
-            layout.closeDrawer()
-            layout.switchTo(KeySets.GAME)
-            invalidate()
         }
     }
 
@@ -243,41 +240,52 @@ class ControllerView(context: Context, private val input: Input, private val cou
         val sheet = GuiSprites.get(context)
         painter.box = settings.touch == Settings.BOX
         if (editor.active) canvas.drawColor(EDITOR_SHADE)
-        val controls = layout.shownControls
-        val sprites = ControlSprites.get(context, layout.frame, ::invalidate)
-        if (sprites !== painter.sprites.sprites) {
-            painter.sprites.sprites = sprites
-            onSprites(sprites)
-        }
+        takeSprites()
         val now = SystemClock.uptimeMillis()
         var moving = false
-        // The view's own alpha would fade the editor's and the drawer's panels too.
         if (controlsShown) {
-            val opacity = if (editor.active) maxOf(layout.opacity, EDITING_OPACITY) else layout.opacity
-            val faded = opacity < 1f
-            val layer = if (faded) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt()) else 0
-            // An iterator would be allocated every frame.
-            for (i in controls.indices) {
-                if (faded && controls[i].kind is Kind.Drawer) continue
-                if (painter.draw(canvas, sheet, controls[i], controls[i] === editor.selected, now)) moving = true
-            }
-            if (faded) {
-                canvas.restoreToCount(layer)
-                for (i in controls.indices) {
-                    if (controls[i].kind !is Kind.Drawer) continue
-                    if (painter.draw(canvas, sheet, controls[i], controls[i] === editor.selected, now)) moving = true
-                }
-            }
+            if (drawShownControls(canvas, sheet, now)) moving = true
+            if (painter.drawDrawer(canvas, sheet, editor.selected, now) == Drawn.MOVING) moving = true
         }
-        if (controlsShown && painter.drawDrawer(canvas, sheet, editor.selected, now)) moving = true
         if (editor.active) editor.drawSets(canvas)
-        if (editor.counterSelected) {
-            counter.bounds(counterBox)
-            if (!counterBox.isEmpty) painter.drawSelection(canvas, counterBox)
-        }
-        if (tools.isNotEmpty() && toolbar.draw(canvas, sheet, tools, editor.adding, now)) moving = true
+        if (editor.counterSelected) drawCounterSelection(canvas)
+        if (tools.isNotEmpty() && toolbar.draw(canvas, sheet, tools, editor.adding, now) == Drawn.MOVING) moving = true
         if (moving) postInvalidateOnAnimation()
         if (editor.adding) editor.drawAddList(canvas, sheet, now)
+    }
+
+    private fun takeSprites() {
+        val sprites = ControlSprites.get(context, layout.frame, ::invalidate)
+        if (sprites === painter.sprites.sprites) return
+        painter.sprites.sprites = sprites
+        onSprites(sprites)
+    }
+
+    // The view's own alpha would fade the editor's and the drawer's panels too.
+    private fun drawShownControls(canvas: Canvas, sheet: GuiSheet?, now: Long): Boolean {
+        val opacity = if (editor.active) maxOf(layout.opacity, EDITING_OPACITY) else layout.opacity
+        if (opacity >= 1f) return drawControls(canvas, sheet, now) { true }
+        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt())
+        val fadedMoving = drawControls(canvas, sheet, now) { it.kind !is Kind.Drawer }
+        canvas.restoreToCount(layer)
+        val drawersMoving = drawControls(canvas, sheet, now) { it.kind is Kind.Drawer }
+        return fadedMoving || drawersMoving
+    }
+
+    private inline fun drawControls(canvas: Canvas, sheet: GuiSheet?, now: Long, which: (Control) -> Boolean): Boolean {
+        val controls = layout.shownControls
+        var moving = false
+        // An iterator would be allocated every frame.
+        for (i in controls.indices) {
+            val c = controls[i]
+            if (which(c) && painter.draw(canvas, sheet, c, c === editor.selected, now) == Drawn.MOVING) moving = true
+        }
+        return moving
+    }
+
+    private fun drawCounterSelection(canvas: Canvas) {
+        counter.bounds(counterBox)
+        if (!counterBox.isEmpty) painter.drawSelection(canvas, counterBox)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = layout.resize(w, h)

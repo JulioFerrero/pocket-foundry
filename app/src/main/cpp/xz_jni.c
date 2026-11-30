@@ -23,7 +23,13 @@ Java_app_pocketfoundry_core_system_NativeXz_decode(JNIEnv *env, jclass cls, jlon
                                        jboolean inputEnded) {
     lzma_stream *s = (lzma_stream *) (intptr_t) handle;
     jbyte *inBytes = (*env)->GetPrimitiveArrayCritical(env, in, NULL);
+    if (!inBytes)
+        return -(jlong) LZMA_MEM_ERROR;
     jbyte *outBytes = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+    if (!outBytes) {
+        (*env)->ReleasePrimitiveArrayCritical(env, in, inBytes, JNI_ABORT);
+        return -(jlong) LZMA_MEM_ERROR;
+    }
     s->next_in = (const uint8_t *) inBytes + inOff;
     s->avail_in = (size_t) inLen;
     s->next_out = (uint8_t *) outBytes + outOff;

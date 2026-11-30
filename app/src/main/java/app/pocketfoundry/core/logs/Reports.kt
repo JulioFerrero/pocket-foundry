@@ -2,17 +2,16 @@ package app.pocketfoundry.core.logs
 
 import android.content.Context
 import android.os.Build
+import androidx.core.content.edit
+import app.pocketfoundry.core.system.Http
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.WEBSITE
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Base64
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
 
 object Reports {
@@ -36,7 +35,7 @@ object Reports {
         val report = JSONObject()
             .put("REPORT_ID", id)
             .put("STACK_TRACE", listOf(group, details).filter { it.isNotEmpty() }.joinToString("\n"))
-            .put("USER_CRASH_DATE", now())
+            .put("USER_CRASH_DATE", date(Instant.now()))
             .put("INSTALLATION_ID", installation)
             .put("APP_VERSION_CODE", info.longVersionCode)
             .put("APP_VERSION_NAME", info.versionName)
@@ -58,41 +57,29 @@ object Reports {
     private val SAVE = Regex("""(/saves/)[^"\n/]*?\.zip""")
 
     private fun upload(reporter: String, report: String, logs: String?) {
+        val authorization = mapOf("Authorization" to "Basic " + Base64.getEncoder().encodeToString(reporter.toByteArray()))
+        if (logs == null) return Http.post(URL, report.toByteArray(), "application/json", authorization, TIMEOUT_MS)
         val boundary = "PocketFoundry" + UUID.randomUUID().toString().replace("-", "")
-        val (type, body) = if (logs == null) "application/json" to report.toByteArray() else
-            "multipart/form-data; boundary=$boundary" to buildString {
-                append("--$boundary\r\nContent-Disposition: form-data; name=\"ACRA_REPORT\"\r\n")
-                append("Content-Type: text/plain; charset=utf-8\r\n\r\n").append(report).append("\r\n")
-                append("--$boundary\r\nContent-Disposition: form-data; name=\"ACRA_ATTACHMENT\"; ")
-                append("filename=\"pocket-foundry-logs.txt\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n")
-                append(logs).append("\r\n--$boundary--\r\n")
-            }.toByteArray()
-        val connection = (URL(URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            requestMethod = "POST"
-            doOutput = true
-            setFixedLengthStreamingMode(body.size)
-            setRequestProperty("User-Agent", "PocketFoundry")
-            setRequestProperty("Authorization", "Basic " + Base64.getEncoder().encodeToString(reporter.toByteArray()))
-            setRequestProperty("Content-Type", type)
-        }
-        try {
-            connection.outputStream.use { it.write(body) }
-            val code = connection.responseCode
-            if (code !in 200..299) throw IOException("the report server answered $code")
-        } finally {
-            connection.disconnect()
-        }
+        Http.post(URL, multipart(boundary, report, logs).toByteArray(), "multipart/form-data; boundary=$boundary",
+                  authorization, TIMEOUT_MS)
     }
 
-    private fun now() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT)
-        .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+    private fun multipart(boundary: String, report: String, logs: String) = buildString {
+        append("--$boundary\r\nContent-Disposition: form-data; name=\"ACRA_REPORT\"\r\n")
+        append("Content-Type: text/plain; charset=utf-8\r\n\r\n").append(report).append("\r\n")
+        append("--$boundary\r\nContent-Disposition: form-data; name=\"ACRA_ATTACHMENT\"; ")
+        append("filename=\"pocket-foundry-logs.txt\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n")
+        append(logs).append("\r\n--$boundary--\r\n")
+    }
+
+    private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT).withZone(ZoneOffset.UTC)
+
+    internal fun date(time: Instant): String = DATE.format(time)
 
     /** An email left in a report would name results sent under its id. */
     internal fun installation(context: Context, key: String): String {
         val prefs = Settings.prefs(context)
-        return prefs.getString(key, null) ?: UUID.randomUUID().toString().also { prefs.edit().putString(key, it).apply() }
+        return prefs.getString(key, null) ?: UUID.randomUUID().toString().also { prefs.edit { putString(key, it) } }
     }
 
     private const val ID = "reportsId"

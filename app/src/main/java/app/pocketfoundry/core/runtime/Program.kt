@@ -33,7 +33,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
 
     /** Factorio exits with 255 when a mod or its files stop it. */
     class Exit(val status: Int) {
-        val signal: String? get() = (status - SIGNALLED).takeIf { it in 1..LAST_SIGNAL }?.let { SIGNALS[it] ?: "signal $it" }
+        val signal: String? get() = (status - SIGNALLED).takeIf { it in 1..LAST_SIGNAL }?.let(::signalName)
         override fun toString() = signal?.let { "$status, killed by $it" } ?: "$status"
     }
 
@@ -42,9 +42,11 @@ class Program private constructor(private val process: Process, val pid: Int) {
         private const val LAST_SIGNAL = 64
         internal const val RESTART_PROGRAM = "POCKETFOUNDRY_PROGRAM"
         internal const val RESTART_LIBRARIES = "GLIBC_LD_LIBRARY_PATH"
-        private val SIGNALS = mapOf(OsConstants.SIGILL to "SIGILL", OsConstants.SIGABRT to "SIGABRT",
-                                    OsConstants.SIGBUS to "SIGBUS", OsConstants.SIGKILL to "SIGKILL",
-                                    OsConstants.SIGSEGV to "SIGSEGV", OsConstants.SIGTERM to "SIGTERM")
+        /** Unit tests' Android has OsConstants all 0. */
+        private val SIGNALS = mapOf(4 to "SIGILL", 6 to "SIGABRT", 7 to "SIGBUS", 9 to "SIGKILL", 11 to "SIGSEGV",
+                                    15 to "SIGTERM")
+
+        fun signalName(number: Int) = SIGNALS[number] ?: "signal $number"
 
         fun start(paths: Paths, command: List<String>, log: File, environment: Map<String, String> = emptyMap(),
                   libraryPath: List<File> = listOf(paths.lib), appendLog: Boolean = false): Program {

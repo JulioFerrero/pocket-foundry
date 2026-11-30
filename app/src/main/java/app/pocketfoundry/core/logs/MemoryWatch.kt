@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.logs
 
 import app.pocketfoundry.core.runtime.Program
+import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.Paths
 import java.io.File
 import kotlin.concurrent.thread
@@ -23,8 +24,8 @@ class MemoryWatch private constructor() {
             thread(name = "pocketfoundry-game-memory", isDaemon = true) {
                 var logged: Pair<Long, Long>? = null
                 while (game.isAlive) {
-                    val status = read(File("/proc/${game.pid}/status"))
-                    val phone = read(File("/proc/meminfo"))
+                    val status = KernelFiles.keyValues(File("/proc/${game.pid}/status"))
+                    val phone = KernelFiles.keyValues(File("/proc/meminfo"))
                     val used = status["VmRSS"]
                     val free = phone["MemAvailable"]
                     if (used != null && free != null) {
@@ -49,11 +50,6 @@ class MemoryWatch private constructor() {
                 ", phone free ${freeKb / 1024} MB" +
                 (swapFreeKb?.let { ", swap free ${it / 1024} MB" } ?: "")
 
-        internal fun read(file: File): Map<String, Long> = runCatching {
-            file.readLines().mapNotNull { line ->
-                val key = line.substringBefore(':', "").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                line.substringAfter(':').trim().substringBefore(' ').toLongOrNull()?.let { key to it }
-            }.toMap()
-        }.getOrDefault(emptyMap())
+        internal fun read(file: File): Map<String, Long> = KernelFiles.keyValues(file)
     }
 }

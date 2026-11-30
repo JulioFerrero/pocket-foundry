@@ -2,13 +2,14 @@ package app.pocketfoundry.ui.controller
 
 import android.view.KeyEvent
 import app.pocketfoundry.core.controller.DpadDir
+import kotlin.math.abs
 
 object KeySets {
     const val PAD = "pad"
     const val GAME = "game"
     const val WINDOW = "window"
     const val MAP = "map"
-    val BUILT_IN = linkedMapOf(GAME to "In game", WINDOW to "Inventory", MAP to "Map")
+    val BUILT_IN = mapOf(GAME to "In game", WINDOW to "Inventory", MAP to "Map")
     const val OWN = "set-"
 
     fun next(current: String, target: String) = if (target == GAME || current == target) GAME else target
@@ -278,7 +279,7 @@ object Keys {
 
     fun controls(set: String, trackpad: Boolean = false): List<Control> = catalog.map { def ->
         val place = (def.places[set] ?: def.places[OWN_SETS].takeIf { set.startsWith(KeySets.OWN) })
-            ?.takeIf { trackpad || def.kind != Kind.Trackpad }
+            ?.takeIf { trackpad || def.kind !is Kind.Trackpad }
         Control(def.id, def.kind, place?.takeIf { it.drawer == null }?.x ?: NEW_X,
                 place?.takeIf { it.drawer == null }?.y ?: NEW_Y, def.size, glyph = null, label = def.label, name = def.name,
                 keyIcon = def.icon, defaultShown = place != null, defaultDrawer = place?.drawer,
@@ -290,11 +291,7 @@ object Keys {
         Control(id, Kind.Key, NEW_X, NEW_Y, KEY, glyph = null, name = KeyNames.label(codes),
                 defaultCodes = codes, defaultShows = shows, defaultUnits = units, own = true)
 
-    fun stickDirections(dx: Float, dy: Float, r: Float): Int {
-        val distance = kotlin.math.hypot(dx, dy)
-        if (distance <= r * STICK_DEAD_ZONE) return 0
-        return DpadDir.state(dx / distance, dy / distance, SIN_22)
-    }
+    fun stickDirections(dx: Float, dy: Float, r: Float) = DpadDir.aim(dx, dy, r, STICK_DEAD_ZONE)
 
     fun stickCode(dir: DpadDir) = when (dir) {
         DpadDir.UP -> KeyEvent.KEYCODE_W
@@ -312,7 +309,7 @@ object Keys {
 
     fun widthIndex(units: Float): Int {
         var best = 0
-        for (i in WIDTHS.indices) if (kotlin.math.abs(WIDTHS[i] - units) < kotlin.math.abs(WIDTHS[best] - units)) best = i
+        for (i in WIDTHS.indices) if (abs(WIDTHS[i] - units) < abs(WIDTHS[best] - units)) best = i
         return best
     }
 
@@ -333,5 +330,4 @@ object Keys {
     private const val NEW_X = 0.5f
     private const val NEW_Y = 0.5f
     private const val STICK_DEAD_ZONE = 0.3f
-    private const val SIN_22 = 0.38f
 }

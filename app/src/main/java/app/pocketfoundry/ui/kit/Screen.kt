@@ -8,6 +8,8 @@ import android.view.Display
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import kotlin.math.roundToInt
 
 // At the game's scale the screens were too big for a phone, with room for little text.
@@ -56,4 +58,13 @@ fun View.padForCutout() = setOnApplyWindowInsetsListener { view, insets ->
     val cutout = insets.displayCutout
     view.setPadding(cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0, cutout?.safeInsetRight ?: 0, cutout?.safeInsetBottom ?: 0)
     insets
+}
+
+fun ComponentActivity.onBack(handled: () -> Boolean) {
+    onBackPressedDispatcher.addCallback(this) {
+        if (handled()) return@addCallback
+        isEnabled = false
+        onBackPressedDispatcher.onBackPressed()
+        isEnabled = true
+    }
 }

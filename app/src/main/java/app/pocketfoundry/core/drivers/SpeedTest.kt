@@ -1,11 +1,12 @@
 package app.pocketfoundry.core.drivers
 
 import android.content.Context
-import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.X11Prefs
+import app.pocketfoundry.core.system.objects
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 object SpeedTest {
     private const val TIMEOUT_S = 40L
@@ -16,8 +17,10 @@ object SpeedTest {
     private const val GAME_SHARE = 0.28
     /** Below half the game's frame rate, a coarser resolution is worth its blur. */
     private const val ENOUGH = 0.5
+    private const val PART = "speed test"
+    private val ANSWERS = setOf(0)
 
-    class Measured(val width: Int, val height: Int, val ms: Double) {
+    data class Measured(val width: Int, val height: Int, val ms: Double) {
         val pixels get() = width.toLong() * height
         fun toJson(): JSONObject = JSONObject().put("width", width).put("height", height).put("ms", ms)
     }
@@ -35,38 +38,29 @@ object SpeedTest {
     fun measure(context: Context, paths: Paths, driver: String, environment: Map<String, String>): Run {
         val x11 = X11Prefs(context)
         val sizes = scales(x11).let { listOf(it.first(), it.last()).distinct() }.map(x11::gameSize)
-        paths.driverCheckLog.appendText("── speed test\n")
+        CheckLog.note(paths, PART)
         // MobileGlues has no GLX, and the SDL build is slower: on a Xiaomi 12T the phone's Vulkan drew 9.7 ms a frame
         // through it against 5.0 straight on GLX.
         val test = if (Route.of(paths, driver) == Route.MOBILEGLUES) paths.speedTestSdl else paths.speedTest
         val command = listOf(test.path) + sizes.map { (width, height) -> "${width}x$height" }
         // Frames would wait for the display.
-        val program = Program.start(paths, command, paths.driverCheckLog, environment + ("vblank_mode" to "0"),
-                                    Route.of(paths, driver).libraryPath(paths, driver), appendLog = true)
-        val exit = program.waitFor(TIMEOUT_S) ?: run {
-            program.kill()
-            program.waitFor()
-            paths.driverCheckLog.appendText("── still drawing after $TIMEOUT_S s: stopped\n")
-            return Run(emptyList(), null)
-        }
-        if (exit.status != 0) paths.driverCheckLog.appendText("── exited with $exit\n")
-        return Run(parse(paths.driverCheckLog.readText()), exit.signal)
+        val ran = CheckLog.runLogged(paths, driver, command, environment + ("vblank_mode" to "0"), TIMEOUT_S, ANSWERS)
+        val exit = ran.exit ?: return Run(emptyList(), null)
+        return Run(parse(ran.output), exit.signal)
     }
 
     private val LINE = Regex("""speedtest: (\d+)x(\d+) (\d+) frames in (\d+) ms""")
 
     internal fun parse(log: String): List<Measured> =
-        LINE.findAll(log.substringAfterLast("── speed test")).map { line ->
+        LINE.findAll(log.substringAfterLast(CheckLog.MARK + PART)).map { line ->
             val (width, height, frames, ms) = line.destructured
             Measured(width.toInt(), height.toInt(), ms.toDouble() / frames.toInt())
         }.toList()
 
     fun toJson(measured: List<Measured>) = JSONArray(measured.map { it.toJson() })
 
-    fun fromJson(json: JSONArray?): List<Measured> = (0 until (json?.length() ?: 0)).map {
-        val m = json!!.getJSONObject(it)
-        Measured(m.getInt("width"), m.getInt("height"), m.getDouble("ms"))
-    }
+    fun fromJson(json: JSONArray): List<Measured> =
+        json.objects().map { Measured(it.getInt("width"), it.getInt("height"), it.getDouble("ms")) }
 
     internal fun model(measured: List<Measured>): Model? {
         val fine = measured.maxByOrNull { it.pixels } ?: return null
@@ -92,6 +86,6 @@ object SpeedTest {
     }
 
     fun summary(measured: List<Measured>) = measured.mapIndexed { i, m ->
-        "%.1f%s at %dx%d".format(java.util.Locale.ROOT, m.ms, if (i == 0) " ms a frame" else "", m.width, m.height)
+        "%.1f%s at %dx%d".format(Locale.ROOT, m.ms, if (i == 0) " ms a frame" else "", m.width, m.height)
     }.joinToString(", ")
 }

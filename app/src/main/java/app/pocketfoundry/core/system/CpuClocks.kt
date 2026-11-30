@@ -21,15 +21,11 @@ class CpuClocks(private val root: File = File(ROOT)) {
     private val seen = LinkedHashMap<String, Seen>()
 
     fun sample() {
-        val policies = root.listFiles { f -> f.name.startsWith("policy") }?.sortedBy { it.name } ?: return
-        for (policy in policies) {
-            val top = read(policy, "cpuinfo_max_freq") ?: continue
-            val group = seen.getOrPut(policy.name) {
-                Seen(runCatching { File(policy, "related_cpus").readText().trim() }.getOrDefault(policy.name)
-                         .let(::range), top)
-            }
-            read(policy, "scaling_cur_freq")?.let { group.peakKhz = maxOf(group.peakKhz, it) }
-            read(policy, "scaling_max_freq")?.let {
+        for (policy in KernelFiles.policies(root)) {
+            val top = KernelFiles.long(File(policy, TOP)) ?: continue
+            val group = seen.getOrPut(policy.name) { Seen(cores(policy), top) }
+            KernelFiles.long(File(policy, NOW))?.let { group.peakKhz = maxOf(group.peakKhz, it) }
+            KernelFiles.long(File(policy, ALLOWED))?.let {
                 group.allowedKhz = minOf(group.allowedKhz, it)
                 group.mostAllowedKhz = maxOf(group.mostAllowedKhz, it)
             }
@@ -41,29 +37,29 @@ class CpuClocks(private val root: File = File(ROOT)) {
               it.topKhz)
     }
 
+    private fun cores(policy: File): String =
+        KernelFiles.cpuList(File(policy, RELATED_CPUS))?.takeIf { it.isNotEmpty() }?.let(::range) ?: policy.name
+
     companion object {
         private const val ROOT = "/sys/devices/system/cpu/cpufreq"
+        private const val TOP = "cpuinfo_max_freq"
+        private const val NOW = "scaling_cur_freq"
+        private const val ALLOWED = "scaling_max_freq"
+        private const val RELATED_CPUS = "related_cpus"
 
         fun fastCores(root: File = File(ROOT)): IntArray {
-            val groups = root.listFiles { f -> f.name.startsWith("policy") }.orEmpty().mapNotNull { policy ->
-                val top = read(policy, "cpuinfo_max_freq")
-                val cores = runCatching { File(policy, "related_cpus").readText().trim() }.getOrNull()
-                    ?.split(Regex("\\s+"))?.mapNotNull { it.toIntOrNull() }
+            val groups = KernelFiles.policies(root).mapNotNull { policy ->
+                val top = KernelFiles.long(File(policy, TOP))
+                val cores = KernelFiles.cpuList(File(policy, RELATED_CPUS))
                 if (top != null && !cores.isNullOrEmpty()) top to cores else null
             }
             val slowest = groups.minOfOrNull { it.first } ?: return IntArray(0)
             return groups.filter { it.first > slowest }.flatMap { it.second }.sorted().toIntArray()
         }
 
-        private fun read(policy: File, name: String) =
-            runCatching { File(policy, name).readText().trim().toLong() }.getOrNull()
-
-        internal fun range(cpus: String): String {
-            val numbers = cpus.split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
-            if (numbers.isEmpty()) return cpus
-            val contiguous = numbers.zipWithNext().all { (a, b) -> b == a + 1 }
-            return if (contiguous && numbers.size > 1) "${numbers.first()}-${numbers.last()}"
-                   else numbers.joinToString(",")
+        internal fun range(cpus: List<Int>): String {
+            val contiguous = cpus.zipWithNext().all { (a, b) -> b == a + 1 }
+            return if (contiguous && cpus.size > 1) "${cpus.first()}-${cpus.last()}" else cpus.joinToString(",")
         }
     }
 }

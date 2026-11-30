@@ -1,5 +1,9 @@
 package app.pocketfoundry.core.game
 
+import android.content.Context
+import app.pocketfoundry.core.drivers.Catalog
+import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Settings
 import java.io.File
 
@@ -18,7 +22,7 @@ object GameEnding {
      */
     fun failure(deviceLost: Boolean, signal: String?, log: String): Failure? = when {
         deviceLost -> Failure.LOST_GPU
-        CRASH in log -> Failure.CRASHED
+        CRASHED in log -> Failure.CRASHED
         signal == "SIGKILL" -> Failure.OUT_OF_MEMORY
         signal != null && signal != "SIGTERM" -> Failure.CRASHED
         else -> null
@@ -54,6 +58,67 @@ object GameEnding {
         listOfNotNull(if (failure == Failure.OUT_OF_MEMORY) "The phone" else driverName, failure.words, stage?.words)
             .joinToString(" ") + "."
 
+    class Played(val exit: Program.Exit, val quit: Boolean, val testing: Boolean, val windowOpened: Boolean,
+                 val noWindow: Boolean, val deviceLost: Boolean)
+
+    class Verdict(val ending: Session.Ending, val outcome: Drivers.Outcome?)
+
+    fun verdict(driver: String, played: Played, sprites: String, log: () -> String): Verdict {
+        val exit = played.exit
+        val failed = !played.quit && exit.status != 0
+        // A game killed by a signal before its window opened had its driver crash starting.
+        val noWindow = played.noWindow || failed && !played.windowOpened && exit.signal != null
+        val read = failed && !noWindow
+        val text = if (read) log() else ""
+        val failure = if (read) failure(played.deviceLost, exit.signal, text) else null
+        val stage = failure?.let { stage(text) }
+        val lowered = lowerSprites(sprites, stage, failure)
+        val outcome = when {
+            played.testing -> null
+            noWindow -> Drivers.Outcome.DIDNT_START
+            lowered != null -> Drivers.Outcome.STOPPED
+            failure != null -> Drivers.Outcome.FAILED
+            failed -> Drivers.Outcome.STOPPED
+            played.windowOpened -> Drivers.Outcome.RAN
+            else -> null
+        }
+        val gameError = if (read && failure == null) gameError(text) else null
+        val ending = Session.Ending(driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
+                                    spritesLoweredTo = lowered)
+        return Verdict(ending, outcome)
+    }
+
+    fun cause(ending: Session.Ending, driverName: String): String? = when {
+        ending.failure != null -> sentence(driverName, ending.failure, ending.stage)
+        ending.noWindow -> "$driverName didn't start."
+        else -> null
+    }
+
+    fun describe(ending: Session.Ending, driverName: String): String? {
+        ending.closedBy?.let { return it }
+        val cause = cause(ending, driverName)
+            ?: return ending.gameError ?: ending.exit?.let { "Factorio stopped unexpectedly (${it.status})." }
+        return ending.spritesLoweredTo?.let { spritesLowered(cause, it) } ?: cause
+    }
+
+    internal fun advice(ending: Session.Ending, nextName: String?, alternative: () -> String?): String? = when {
+        ending.exit == null || ending.spritesLowered || ending.gameError != null -> null
+        nextName != null -> "Next game: $nextName."
+        ending.failure == null -> "See Logs."
+        else -> alternative()?.let { "Try $it: Settings -> Driver." } ?: "See Logs."
+    }
+
+    fun describe(context: Context, ending: Session.Ending, advise: Boolean = false): String? {
+        val described = describe(ending, Drivers.name(context, ending.driver)) ?: return null
+        if (!advise) return described
+        val next = Drivers.chosen(context)
+        val nextName = next.takeIf { it != ending.driver }?.let { Drivers.name(context, it) }
+        val alternative = {
+            Drivers.all(context).firstOrNull { it.entry?.kind == Catalog.Kind.GLES && it.id != next }?.name
+        }
+        return listOfNotNull(described, advice(ending, nextName, alternative)).joinToString(" ")
+    }
+
     private val LOADING = setOf(Stage.SPRITES, Stage.TEXTURES)
 
     /** Factorio logs the stage early, and a log of errors can be long. */
@@ -75,7 +140,7 @@ object GameEnding {
     /** Then Factorio makes the atlases' mipmaps: where #76's PanVK lost the GPU. */
     private const val SPRITES_LOADED = "Sprites loaded"
     private val SPRITE_LOADING = listOf("Created an atlas bitmap", "Parallel sprite loader")
-    private const val CRASH = "Factorio crashed"
+    internal const val CRASHED = "Factorio crashed"
     private const val HEADLESS = "This is a headless executable"
     /** The X server logs "X Error: ..." too. */
     private val ERROR = Regex("""(?m)^\s*(?:\d+\.\d+ )?Error(?: [\w.]+:\d+)?: (.+)$""")

@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
+import androidx.core.content.edit
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.drivers.Drivers.Compression
@@ -36,8 +37,11 @@ object FactorioConfig {
                             lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false))
         paths.config.parentFile?.mkdirs()
         paths.config.writeText(config)
-        prefs.edit().putBoolean(LIGHT_APPLIED, light).putBoolean(UNCOMPRESSED_APPLIED, uncompressed)
-            .putBoolean(LOW_VRAM_APPLIED, true).apply()
+        prefs.edit {
+            putBoolean(LIGHT_APPLIED, light)
+            putBoolean(UNCOMPRESSED_APPLIED, uncompressed)
+            putBoolean(LOW_VRAM_APPLIED, true)
+        }
     }
 
     internal fun textures(uncompressed: Boolean, uncompressedApplied: Boolean): String? = when {

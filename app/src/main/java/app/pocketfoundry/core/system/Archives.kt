@@ -51,7 +51,7 @@ internal fun entryTarget(root: File, name: String, strip: Int): File? {
     return target
 }
 
-private class PrefetchInputStream(private val source: InputStream) : InputStream() {
+internal class PrefetchInputStream(private val source: InputStream) : InputStream() {
     private class Chunk(val bytes: ByteArray, val length: Int, val error: Throwable? = null)
 
     private val chunks = ArrayBlockingQueue<Chunk>(8)

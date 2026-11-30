@@ -76,20 +76,21 @@ class DriverCheckTest {
         assertEquals(2, tried.size)
     }
 
-    private fun saved(vararg pairs: Pair<String, Any>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v) } }
+    private fun saved(vararg pairs: Pair<String, Any>) =
+        CheckRecord.fromJson(JSONObject().apply { pairs.forEach { (k, v) -> put(k, v) } })
     private val plays = arrayOf("off" to "", "textures" to "driver", "cache" to true, "gpuCompression" to true)
 
     @Test fun `a driver that draws right as it is says so`() {
-        assertEquals("the test picture is right", DriverCheck.summary(saved(*plays)))
+        assertEquals("the test picture is right", saved(*plays).summary)
     }
 
     @Test fun `the summary names what's off`() {
-        assertEquals("$eds2, $eds1 off", DriverCheck.summary(saved(*plays, "off" to "$eds2,$eds1")))
+        assertEquals("$eds2, $eds1 off", saved(*plays, "off" to "$eds2,$eds1").summary)
     }
 
     @Test fun `a driver wrong whatever is off says so`() {
         assertEquals("the test picture is wrong whatever is off",
-                     DriverCheck.summary(saved("off" to "", "failed" to false, "wrong" to true)))
+                     saved("off" to "", "failed" to false, "wrong" to true).summary)
     }
 
     @Test fun `a driver that failed says what its first try got wrong`() {
@@ -103,7 +104,7 @@ class DriverCheckTest {
         assertEquals("the BC1 square is 237,237,67 instead of 255,255,0 at texel 0,0; " +
                          "the BC3 square is 237,67,237 instead of 255,0,255 at texel 0,0", why)
         assertEquals("the test picture is wrong whatever is off · first try: $why",
-                     DriverCheck.summary(saved("off" to "", "wrong" to true, "why" to why)))
+                     saved("off" to "", "wrong" to true, "why" to why).summary)
     }
 
     @Test fun `the formats the driver samples come in a few words`() {
@@ -122,17 +123,17 @@ class DriverCheckTest {
 
     @Test fun `a driver that needed help to draw says which`() {
         assertEquals("OpenGL 3.3 asked for · timeline semaphores from Khronos's layer",
-                     DriverCheck.summary(saved(*plays, "timelines" to true, "openGL33" to true)))
+                     saved(*plays, "timelines" to true, "openGL33" to true).summary)
     }
 
     @Test fun `a check that couldn't draw is remembered as that`() {
-        assertEquals("the test couldn't draw", DriverCheck.summary(saved("off" to "", "failed" to true)))
+        assertEquals("the test couldn't draw", saved("off" to "", "failed" to true).summary)
     }
 
     @Test fun `a driver that gives no OpenGL says so`() {
         val saved = saved("off" to "", "failed" to true, "noOpenGL" to true)
-        assertEquals("Zink got no OpenGL from the driver", DriverCheck.summary(saved))
-        assertEquals("No OpenGL", DriverCheck.brief(saved))
+        assertEquals("Zink got no OpenGL from the driver", saved.summary)
+        assertEquals("No OpenGL", saved.brief)
     }
 
     @Test fun `what the check found goes over the game's environment`() {
@@ -167,7 +168,7 @@ class DriverCheckTest {
         assertEquals(mapOf("A" to "1", "PANVK_WSI_SW_CACHED" to "0"),
                      DriverCheck.withFindings(mapOf("A" to "1"), found) { _, _ -> emptyMap() })
         assertEquals("frames read back through uncached memory",
-                     DriverCheck.summary(saved(*plays, "swReadback" to "0")))
+                     saved(*plays, "swReadback" to "0").summary)
     }
 
     @Test fun `a check that found nothing leaves the environment as it is`() {
@@ -178,36 +179,36 @@ class DriverCheckTest {
 
     @Test fun `a driver that can't keep the textures compressed can't play`() {
         val saved = saved("off" to "", "textures" to "none", "tried" to "layer: read wrong")
-        assertEquals(false, DriverCheck.passed(saved))
-        assertEquals("Textures don't stay compressed", DriverCheck.brief(saved))
+        assertEquals(false, saved.passed)
+        assertEquals("Textures don't stay compressed", saved.brief)
         assertEquals("the game's textures don't stay compressed any way (layer: read wrong)",
-                     DriverCheck.summary(saved))
+                     saved.summary)
     }
 
     @Test fun `atlases that come back wrong turn fast start off, and wrong copies the GPU compressor`() {
         val saved = saved(*plays, "textures" to "layer", "cache" to false, "gpuCompression" to false)
         assertEquals("textures through the compat layer · fast start off: the atlases come back wrong · " +
-                         "the CPU compresses: copied blocks read wrong", DriverCheck.summary(saved))
-        assertEquals("Passed · fast start off", DriverCheck.brief(saved))
+                         "the CPU compresses: copied blocks read wrong", saved.summary)
+        assertEquals("Passed · fast start off", saved.brief)
     }
 
     @Test fun `the driver's memory comes after what the picture showed`() {
         assertEquals("the test picture is right · GPU memory 2322 MB, 1980 free",
-                     DriverCheck.summary(saved(*plays, "memory" to 2322, "available" to 1980)))
+                     saved(*plays, "memory" to 2322, "available" to 1980).summary)
     }
 
     @Test fun `only a driver that drew right and keeps the textures compressed passes`() {
-        assertEquals(true, DriverCheck.passed(saved(*plays, "off" to eds1, "cache" to false)))
-        assertEquals(false, DriverCheck.passed(saved("wrong" to true)))
-        assertEquals(false, DriverCheck.passed(saved("failed" to true, "noOpenGL" to true)))
+        assertEquals(true, saved(*plays, "off" to eds1, "cache" to false).passed)
+        assertEquals(false, saved("wrong" to true).passed)
+        assertEquals(false, saved("failed" to true, "noOpenGL" to true).passed)
     }
 
     @Test fun `the driver screen gets the check in a few words`() {
-        assertEquals("Passed", DriverCheck.brief(saved(*plays)))
-        assertEquals("Passed · 2 features off", DriverCheck.brief(saved(*plays, "off" to "$eds2,$eds1")))
-        assertEquals("Passed · 1 feature off", DriverCheck.brief(saved(*plays, "off" to eds1)))
-        assertEquals("Wrong picture", DriverCheck.brief(saved("off" to "", "wrong" to true)))
-        assertEquals("Couldn't draw", DriverCheck.brief(saved("off" to "", "failed" to true)))
+        assertEquals("Passed", saved(*plays).brief)
+        assertEquals("Passed · 2 features off", saved(*plays, "off" to "$eds2,$eds1").brief)
+        assertEquals("Passed · 1 feature off", saved(*plays, "off" to eds1).brief)
+        assertEquals("Wrong picture", saved("off" to "", "wrong" to true).brief)
+        assertEquals("Couldn't draw", saved("off" to "", "failed" to true).brief)
     }
 
     private val driverWay = TextureWay(TextureWay.DRIVER, emptyMap(), convertsWhatsMissing = false)
@@ -250,40 +251,69 @@ class DriverCheckTest {
         val log = "drivercheck: right\nMESA: error: kbase: JM atom 27 failed: event=0x58 core_req=0x1\n" +
             "MESA: error: kbase: JM atom 28 failed: event=0x58 core_req=0x1\nspeed: 8.4 ms\n"
         val faults = DriverCheck.faults(log)!!
-        assertEquals(2, faults.optInt("count"))
-        assertEquals("JM atom 27 failed: event=0x58 core_req=0x1", faults.optString("first"))
+        assertEquals(2, faults.count)
+        assertEquals("JM atom 27 failed: event=0x58 core_req=0x1", faults.first)
         assertEquals(null, DriverCheck.faults("drivercheck: right\nspeed: 8.4 ms\n"))
-        val saved = JSONObject().put("textures", "layer").put("faults", faults)
-        assertEquals(false, DriverCheck.passed(saved))
-        assertEquals("GPU faults", DriverCheck.brief(saved))
-        assertEquals(true, DriverCheck.passed(JSONObject().put("textures", "layer")))
+        val saved = CheckRecord("", textures = "layer", faults = faults)
+        assertEquals(false, saved.passed)
+        assertEquals("GPU faults", saved.brief)
+        assertEquals(true, CheckRecord("", textures = "layer").passed)
     }
 
     @Test fun `a lost device counts as a fault`() {
         val lost = "MESA: error: zink: DEVICE LOST! (../src/gallium/drivers/zink/zink_screen.c:2709)\n"
         val faults = DriverCheck.faults(lost)!!
-        assertEquals(1, faults.optInt("count"))
-        assertEquals("DEVICE LOST! (../src/gallium/drivers/zink/zink_screen.c:2709)", faults.optString("first"))
+        assertEquals(1, faults.count)
+        assertEquals("DEVICE LOST! (../src/gallium/drivers/zink/zink_screen.c:2709)", faults.first)
     }
 
     @Test fun `MobileGlues whose speed test crashed can't play and says so, one that drew can`() {
         // A Galaxy S24's ANGLE (#65): the speed test crashed as the game would have.
-        val crashed = JSONObject().put("version", "MobileGlues 2.3.0").put("speedOnly", true)
-            .put("failed", true).put("why", "the speed test crashed (SIGSEGV)")
-        assertEquals(false, DriverCheck.passed(crashed))
-        assertEquals("Crashed", DriverCheck.brief(crashed))
-        assertEquals("the speed test crashed (SIGSEGV)", DriverCheck.summary(crashed))
-        val drew = JSONObject().put("version", "MobileGlues 2.3.0").put("speedOnly", true)
-        assertEquals(true, DriverCheck.passed(drew))
-        assertEquals("Speed tested", DriverCheck.brief(drew))
-        assertEquals("only the speed test: the check's program can't reach it", DriverCheck.summary(drew))
+        val crashed = saved("version" to "MobileGlues 2.3.0", "speedOnly" to true, "failed" to true,
+                            "why" to "the speed test crashed (SIGSEGV)")
+        assertEquals(false, crashed.passed)
+        assertEquals("Crashed", crashed.brief)
+        assertEquals("the speed test crashed (SIGSEGV)", crashed.summary)
+        val drew = saved("version" to "MobileGlues 2.3.0", "speedOnly" to true)
+        assertEquals(true, drew.passed)
+        assertEquals("Speed tested", drew.brief)
+        assertEquals("only the speed test: the check's program can't reach it", drew.summary)
     }
 
     @Test fun `the log keeps the newest drivers' parts whole, within its size`() {
         val vulkan = "── driver: Phone's Vulkan, check\n" + "drivercheck: crashed with signal 11\n".repeat(3)
         val gles = "── driver: Phone's OpenGL ES, speed test only\n── speed test\nspeedtest: 812x385 60 frames in 900 ms\n"
-        assertEquals(vulkan + gles, DriverCheck.kept(vulkan + gles, 10_000))
-        assertEquals(gles, DriverCheck.kept(vulkan + gles, gles.length + 10))
-        assertEquals("", DriverCheck.kept(vulkan + gles, 20))
+        assertEquals(vulkan + gles, CheckLog.kept(vulkan + gles, 10_000))
+        assertEquals(gles, CheckLog.kept(vulkan + gles, gles.length + 10))
+        assertEquals("", CheckLog.kept(vulkan + gles, 20))
+    }
+
+    @Test fun `a check kept by an older app reads with the same defaults`() {
+        val old = JSONObject("""{"version": "11 · 1", "off": "", "failed": false, "noOpenGL": false,
+            "wrong": false, "timelines": false, "openGL33": false, "tried": "driver: read wrong",
+            "textures": "layer", "cache": true, "gpuCompression": false, "atlasMb": 66, "atlasOf": 64,
+            "swReadback": "1", "speed": [{"width": 1624, "height": 770, "ms": 9.5}], "memory": 5571,
+            "available": 5564}""")
+        val record = CheckRecord.fromJson(old)
+        assertEquals(true, record.passed)
+        assertEquals(false, record.gpuCompression)
+        assertEquals(listOf(1624 to 770), record.speed!!.map { it.width to it.height })
+        assertEquals(5564, record.availableMb)
+        assertEquals("1", record.swReadback)
+        val unchecked = CheckRecord.fromJson(JSONObject("""{"version": "11 · 1", "speedOnly": true}"""))
+        assertEquals(null, unchecked.gpuCompression)
+        assertEquals(null, unchecked.speed)
+        assertEquals(null, unchecked.swReadback)
+        assertEquals(true, unchecked.cache)
+    }
+
+    @Test fun `a check is kept and read back alike`() {
+        val record = CheckRecord("11 · 1", off = listOf(eds2, eds1), why = "first", textures = "layer",
+                                 cache = false, gpuCompression = true, atlasMb = 131, atlasOf = 64, swReadback = "0",
+                                 speed = listOf(SpeedTest.Measured(1624, 770, 9.5)), memoryMb = 2322,
+                                 availableMb = 1980, faults = CheckRecord.Faults(2, "JM atom 27 failed"))
+        assertEquals(record, CheckRecord.fromJson(JSONObject(record.toJson().toString())))
+        val speedOnly = CheckRecord("11 · 1", speedOnly = true, failed = true, why = "the speed test crashed")
+        assertEquals(speedOnly, CheckRecord.fromJson(JSONObject(speedOnly.toJson().toString())))
     }
 }

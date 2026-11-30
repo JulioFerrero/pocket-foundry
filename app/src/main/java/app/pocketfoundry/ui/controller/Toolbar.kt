@@ -10,6 +10,7 @@ enum class Tool { ADJUST, KEYBOARD, HIDE, SHOW, ADD, REMOVE, SMALLER, BIGGER, OP
 
 class Toolbar(private val layout: PadLayout, private val painter: PadPainter, private val editing: () -> Boolean) {
     private val held = arrayOfNulls<Tool>(ControllerView.POINTER_IDS)
+    private val down = BooleanArray(Tool.entries.size)
     private val box = RectF()
     private val rect = RectF()
     private val path = Path()
@@ -45,8 +46,9 @@ class Toolbar(private val layout: PadLayout, private val painter: PadPainter, pr
         box.set(left, top, left + s, top + s)
     }
 
-    fun draw(canvas: Canvas, sheet: GuiSheet?, tools: List<Tool>, adding: Boolean, now: Long): Boolean {
-        val moving = drawKeys(canvas, sheet, tools, adding, now)
+    fun draw(canvas: Canvas, sheet: GuiSheet?, tools: List<Tool>, adding: Boolean, now: Long): Drawn {
+        for (i in tools.indices) down[i] = isDown(tools[i], adding)
+        val drawn = drawKeys(canvas, sheet, tools, now)
         val opacity = tools.indexOf(Tool.OPACITY)
         if (opacity >= 0 && !adding) {
             place(opacity, tools.size)
@@ -54,25 +56,26 @@ class Toolbar(private val layout: PadLayout, private val painter: PadPainter, pr
             val y = if (top > layout.height / 2f) box.top - s * 0.28f else box.bottom + s * 0.28f
             painter.shadowedLetter(canvas, "${(layout.opacity * 100).roundToInt()}%", box.centerX(), y, s * 0.3f)
         }
-        return moving
+        return drawn
     }
 
-    private fun drawKeys(canvas: Canvas, sheet: GuiSheet?, tools: List<Tool>, adding: Boolean, now: Long): Boolean {
+    private fun isDown(tool: Tool, adding: Boolean) = tool in held || tool == Tool.ADD && adding
+
+    private fun drawKeys(canvas: Canvas, sheet: GuiSheet?, tools: List<Tool>, now: Long): Drawn {
         val s = size
         place(0, tools.size)
-        painter.sprites.drawToolbar(canvas, tools, held, adding, box.left, box.top, s, now)?.let { return it }
+        val drawn = painter.sprites.drawToolbar(canvas, tools, down, box.left, box.top, s, now)
+        if (drawn != Drawn.NONE) return drawn
         box.right = box.left + s * tools.size
         painter.panel(canvas, sheet, box, s)
         for (i in tools.indices) {
-            val tool = tools[i]
             place(i, tools.size)
-            val down = tool in held || (tool == Tool.ADD && adding)
-            painter.toolKey(canvas, sheet, box, down, s)
-            icon.color = if (down) PadPainter.INK else PadPainter.LIGHT
+            painter.toolKey(canvas, sheet, box, down[i], s)
+            icon.color = if (down[i]) PadPainter.INK else PadPainter.LIGHT
             icon.strokeWidth = s * 0.065f
-            drawIcon(canvas, tool, box.centerX(), box.centerY(), s * 0.22f)
+            drawIcon(canvas, tools[i], box.centerX(), box.centerY(), s * 0.22f)
         }
-        return false
+        return Drawn.STILL
     }
 
     private fun drawIcon(canvas: Canvas, tool: Tool, x: Float, y: Float, s: Float) {

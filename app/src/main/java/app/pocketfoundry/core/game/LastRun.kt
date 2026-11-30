@@ -4,7 +4,10 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.edit
 import app.pocketfoundry.core.logs.ScreenLog
+import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 
@@ -20,20 +23,26 @@ object LastRun {
 
     fun opened(context: Context, paths: Paths, driver: String) {
         paths.lastMemory.delete()
-        Settings.prefs(context).edit().putLong(OPENED, System.currentTimeMillis()).putString(DRIVER, driver)
-            .putBoolean(LAUNCHED, false).remove(QUIT).commit()
+        Settings.prefs(context).edit(commit = true) {
+            putLong(OPENED, System.currentTimeMillis())
+            putString(DRIVER, driver)
+            putBoolean(LAUNCHED, false)
+            remove(QUIT)
+        }
     }
 
-    fun quit(context: Context) {
-        Settings.prefs(context).edit().putBoolean(QUIT, true).commit()
+    fun quit(context: Context) = Settings.prefs(context).edit(commit = true) { putBoolean(QUIT, true) }
+
+    fun launched(context: Context, driver: String) = Settings.prefs(context).edit(commit = true) {
+        putString(DRIVER, driver)
+        putBoolean(LAUNCHED, true)
     }
 
-    fun launched(context: Context, driver: String) {
-        Settings.prefs(context).edit().putString(DRIVER, driver).putBoolean(LAUNCHED, true).commit()
-    }
-
-    fun closed(context: Context) {
-        Settings.prefs(context).edit().remove(OPENED).remove(DRIVER).remove(LAUNCHED).remove(QUIT).apply()
+    fun closed(context: Context) = Settings.prefs(context).edit {
+        remove(OPENED)
+        remove(DRIVER)
+        remove(LAUNCHED)
+        remove(QUIT)
     }
 
     /** Some phones' cleaners kill the app after a game is swiped away. */
@@ -80,12 +89,12 @@ object LastRun {
     private fun lastExit(context: Context, since: Long): Exit? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val manager = context.getSystemService(ActivityManager::class.java) ?: return null
-        val deadline = System.currentTimeMillis() + SETTLE_MS
+        val deadline = SystemClock.elapsedRealtime() + SETTLE_MS
         while (true) {
             val info = runCatching { manager.getHistoricalProcessExitReasons(null, 0, RECORDS) }.getOrNull()
                 ?.filter { it.timestamp >= since && it.processName == context.packageName }
                 ?.maxByOrNull { it.timestamp }
-            if (info?.reason != ApplicationExitInfo.REASON_UNKNOWN || System.currentTimeMillis() >= deadline) {
+            if (info?.reason != ApplicationExitInfo.REASON_UNKNOWN || SystemClock.elapsedRealtime() >= deadline) {
                 return info?.let {
                     Exit(it.reason, it.status, it.description, it.rss, it.importance, it.timestamp,
                          ActivityManager.isLowMemoryKillReportSupported())
@@ -121,7 +130,7 @@ object LastRun {
             ApplicationExitInfo.REASON_LOW_MEMORY -> "The phone ran out of memory $time: Android closed the app."
             ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "The app crashed $time."
             ApplicationExitInfo.REASON_ANR -> "The app stopped responding $time."
-            ApplicationExitInfo.REASON_SIGNALED -> "The app was killed (${signal(exit.status)}) $time."
+            ApplicationExitInfo.REASON_SIGNALED -> "The app was killed (${Program.signalName(exit.status)}) $time."
             ApplicationExitInfo.REASON_EXIT_SELF -> "The app closed itself $time."
             ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE ->
                 "Android closed the app $time: it used too much of the phone."
@@ -132,12 +141,9 @@ object LastRun {
         }
     }
 
-    private fun signal(number: Int) = SIGNALS[number] ?: "signal $number"
-
     private const val RECORDS = 8
     private const val SETTLE_MS = 5_000L
     private const val SETTLE_POLL_MS = 250L
-    private val SIGNALS = mapOf(6 to "SIGABRT", 7 to "SIGBUS", 9 to "SIGKILL", 11 to "SIGSEGV", 15 to "SIGTERM")
     /** Where the phone doesn't report low-memory kills, they show as one of these. */
     private val MAYBE_MEMORY = setOf(ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_OTHER,
                                      ApplicationExitInfo.REASON_UNKNOWN)

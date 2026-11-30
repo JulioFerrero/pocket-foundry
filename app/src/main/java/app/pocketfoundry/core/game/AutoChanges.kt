@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
+import androidx.core.content.edit
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.system.Settings
 import org.json.JSONObject
@@ -38,10 +39,12 @@ object AutoChanges {
         clear(context)
     }
 
-    private fun save(context: Context, change: Change) = Settings.prefs(context).edit().putString(KEY, JSONObject()
-        .put("before", json(change.before)).put("after", json(change.after)).put("why", change.why).toString()).apply()
+    private fun save(context: Context, change: Change) = Settings.prefs(context).edit {
+        putString(KEY, JSONObject().put("before", json(change.before)).put("after", json(change.after))
+            .put("why", change.why).toString())
+    }
 
-    private fun clear(context: Context) = Settings.prefs(context).edit().remove(KEY).apply()
+    private fun clear(context: Context) = Settings.prefs(context).edit { remove(KEY) }
 
     private fun json(setup: Setup) = JSONObject().put("driver", setup.driver).put("sprites", setup.sprites)
     private fun setupOf(json: JSONObject) = Setup(json.getString("driver"), json.getString("sprites"))

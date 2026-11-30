@@ -3,6 +3,7 @@ package app.pocketfoundry.core.system
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.core.content.edit
 import app.pocketfoundry.core.stats.Stat
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
@@ -19,10 +20,10 @@ class Settings(context: Context) {
     var longPress by prefs.int("longPressMs", 300)
     var overlayStyle: String
         get() = overlayStyleOf(prefs.getString(OVERLAY_STYLE, null), prefs.getBoolean(FPS_COUNTER, false))
-        set(value) = prefs.edit().putString(OVERLAY_STYLE, value).apply()
+        set(value) = prefs.edit { putString(OVERLAY_STYLE, value) }
     var overlayStats: List<Stat>
         get() = overlayStatsOf(prefs.getString(OVERLAY_STATS, null), prefs.getBoolean(FPS_COUNTER, false))
-        set(value) = prefs.edit().putString(OVERLAY_STATS, value.joinToString(",") { it.id }).apply()
+        set(value) = prefs.edit { putString(OVERLAY_STATS, value.joinToString(",") { it.id }) }
     /** pocket-foundry-drivers is outside the app, so outside F-Droid's checks. */
     var driverDownloads by prefs.string("driverDownloads", ASK)
     var shareResults by prefs.string("shareResults", ASK)
@@ -45,14 +46,12 @@ class Settings(context: Context) {
 
     var frameRate by prefs.int("frameRate", 60)
 
-    fun setGraphicsDefaults(spriteQuality: String, lightGraphics: Boolean, onlyUnset: Boolean) {
-        val edit = prefs.edit()
+    fun setGraphicsDefaults(spriteQuality: String, lightGraphics: Boolean, onlyUnset: Boolean) = prefs.edit {
         // An install from before graphicsChosen may have the player's own choice.
-        if (!prefs.contains(GRAPHICS_CHOSEN)) edit.putBoolean(GRAPHICS_CHOSEN, prefs.contains(SPRITE_QUALITY))
-        if (!onlyUnset) edit.putBoolean(GRAPHICS_CHOSEN, false)
-        if (!onlyUnset || !prefs.contains(SPRITE_QUALITY)) edit.putString(SPRITE_QUALITY, spriteQuality)
-        if (!onlyUnset || !prefs.contains(LIGHT_GRAPHICS)) edit.putBoolean(LIGHT_GRAPHICS, lightGraphics)
-        edit.apply()
+        if (!prefs.contains(GRAPHICS_CHOSEN)) putBoolean(GRAPHICS_CHOSEN, prefs.contains(SPRITE_QUALITY))
+        if (!onlyUnset) putBoolean(GRAPHICS_CHOSEN, false)
+        if (!onlyUnset || !prefs.contains(SPRITE_QUALITY)) putString(SPRITE_QUALITY, spriteQuality)
+        if (!onlyUnset || !prefs.contains(LIGHT_GRAPHICS)) putBoolean(LIGHT_GRAPHICS, lightGraphics)
     }
 
     companion object {
@@ -123,15 +122,15 @@ class Settings(context: Context) {
 
 private fun SharedPreferences.bool(key: String, default: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
     override fun getValue(thisRef: Any?, property: KProperty<*>) = getBoolean(key, default)
-    override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) = edit().putBoolean(key, value).apply()
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) = edit { putBoolean(key, value) }
 }
 
 private fun SharedPreferences.int(key: String, default: Int) = object : ReadWriteProperty<Any?, Int> {
     override fun getValue(thisRef: Any?, property: KProperty<*>) = getInt(key, default)
-    override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) = edit().putInt(key, value).apply()
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) = edit { putInt(key, value) }
 }
 
 private fun SharedPreferences.string(key: String, default: String) = object : ReadWriteProperty<Any?, String> {
     override fun getValue(thisRef: Any?, property: KProperty<*>) = getString(key, default)!!
-    override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) = edit().putString(key, value).apply()
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) = edit { putString(key, value) }
 }

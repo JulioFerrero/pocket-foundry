@@ -10,15 +10,20 @@ import app.pocketfoundry.core.system.untarXz
 import java.io.File
 
 object Runtime {
-    fun version(context: Context) =
-        context.assets.open("runtime.version").bufferedReader().use { it.readText() }.trim()
+    @Volatile private var bundledVersion: String? = null
+
+    fun version(context: Context): String =
+        bundledVersion ?: asset(context, "runtime.version").also { bundledVersion = it }
+
+    private fun asset(context: Context, name: String) =
+        context.assets.open(name).bufferedReader().use { it.readText() }.trim()
 
     /**
      * The runtime's glibc and drivers' paths point where it was built to be unpacked, elsewhere for a second Android
      * user, a work profile, or another app id.
      */
     fun misplaced(context: Context): String? {
-        val built = context.assets.open("runtime.prefix").bufferedReader().use { it.readText() }.trim()
+        val built = asset(context, "runtime.prefix")
         val here = Paths(context).prefix
         return if (File(built).canonicalPath == here.canonicalPath) null else "built for $built, unpacked at $here"
     }
@@ -56,6 +61,8 @@ object Runtime {
             }
         }.onFailure { Log.w(TAG, "Couldn't read Android's properties", it) }.getOrDefault(emptyMap())
     }
+
+    val vndk: String get() = properties["ro.vndk.version"].orEmpty()
 
     /**
      * On its own libhybris sees only /system/build.prop's properties, and Android's Vulkan loader, which it runs, finds

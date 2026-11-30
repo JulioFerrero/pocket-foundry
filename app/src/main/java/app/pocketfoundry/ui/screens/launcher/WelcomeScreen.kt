@@ -15,7 +15,6 @@ import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.BUTTON_HEIGHT
 import app.pocketfoundry.ui.kit.Factorio
-import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.GuiSprites
 import app.pocketfoundry.ui.kit.Progress
 import app.pocketfoundry.ui.kit.Tone
@@ -25,11 +24,11 @@ import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.link
+import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.spacer
-import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.screens.drivers.DriverDialog
 
 class WelcomeScreen(private val launcher: LauncherActivity) {
@@ -38,15 +37,11 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
     private val importButton = button(launcher, "Import Factorio", Tone.GREEN, Arrow.RIGHT, onClick = launcher::pickGame)
 
     val view: View = panel(launcher, "Pocket Foundry") {
-        add(stack(launcher, Frame.SHALLOW, padding = 12, gap = 6) {
-            add(label(launcher, "Your own Factorio, running on this phone.", 17f, weight = 600))
-            add(row(launcher, Gravity.TOP) {
-                add(label(launcher, "The Linux arm64 .tar.xz from ", 14f, Factorio.MUTED))
-                add(link(launcher, "factorio.com", "https://factorio.com/download"))
-            })
-            add(gpuNote)
-            add(error)
-        })
+        val download = row(launcher, Gravity.TOP) {
+            add(label(launcher, "The Linux arm64 .tar.xz from ", 14f, Factorio.MUTED))
+            add(link(launcher, "factorio.com", "https://factorio.com/download"))
+        }
+        message("Your own Factorio, running on this phone.", null, download, gpuNote, error)
         add(row(launcher) {
             add(button(launcher, "Driver", size = 15f) { DriverDialog(launcher).show() }, height = BUTTON_HEIGHT)
             add(button(launcher, "Logs", size = 15f) {

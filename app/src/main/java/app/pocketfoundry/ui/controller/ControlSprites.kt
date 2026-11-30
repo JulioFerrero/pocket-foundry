@@ -8,8 +8,8 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
 import app.pocketfoundry.core.system.TAG
+import app.pocketfoundry.core.system.ints
 import app.pocketfoundry.core.system.mainHandler
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -33,9 +33,18 @@ class Sprite(
 )
 
 class SpriteSet internal constructor(internal val sprites: HashMap<String, Sprite>, val toolbar: JSONObject?,
-                                     private val later: (String) -> Unit) {
-    operator fun get(name: String): Sprite? = sprites[name] ?: null.also { later(name) }
+                                     private val load: (String) -> Unit) {
+    fun getOrLoad(name: String): Sprite? {
+        val sprite = sprites[name]
+        if (sprite == null) load(name)
+        return sprite
+    }
+
+    @Deprecated("A missing sprite starts loading", ReplaceWith("getOrLoad(name)"))
+    operator fun get(name: String): Sprite? = getOrLoad(name)
 }
+
+private class Decoded(val toolbar: JSONObject?, val entries: JSONObject, val sprites: HashMap<String, Sprite>)
 
 /** As hardware bitmaps they're 84 MB of the GPU's memory at 1440. */
 object ControlSprites {
@@ -62,31 +71,41 @@ object ControlSprites {
         this.ready = ready
         if (frame <= 0f) return loaded
         val scale = scaleFor(frame)
-        if (scale != loadedScale && scale != wantedScale) {
-            wantedScale = scale
-            val app = context.applicationContext
-            val made = ++generation
-            worker.execute {
-                val result = runCatching {
-                    val json = app.assets.open("$DIR/sprites.json").bufferedReader().use { JSONObject(it.readText()) }
-                    val all = json.getJSONObject("sprites")
-                    val sprites = HashMap<String, Sprite>()
-                    for (name in all.keys()) if (name !in LATER) sprites[name] = decode(app, all.getJSONObject(name), scale)
-                    Triple(json, all, sprites)
-                }.onFailure { Log.w(TAG, "controls: sprites not loaded", it) }.getOrNull()
-                mainHandler.post {
-                    if (made != generation || result == null) return@post result?.third?.values.orEmpty().forEach { it.bitmap.recycle() }
-                    val (json, all, sprites) = result
-                    loaded?.let { old -> recycleLater(old) }
-                    entries = all
-                    loading.clear()
-                    loaded = SpriteSet(sprites, json.optJSONObject("toolbar")) { more(app, it, scale, made) }
-                    loadedScale = scale
-                    this.ready()
+        if (scale != loadedScale && scale != wantedScale) load(context.applicationContext, scale)
+        return loaded
+    }
+
+    private fun load(app: Context, scale: Float) {
+        wantedScale = scale
+        val made = ++generation
+        worker.execute {
+            val decoded = runCatching { decodeAll(app, scale) }
+                .onFailure { Log.w(TAG, "controls: sprites not loaded", it) }.getOrNull()
+            mainHandler.post {
+                when {
+                    decoded == null -> {}
+                    made != generation -> decoded.sprites.values.forEach { it.bitmap.recycle() }
+                    else -> show(app, decoded, scale, made)
                 }
             }
         }
-        return loaded
+    }
+
+    private fun decodeAll(app: Context, scale: Float): Decoded {
+        val json = app.assets.open("$DIR/sprites.json").bufferedReader().use { JSONObject(it.readText()) }
+        val entries = json.getJSONObject("sprites")
+        val sprites = HashMap<String, Sprite>()
+        for (name in entries.keys()) if (name !in LATER) sprites[name] = decode(app, entries.getJSONObject(name), scale)
+        return Decoded(json.optJSONObject("toolbar"), entries, sprites)
+    }
+
+    private fun show(app: Context, decoded: Decoded, scale: Float, made: Int) {
+        loaded?.let(::recycleLater)
+        entries = decoded.entries
+        loading.clear()
+        loaded = SpriteSet(decoded.sprites, decoded.toolbar) { loadOne(app, it, scale, made) }
+        loadedScale = scale
+        ready()
     }
 
     fun release() {
@@ -104,7 +123,7 @@ object ControlSprites {
     private fun recycleLater(set: SpriteSet) =
         mainHandler.postDelayed({ set.sprites.values.forEach { it.bitmap.recycle() } }, RECYCLE_DELAY_MS)
 
-    private fun more(context: Context, name: String, scale: Float, made: Int) {
+    private fun loadOne(context: Context, name: String, scale: Float, made: Int) {
         val entry = entries?.optJSONObject(name) ?: return
         if (made != generation || !loading.add(name)) return
         worker.execute {
@@ -112,9 +131,14 @@ object ControlSprites {
                 .onFailure { Log.w(TAG, "controls: $name not loaded", it) }.getOrNull()
             mainHandler.post {
                 val set = loaded
-                if (made != generation || set == null || sprite == null) return@post sprite?.bitmap?.recycle() ?: Unit
-                set.sprites[name] = sprite
-                ready()
+                when {
+                    sprite == null -> {}
+                    made != generation || set == null -> sprite.bitmap.recycle()
+                    else -> {
+                        set.sprites[name] = sprite
+                        ready()
+                    }
+                }
             }
         }
     }
@@ -150,12 +174,10 @@ object ControlSprites {
             entry.optDouble("cx", 0.0).toFloat() * ratio, entry.optDouble("cy", 0.0).toFloat() * ratio,
             entry.optDouble("controlW", sourceW.toDouble()).toFloat() * ratio,
             entry.optDouble("controlH", sourceH.toDouble()).toFloat() * ratio, ratio,
-            entry.optJSONArray("press").ints(), entry.optJSONArray("release").ints(),
+            entry.optJSONArray("press")?.ints() ?: IntArray(0), entry.optJSONArray("release")?.ints() ?: IntArray(0),
             entry.optInt("held", 0), entry.optInt("fps", 60), entry.optString("base").ifEmpty { null }, entry,
         )
     }
-
-    private fun JSONArray?.ints() = if (this == null) IntArray(0) else IntArray(length()) { getInt(it) }
 
     private const val RECYCLE_DELAY_MS = 1000L
 }

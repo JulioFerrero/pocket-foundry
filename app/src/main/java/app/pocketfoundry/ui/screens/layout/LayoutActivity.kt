@@ -1,32 +1,28 @@
 package app.pocketfoundry.ui.screens.layout
 
-import android.app.Activity
-import android.graphics.BitmapFactory
-import android.graphics.PorterDuff
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
+import androidx.activity.ComponentActivity
 import app.pocketfoundry.core.controller.Input
 import app.pocketfoundry.core.game.FrameCounter
-import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.stats.StatsSampler
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
-import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.controller.ControllerView
+import app.pocketfoundry.ui.kit.Backdrop
 import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.edgeToEdge
 import app.pocketfoundry.ui.kit.immersive
+import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.screens.game.OverlayView
-import java.io.File
 
 // The game's screen is Android's own size and edge to edge.
-class LayoutActivity : Activity() {
+class LayoutActivity : ComponentActivity() {
     private lateinit var view: ControllerView
     private val location = IntArray(2)
 
@@ -35,10 +31,7 @@ class LayoutActivity : Activity() {
         edgeToEdge()
         val settings = Settings(this)
         val input = if (settings.controls == Settings.KEYS) Input.KEYS else Input.PAD
-        val backdrop = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setColorFilter(DIM, PorterDuff.Mode.SRC_ATOP)
-        }
+        val backdrop = Backdrop(this)
         val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
                                                      temperature = { null }, gpuLoad = null)).apply {
             keys = input == Input.KEYS
@@ -49,27 +42,23 @@ class LayoutActivity : Activity() {
         view = ControllerView(this, input, overlay) { overlay.sprites = it }
         view.onEditorDone = ::finish
         setContentView(FrameLayout(this).apply {
-            addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(backdrop.view, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                                                   Gravity.TOP or Gravity.START))
         })
         if (overlay.shown) overlay.post(overlay::place)
         view.startEditing()
-        showBackdrop(backdrop)
+        backdrop.load()
+        onBack {
+            back()
+            true
+        }
     }
 
     override fun onResume() {
         super.onResume()
         immersive()
-    }
-
-    private fun showBackdrop(backdrop: ImageView) {
-        val paths = Paths(this)
-        background("layout-backdrop", {
-            Saves.newest(paths)?.let { Saves.preview(it, 1) }
-                ?: BitmapFactory.decodeFile(File(paths.baseGraphics, GRASS).path)
-        }) { picture -> picture.getOrNull()?.let(backdrop::setImageBitmap) }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -88,17 +77,11 @@ class LayoutActivity : Activity() {
         return true
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun back() {
         when {
             Dropdown.dismissOpen() -> {}
             view.panelOpen -> view.closePanel()
             else -> view.finishEditing()
         }
-    }
-
-    private companion object {
-        const val DIM = 0x66000000
-        const val GRASS = "terrain/grass-1.png"
     }
 }

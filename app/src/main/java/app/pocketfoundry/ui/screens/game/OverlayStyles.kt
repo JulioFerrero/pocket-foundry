@@ -66,8 +66,15 @@ internal class OverlayPaints(context: Context) {
         }
     }
 
-    fun numberWidth(stat: Stat, @Suppress("UNUSED_PARAMETER") text: String) =
-        WIDEST.getValue(stat).maxOf { number.measureText(it) }
+    fun sizeText(numberSp: Float, detailSp: Float, labelAlign: Paint.Align = Paint.Align.LEFT) {
+        number.textSize = numberSp * unit
+        label.textSize = LABEL_SP * unit
+        detail.textSize = detailSp * unit
+        number.textAlign = Paint.Align.RIGHT
+        label.textAlign = labelAlign
+    }
+
+    fun numberWidth(stat: Stat) = WIDEST.getValue(stat).maxOf { number.measureText(it) }
 
     fun detailWidth(row: Row) = if (row.stat == Stat.RAM) DETAILS.maxOf { detail.measureText(it) } else 0f
 
@@ -87,6 +94,7 @@ internal class OverlayPaints(context: Context) {
         const val SHADOW = 0xE0000000.toInt()
         const val CLUSTER_GAP_DP = 3f
         const val SPEED_SP = 8f
+        private const val LABEL_SP = 10f
         const val SPEEDS_DP = 10f
         private val WIDEST = mapOf(Stat.FPS to listOf("000"), Stat.FRAME to listOf("000"), Stat.CPU to listOf("100%"),
                                    Stat.CORES to listOf("100%"), Stat.CLOCK to listOf("0.0"),
@@ -159,7 +167,7 @@ private fun ghz(value: Float) = String.format(java.util.Locale.ROOT, "%.1f", val
 private fun OverlayPaints.drawInline(canvas: Canvas, row: Row, x: Float, baseline: Float, height: Float): Float {
     val u = unit
     tint(row.worrying)
-    val numbers = numberWidth(row.stat, row.text())
+    val numbers = numberWidth(row.stat)
     canvas.drawText(row.text(), x + numbers, baseline, number)
     canvas.drawText(row.stat.label, x + numbers + 3 * u, baseline, label)
     val after = x + numbers + 3 * u + label.measureText(row.stat.label)
@@ -173,7 +181,7 @@ private fun OverlayPaints.drawInline(canvas: Canvas, row: Row, x: Float, baselin
 
 private fun OverlayPaints.inlineWidth(row: Row): Float {
     val u = unit
-    var width = numberWidth(row.stat, row.text()) + 3 * u + label.measureText(row.stat.label)
+    var width = numberWidth(row.stat) + 3 * u + label.measureText(row.stat.label)
     detailWidth(row).takeIf { it > 0f }?.let { width += 4 * u + it }
     if (row.stat == Stat.CORES || row.stat == Stat.CLOCK) width += 4 * u + barsWidth(row, INLINE_BAR_DP * u)
     return width
@@ -181,8 +189,8 @@ private fun OverlayPaints.inlineWidth(row: Row): Float {
 
 private const val INLINE_BAR_DP = 3.5f
 
-internal enum class OverlayStyle {
-    PANEL {
+internal enum class OverlayStyle(private val numberSp: Float, private val detailSp: Float = 10f) {
+    PANEL(15f) {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             if (rows.size <= 1 && rows.none { it.stat == Stat.CLOCK }) return (WIDTH_DP * p.unit).toInt()
             sizeText(p)
@@ -219,17 +227,9 @@ internal enum class OverlayStyle {
             }
         }
 
-        private fun sizeText(p: OverlayPaints) {
-            p.number.textSize = 15 * p.unit
-            p.label.textSize = 10 * p.unit
-            p.detail.textSize = 10 * p.unit
-            p.label.textAlign = Paint.Align.LEFT
-            p.number.textAlign = Paint.Align.RIGHT
-        }
-
         private fun columns(rows: List<Row>, p: OverlayPaints): Pair<Float, Float> {
             val u = p.unit
-            val numberRight = 6 * u + rows.maxOf { p.numberWidth(it.stat, it.text()) }
+            val numberRight = 6 * u + rows.maxOf { p.numberWidth(it.stat) }
             val labels = rows.maxOf { p.label.measureText(it.stat.label) }
             val details = rows.maxOf { row -> p.detailWidth(row).let { if (it > 0f) it + 5 * u else 0f } }
             return numberRight to numberRight + 4 * u + labels + details + 6 * u
@@ -238,14 +238,10 @@ internal enum class OverlayStyle {
         private fun drawOne(canvas: Canvas, row: Row, w: Float, h: Float, p: OverlayPaints) {
             val u = p.unit
             val pad = 6 * u
-            p.number.textSize = 17 * u
-            p.label.textSize = 10 * u
-            p.detail.textSize = 9 * u
-            p.number.textAlign = Paint.Align.RIGHT
-            p.label.textAlign = Paint.Align.RIGHT
+            p.sizeText(ONE_NUMBER_SP, ONE_DETAIL_SP, labelAlign = Paint.Align.RIGHT)
             p.tint(row.worrying)
             val text = row.text()
-            val right = pad + maxOf(p.numberWidth(row.stat, text), p.label.measureText(row.stat.label))
+            val right = pad + maxOf(p.numberWidth(row.stat), p.label.measureText(row.stat.label))
             canvas.drawText(text, right, h / 2 + p.number.textSize * 0.2f, p.number)
             canvas.drawText(row.stat.label, right, h - pad * 0.6f, p.label)
             val detail = row.detail
@@ -258,7 +254,7 @@ internal enum class OverlayStyle {
         }
     },
 
-    STRIP {
+    STRIP(13f) {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             sizeText(p)
             return ceil(rows.sumOf { p.inlineWidth(it).toDouble() } + (rows.size - 1).coerceAtLeast(0) * GAP_DP * p.unit +
@@ -282,17 +278,9 @@ internal enum class OverlayStyle {
                 x += p.drawInline(canvas, row, x, baseline, p.number.textSize * 0.75f) + GAP_DP * u
             }
         }
-
-        private fun sizeText(p: OverlayPaints) {
-            p.number.textSize = 13 * p.unit
-            p.label.textSize = 10 * p.unit
-            p.detail.textSize = 10 * p.unit
-            p.number.textAlign = Paint.Align.RIGHT
-            p.label.textAlign = Paint.Align.LEFT
-        }
     },
 
-    MINIMAL {
+    MINIMAL(14f) {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             sizeText(p)
             val columns = columns(rows, p)
@@ -315,21 +303,13 @@ internal enum class OverlayStyle {
             p.shadow(false)
         }
 
-        private fun sizeText(p: OverlayPaints) {
-            p.number.textSize = 14 * p.unit
-            p.label.textSize = 10 * p.unit
-            p.detail.textSize = 10 * p.unit
-            p.number.textAlign = Paint.Align.RIGHT
-            p.label.textAlign = Paint.Align.LEFT
-        }
-
         private fun columns(rows: List<Row>, p: OverlayPaints): List<Float> =
             (0 until minOf(2, rows.size)).map { column ->
                 rows.filterIndexed { i, _ -> i % 2 == column }.maxOf { p.inlineWidth(it) }
             }
     },
 
-    GRAPHS {
+    GRAPHS(14f, detailSp = 9f) {
         override fun width(rows: List<Row>, p: OverlayPaints) =
             ceil((CARD_W_DP * minOf(2, rows.size) + if (rows.size > 1) GAP_DP / 2 else 0f) * p.unit).toInt()
 
@@ -340,11 +320,7 @@ internal enum class OverlayStyle {
 
         override fun draw(canvas: Canvas, rows: List<Row>, w: Float, h: Float, p: OverlayPaints) {
             val u = p.unit
-            p.number.textSize = 14 * u
-            p.label.textSize = 10 * u
-            p.detail.textSize = 9 * u
-            p.number.textAlign = Paint.Align.RIGHT
-            p.label.textAlign = Paint.Align.LEFT
+            sizeText(p)
             rows.forEachIndexed { i, row ->
                 val left = (i % 2) * (CARD_W_DP + GAP_DP / 2) * u
                 val top = (i / 2) * (CARD_H_DP + GAP_DP / 2) * u
@@ -369,6 +345,8 @@ internal enum class OverlayStyle {
 
     abstract fun draw(canvas: Canvas, rows: List<Row>, w: Float, h: Float, p: OverlayPaints)
 
+    protected fun sizeText(p: OverlayPaints) = p.sizeText(numberSp, detailSp)
+
     companion object {
         fun of(id: String) = when (id) {
             Settings.STRIP -> STRIP
@@ -379,6 +357,8 @@ internal enum class OverlayStyle {
 
         const val WIDTH_DP = 132f
         const val HEIGHT_DP = 36f
+        private const val ONE_NUMBER_SP = 17f
+        private const val ONE_DETAIL_SP = 9f
         private const val PAD_DP = 4f
         private const val ROW_DP = 24f
         private const val GRAPH_DP = 48f

@@ -1,5 +1,6 @@
 package app.pocketfoundry.core.system
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,8 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.SequenceInputStream
 import java.nio.file.Files
 
 class ArchivesTest {
@@ -100,5 +104,43 @@ class ArchivesTest {
         assertEquals(0, NativeXzInputStream.consumed(0))
         assertEquals(0, NativeXzInputStream.produced(0))
         assertFalse(NativeXzInputStream.atEnd(0))
+    }
+
+    private class Failing : InputStream() {
+        override fun read(): Int = throw IOException("disk gone")
+    }
+
+    private class Endless : InputStream() {
+        @Volatile var closed = false
+
+        override fun read() = 0
+        override fun read(b: ByteArray, off: Int, len: Int) = len
+        override fun close() {
+            closed = true
+        }
+    }
+
+    @Test fun `exactly two chunks' worth is read whole, then ends`() {
+        val bytes = ByteArray(2 * MIB) { it.toByte() }
+        PrefetchInputStream(ByteArrayInputStream(bytes)).use { input ->
+            assertArrayEquals(bytes, input.readBytes())
+            assertEquals(-1, input.read())
+        }
+    }
+
+    @Test fun `what was read before the source failed comes first, then its error`() {
+        PrefetchInputStream(SequenceInputStream(ByteArrayInputStream(ByteArray(MIB)), Failing())).use { input ->
+            assertEquals(MIB, input.readNBytes(MIB).size)
+            val error = assertThrows(IOException::class.java) { input.read() }
+            assertEquals("disk gone", error.message)
+        }
+    }
+
+    @Test(timeout = 10_000) fun `closed before the end, it stops reading and closes its source`() {
+        val source = Endless()
+        val input = PrefetchInputStream(source)
+        input.read()
+        input.close()
+        assertTrue(source.closed)
     }
 }

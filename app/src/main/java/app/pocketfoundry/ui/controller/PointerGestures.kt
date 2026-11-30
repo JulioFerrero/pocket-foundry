@@ -18,12 +18,11 @@ import kotlin.math.pow
 import kotlin.math.sign
 
 /** In controller mode Factorio's mouse clicks only in menus. */
-class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLongPress: () -> Unit) {
+class PointerGestures(activity: MainActivity, private val padMode: Boolean, private val onLongPress: () -> Unit) {
     private val settings = Settings(activity)
     private val lorie = activity.lorieView
     /** Termux:X11 letterboxes the X screen in its view. */
     private val renderData = activity.mInputHandler.mRenderData
-    private val pad = if (padMode) PadPresses() else null
     private val config = ViewConfiguration.get(lorie.context)
     private val slop = config.scaledTouchSlop.toFloat()
     /** Android's slop let a nudge of a belt or two snap back and click (#96). */
@@ -32,7 +31,14 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
     private val doubleTapMs = ViewConfiguration.getDoubleTapTimeout().toLong()
     private val scrollStep = lorie.context.dp(SCROLL_STEP_DP)
     private val location = IntArray(2)
+    private val mapped = FloatArray(2)
+
+    private var target: GestureTarget = if (padMode) PadTarget() else MouseTarget()
     var out: GestureOut? = null
+        set(value) {
+            field = value
+            if (!padMode) target = if (value != null) KeysTarget(value) else MouseTarget()
+        }
     /** While a window fills the screen, the cursor would keep the tooltip of what it was left on. */
     var parkAfterTap: (() -> Boolean)? = null
     private val park = Runnable {
@@ -40,22 +46,13 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         moveTo(location[0].toFloat(), location[1].toFloat())
     }
 
-    fun parkCursor() {
-        if (settings.touch == Settings.TRACKPAD || fingers.isNotEmpty()) return
-        mainHandler.removeCallbacks(park)
-        park.run()
-    }
-    private val mapped = FloatArray(2)
-
     private val fingers = ArrayList<Int>(ControllerView.POINTER_IDS)
     private val xs = FloatArray(ControllerView.POINTER_IDS)
     private val ys = FloatArray(ControllerView.POINTER_IDS)
     private var downX = 0f
     private var downY = 0f
     private var heldMouse = InputStub.BUTTON_UNDEFINED
-    private var heldPad: PadButton? = null
-    private var heldCodes: IntArray? = null
-    private val holding get() = heldMouse != InputStub.BUTTON_UNDEFINED || heldPad != null || heldCodes != null
+    private val holding get() = heldMouse != InputStub.BUTTON_UNDEFINED || target.holding
     private var lastTapAt = 0L
     private var lastTapX = 0f
     private var lastTapY = 0f
@@ -78,21 +75,10 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
     private var carrying = false
     private val aimX get() = if (trackpad) cursorX else downX
     private val aimY get() = if (trackpad) cursorY else downY
-
-    private enum class Mode { ONE, UNDECIDED, THREE, PINCH, SCROLL, LIFTED }
+    private val canHold get() = fingers.size == 1 && !holding && mode == Mode.ONE
 
     private val longPress = Runnable {
-        if (fingers.size != 1 || holding || mode != Mode.ONE) return@Runnable
-        val keys = out
-        when {
-            pad != null -> {
-                moveTo(aimX, aimY)
-                holdPad(PadButton.WEST)
-            }
-            keys != null -> if (!holdGesture(keys, Gesture.LONG_PRESS)) return@Runnable
-            else -> press(InputStub.BUTTON_RIGHT, aimX, aimY)
-        }
-        onLongPress()
+        if (canHold && target.longPress()) onLongPress()
     }
 
     /**
@@ -100,9 +86,13 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
      * item back when the button was held at once (#96).
      */
     private val doubleTapHold = Runnable {
-        val keys = out ?: return@Runnable
-        if (fingers.size != 1 || holding || mode != Mode.ONE) return@Runnable
-        if (holdGesture(keys, Gesture.DOUBLE_TAP_HOLD)) onLongPress()
+        if (canHold && target.holdAfterDoubleTap()) onLongPress()
+    }
+
+    fun parkCursor() {
+        if (settings.touch == Settings.TRACKPAD || fingers.isNotEmpty()) return
+        mainHandler.removeCallbacks(park)
+        park.run()
     }
 
     fun down(id: Int, x: Float, y: Float, box: Boolean = false) {
@@ -112,7 +102,7 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         when {
             fingers.size == 1 -> firstFingerDown(x, y, box)
             fingers.size == 2 && !holding && mode == Mode.ONE -> secondFingerDown()
-            fingers.size == 3 && mode == Mode.UNDECIDED && out != null -> mode = Mode.THREE
+            fingers.size == 3 && mode == Mode.UNDECIDED && target.takesThreeFingers -> mode = Mode.THREE
         }
     }
 
@@ -152,7 +142,7 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         stopWaiting()
         mainHandler.removeCallbacks(park)
         release()
-        pad?.cancel()
+        target.cancel()
         fingers.clear()
         mode = Mode.ONE
         carrying = false
@@ -164,8 +154,7 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         downY = y
         trackpad = box || settings.touch == Settings.TRACKPAD
         speed = settings.trackpadSpeed / 100f
-        val keys = out
-        val buttons = keys?.heldButtons() ?: NO_BUTTONS
+        val buttons = target.heldButtons()
         carrying = buttons.isNotEmpty()
         when {
             trackpad -> trackpadDown(x, y)
@@ -175,14 +164,9 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         if (carrying) return
         val doubleTap = SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
             hypot(x - lastTapX, y - lastTapY) < doubleTapSlop
-        if (doubleTap && pad != null) {
+        if (doubleTap) {
             lastTapAt = 0
-            holdPad(PadButton.SOUTH)
-            return
-        }
-        if (doubleTap && keys != null) {
-            lastTapAt = 0
-            mainHandler.postDelayed(doubleTapHold, DOUBLE_TAP_HOLD_MS)
+            if (target.doubleTapped()) return
         }
         if (settings.longPress > 0) mainHandler.postDelayed(longPress, settings.longPress.toLong())
     }
@@ -213,59 +197,33 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         } else if (trackpad) {
             if (dragged) return
             moveCursor(cursorDownX, cursorDownY)   // a tap wobbles
-            click(InputStub.BUTTON_LEFT)
-            lastTapAt = SystemClock.uptimeMillis()
-            lastTapX = x
-            lastTapY = y
+            tapped(x, y)
         } else {
             moveTo(x, y)
-            click(InputStub.BUTTON_LEFT)
-            lastTapAt = SystemClock.uptimeMillis()
-            lastTapX = x
-            lastTapY = y
+            tapped(x, y)
         }
         // The game takes the click where the cursor was first.
         if (!trackpad && parkAfterTap?.invoke() == true) mainHandler.postDelayed(park, PARK_MS)
     }
 
+    private fun tapped(x: Float, y: Float) {
+        click(InputStub.BUTTON_LEFT)
+        lastTapAt = SystemClock.uptimeMillis()
+        lastTapX = x
+        lastTapY = y
+    }
+
     private fun twoFingerUp() {
-        if (mode == Mode.UNDECIDED && quick()) {
-            val keys = out
-            when {
-                pad != null -> pad.tap(PadButton.EAST)
-                keys != null -> tapGesture(keys, Gesture.TWO_FINGER_TAP)
-                else -> {
-                    if (!trackpad) moveTo(midX(), midY())
-                    click(InputStub.BUTTON_RIGHT)
-                }
-            }
-        }
+        if (mode == Mode.UNDECIDED && quick()) target.twoFingerTap()
         mode = Mode.LIFTED   // the other finger's lift would tap again
     }
 
     private fun threeFingerUp() {
-        val keys = out
-        if (quick() && keys != null) tapGesture(keys, Gesture.THREE_FINGER_TAP)
+        if (quick()) target.threeFingerTap()
         mode = Mode.LIFTED
     }
 
     private fun quick() = SystemClock.uptimeMillis() - twoFingerStart < TAP_MS
-
-    private fun tapGesture(keys: GestureOut, gesture: Gesture) {
-        val codes = keys.sends(gesture)
-        if (codes.isEmpty()) return
-        if (!trackpad && codes.any(KeyNames::isMouse)) moveTo(midX(), midY())
-        keys.tap(codes)
-    }
-
-    private fun holdGesture(keys: GestureOut, gesture: Gesture): Boolean {
-        val codes = keys.sends(gesture)
-        if (codes.isEmpty()) return false
-        moveTo(aimX, aimY)
-        keys.press(codes)
-        heldCodes = codes
-        return true
-    }
 
     private fun twoFingerMove() {
         val span = span()
@@ -286,7 +244,7 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
             Mode.PINCH -> {
                 val steps = (ln(span / spanRef) / ln(ZOOM_STEP)).toInt()
                 if (steps != 0) {
-                    if (pad != null) pad.zoom(steps) else wheel(-steps)   // wheel up zooms in
+                    target.zoom(steps)
                     spanRef *= ZOOM_STEP.pow(steps)
                 }
             }
@@ -355,18 +313,10 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
         heldMouse = button
     }
 
-    private fun holdPad(button: PadButton) {
-        pad?.hold(button)
-        heldPad = button
-    }
-
     private fun release() {
         if (heldMouse != InputStub.BUTTON_UNDEFINED) lorie.sendMouseEvent(0f, 0f, heldMouse, false, false)
         heldMouse = InputStub.BUTTON_UNDEFINED
-        heldPad?.let { pad?.release(it) }
-        heldPad = null
-        heldCodes?.let { out?.release(it) }
-        heldCodes = null
+        target.release()
     }
 
     private fun click(button: Int) {
@@ -376,6 +326,124 @@ class PointerGestures(activity: MainActivity, padMode: Boolean, private val onLo
 
     /** The X server counts 120 a notch. */
     private fun wheel(notches: Int) = lorie.sendMouseWheelEvent(0f, notches * 120f)
+
+    private fun wheelZoom(steps: Int) = wheel(-steps)   // wheel up zooms in
+
+    private enum class Mode { ONE, UNDECIDED, THREE, PINCH, SCROLL, LIFTED }
+
+    private interface GestureTarget {
+        val holding: Boolean get() = false
+        val takesThreeFingers: Boolean get() = false
+
+        fun heldButtons(): IntArray = NO_BUTTONS
+
+        fun longPress(): Boolean
+
+        fun doubleTapped(): Boolean = false
+
+        fun holdAfterDoubleTap(): Boolean = false
+
+        fun twoFingerTap()
+
+        fun threeFingerTap() {}
+
+        fun zoom(steps: Int)
+
+        fun release() {}
+
+        fun cancel() {}
+    }
+
+    private inner class PadTarget : GestureTarget {
+        private val presses = PadPresses()
+        private var held: PadButton? = null
+        override val holding get() = held != null
+
+        override fun longPress(): Boolean {
+            moveTo(aimX, aimY)
+            hold(PadButton.WEST)
+            return true
+        }
+
+        override fun doubleTapped(): Boolean {
+            hold(PadButton.SOUTH)
+            return true
+        }
+
+        override fun twoFingerTap() = presses.tap(PadButton.EAST)
+
+        override fun zoom(steps: Int) = presses.zoom(steps)
+
+        override fun release() {
+            held?.let { presses.release(it) }
+            held = null
+        }
+
+        override fun cancel() = presses.cancel()
+
+        private fun hold(button: PadButton) {
+            presses.hold(button)
+            held = button
+        }
+    }
+
+    private inner class KeysTarget(private val gestureOut: GestureOut) : GestureTarget {
+        private var held: IntArray? = null
+        override val holding get() = held != null
+        override val takesThreeFingers get() = true
+
+        override fun heldButtons() = gestureOut.heldButtons()
+
+        override fun longPress() = hold(Gesture.LONG_PRESS)
+
+        override fun doubleTapped(): Boolean {
+            mainHandler.postDelayed(doubleTapHold, DOUBLE_TAP_HOLD_MS)
+            return false
+        }
+
+        override fun holdAfterDoubleTap() = hold(Gesture.DOUBLE_TAP_HOLD)
+
+        override fun twoFingerTap() = tap(Gesture.TWO_FINGER_TAP)
+
+        override fun threeFingerTap() = tap(Gesture.THREE_FINGER_TAP)
+
+        override fun zoom(steps: Int) = wheelZoom(steps)
+
+        override fun release() {
+            held?.let { gestureOut.release(it) }
+            held = null
+        }
+
+        private fun tap(gesture: Gesture) {
+            val codes = gestureOut.sends(gesture)
+            if (codes.isEmpty()) return
+            if (!trackpad && codes.any(KeyNames::isMouse)) moveTo(midX(), midY())
+            gestureOut.tap(codes)
+        }
+
+        private fun hold(gesture: Gesture): Boolean {
+            val codes = gestureOut.sends(gesture)
+            if (codes.isEmpty()) return false
+            moveTo(aimX, aimY)
+            gestureOut.press(codes)
+            held = codes
+            return true
+        }
+    }
+
+    private inner class MouseTarget : GestureTarget {
+        override fun longPress(): Boolean {
+            press(InputStub.BUTTON_RIGHT, aimX, aimY)
+            return true
+        }
+
+        override fun twoFingerTap() {
+            if (!trackpad) moveTo(midX(), midY())
+            click(InputStub.BUTTON_RIGHT)
+        }
+
+        override fun zoom(steps: Int) = wheelZoom(steps)
+    }
 
     companion object {
         private val NO_BUTTONS = IntArray(0)

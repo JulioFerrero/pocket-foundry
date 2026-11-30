@@ -1,29 +1,24 @@
 package app.pocketfoundry.ui.screens.launcher
 
-import android.graphics.BitmapFactory
-import android.graphics.PorterDuff
-import android.text.TextUtils
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.ImageView
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.FrameRate
-import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.stats.Cores
 import app.pocketfoundry.core.stats.GpuLoad
 import app.pocketfoundry.core.stats.Stat
 import app.pocketfoundry.core.stats.StatsSampler.Cluster
 import app.pocketfoundry.core.stats.StatsSampler.Row
 import app.pocketfoundry.core.stats.StatsSource
-import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
-import app.pocketfoundry.core.system.background
+import app.pocketfoundry.ui.kit.Backdrop
 import app.pocketfoundry.ui.kit.Choice
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
+import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.checkBox
 import app.pocketfoundry.ui.kit.column
 import app.pocketfoundry.ui.kit.label
@@ -31,20 +26,16 @@ import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.screens.game.OverlayView
-import java.io.File
 import kotlin.math.sin
 
 class OverlayDialog(private val launcher: LauncherActivity, private val changed: () -> Unit) {
     private val settings = Settings(launcher)
     private val example = ExampleStats()
     private val preview = OverlayView(launcher, example).apply { anchored = false }
-    private val backdrop = ImageView(launcher).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        setColorFilter(DIM, PorterDuff.Mode.SRC_ATOP)
-    }
+    private val backdrop = Backdrop(launcher)
     private val off = label(launcher, "Nothing over the game", 15f, Factorio.MUTED).apply { gravity = Gravity.CENTER }
     private val previewBox = FrameLayout(launcher).apply {
-        add(backdrop)
+        add(backdrop.view)
         add(preview, WRAP, WRAP, Gravity.CENTER)
         add(off, WRAP, WRAP, Gravity.CENTER)
         addOnLayoutChangeListener { box, _, _, _, _, _, _, _, _ -> fit(box.width, box.height) }
@@ -70,17 +61,14 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
                 }
             }, top = 10)
         }
-        showBackdrop()
+        backdrop.load()
         refresh()
     }
 
     private fun statRow(stat: Stat) = row(launcher) {
         add(checks.getValue(stat), WRAP, ROW_DP)
         add(label(launcher, stat.label, 15f, weight = 600), width = NAME_DP, start = 6)
-        add(label(launcher, about(stat), 13f, Factorio.FAINT).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }, width = 0, weight = 1f)
+        add(label(launcher, about(stat), 13f, Factorio.FAINT).capped(1), width = 0, weight = 1f)
     }
 
     private fun about(stat: Stat) = when (stat) {
@@ -123,22 +111,12 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         if (width > 0 && height > 0) preview.fit(width - MARGIN_PX, height - MARGIN_PX)
     }
 
-    private fun showBackdrop() {
-        val paths = Paths(launcher)
-        background("overlay-backdrop", {
-            Saves.newest(paths)?.let { Saves.preview(it, 1) }
-                ?: BitmapFactory.decodeFile(File(paths.baseGraphics, GRASS).path)
-        }) { picture -> picture.getOrNull()?.let(backdrop::setImageBitmap) }
-    }
-
     private companion object {
         const val DIALOG_DP = 700
         const val PREVIEW_DP = 128
         const val ROW_DP = 32
         const val NAME_DP = 46
         const val MARGIN_PX = 24
-        const val DIM = 0x66000000
-        const val GRASS = "terrain/grass-1.png"
     }
 }
 

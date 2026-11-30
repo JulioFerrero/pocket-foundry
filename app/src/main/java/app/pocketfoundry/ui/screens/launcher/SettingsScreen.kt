@@ -6,7 +6,6 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.text.TextUtils
 import app.pocketfoundry.core.controller.gamepads
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.game.Session
@@ -32,6 +31,7 @@ import app.pocketfoundry.ui.kit.FrameTabs
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
+import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.buttonBar
 import app.pocketfoundry.ui.kit.checkBox
 import app.pocketfoundry.ui.kit.column
@@ -108,9 +108,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         add(link(launcher, "GitHub", GITHUB, 13f))
     }
     private val importAgain = button(launcher, "Import game", size = 15f, onClick = launcher::pickGame)
-    private val driver = button(launcher, "", size = 15f) { DriverDialog(launcher).show() }.apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
+    private val driver = button(launcher, "", size = 15f) { DriverDialog(launcher).show() }.capped(1).apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setPadding(launcher.dpi(14), 0, launcher.dpi(14), 0)
     }

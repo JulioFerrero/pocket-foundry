@@ -2,9 +2,11 @@ package app.pocketfoundry.core.drivers
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
+import app.pocketfoundry.core.system.strings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,7 +20,7 @@ internal object DriverRecords {
 
     fun choice(context: Context): String? = Settings.prefs(context).getString(CHOICE, null)
 
-    fun setChoice(context: Context, id: String?) = Settings.prefs(context).edit().putString(CHOICE, id).apply()
+    fun setChoice(context: Context, id: String?) = Settings.prefs(context).edit { putString(CHOICE, id) }
 
     fun options(context: Context, id: String): String = read(context, OPTIONS).optString(id)
 
@@ -30,7 +32,7 @@ internal object DriverRecords {
         val old = prefs.getString(OLD_OPTIONS, "").orEmpty()
         if (old.isEmpty()) return
         setOptions(context, toId, old)
-        prefs.edit().remove(OLD_OPTIONS).apply()
+        prefs.edit { remove(OLD_OPTIONS) }
     }
 
     fun outcome(context: Context, id: String): Drivers.Outcome? {
@@ -44,16 +46,18 @@ internal object DriverRecords {
     }
 
     fun settings(context: Context, id: String): Set<String> =
-        read(context, SETTINGS).optJSONArray(id)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty().toSet()
+        read(context, SETTINGS).optJSONArray(id)?.strings().orEmpty().toSet()
 
     fun setSetting(context: Context, id: String, setting: String, on: Boolean) = update(context, SETTINGS) {
         val ticked = settings(context, id).let { if (on) it + setting else it - setting }
         if (ticked.isEmpty()) it.remove(id) else it.put(id, JSONArray(ticked.sorted()))
     }
 
-    fun check(context: Context, id: String): JSONObject? = read(context, CHECKS).optJSONObject(id)
+    fun check(context: Context, id: String): CheckRecord? =
+        read(context, CHECKS).optJSONObject(id)?.let(CheckRecord::fromJson)
 
-    fun setCheck(context: Context, id: String, check: JSONObject) = update(context, CHECKS) { it.put(id, check) }
+    fun setCheck(context: Context, id: String, check: CheckRecord) =
+        update(context, CHECKS) { it.put(id, check.toJson()) }
 
     fun remove(context: Context, id: String) {
         for (key in listOf(OPTIONS, GAMES, CHECKS, SETTINGS)) update(context, key) { it.remove(id) }
@@ -71,8 +75,9 @@ internal object DriverRecords {
         }
     }
 
+    @Synchronized
     private fun update(context: Context, key: String, change: (JSONObject) -> Unit) =
-        Settings.prefs(context).edit().putString(key, read(context, key).also(change).toString()).apply()
+        Settings.prefs(context).edit { putString(key, read(context, key).also(change).toString()) }
 
     private fun read(context: Context, key: String): JSONObject {
         val text = Settings.prefs(context).getString(key, "{}").orEmpty()

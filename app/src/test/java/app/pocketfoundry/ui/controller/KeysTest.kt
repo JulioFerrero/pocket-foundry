@@ -124,6 +124,21 @@ class KeysTest {
         assertEquals(KeyEvent.KEYCODE_D, Keys.stickCode(DpadDir.RIGHT))
     }
 
+    @Test fun `the D-pad presses nothing in its middle, one arm straight on and two on a diagonal`() {
+        assertEquals(0, DpadDir.aim(0.1f, 0.1f, 1f, 0.2f))
+        assertEquals(DpadDir.DOWN.bit, DpadDir.aim(0.1f, 0.9f, 1f, 0.2f))
+        assertEquals(DpadDir.DOWN.bit or DpadDir.LEFT.bit, DpadDir.aim(-5f, 5f, 10f, 0.2f))
+    }
+
+    @Test fun `keys, tools and drawers are keycaps, only keys and tools go in a drawer, and RS is the right stick`() {
+        val controls = Keys.controls(KeySets.GAME, trackpad = true) + defaultControls()
+        for (c in controls) {
+            assertEquals(c.id, c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer, c.kind.cap)
+            assertEquals(c.id, c.kind is Kind.Key || c.kind is Kind.ToolKey, c.kind.fitsDrawer)
+        }
+        assertEquals(listOf("RS"), controls.filter { it.kind.isRightStick }.map { it.id })
+    }
+
     @Test fun `a key brings its set and takes it away again, Esc goes back to the game's`() {
         assertEquals(KeySets.WINDOW, KeySets.next(KeySets.GAME, KeySets.WINDOW))
         assertEquals(KeySets.GAME, KeySets.next(KeySets.WINDOW, KeySets.WINDOW))

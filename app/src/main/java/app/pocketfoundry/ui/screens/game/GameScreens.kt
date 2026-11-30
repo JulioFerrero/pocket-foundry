@@ -7,9 +7,6 @@ import app.pocketfoundry.core.controller.Input
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.PorterDuff
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -18,7 +15,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import com.termux.x11.MainActivity
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.system.Paths
@@ -35,19 +31,18 @@ import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.ui.controller.InputRouter
 import app.pocketfoundry.ui.controller.PointerGestures
 import app.pocketfoundry.core.system.mainHandler
-import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.ui.kit.Backdrop
 import app.pocketfoundry.ui.kit.MATCH
-import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.dpi
 import app.pocketfoundry.ui.kit.shown
-import java.io.File
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 object GameScreens : Application.ActivityLifecycleCallbacks {
     private const val CONNECT_TIMEOUT_MS = 20_000L
     private const val CONNECT_POLL_MS = 250L
     private val screens = WeakHashMap<Activity, GameScreen>()
-    private var resumed: Activity? = null
+    private var resumed = WeakReference<Activity>(null)
 
     fun openEditor() {
         editorRequested = true
@@ -61,7 +56,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
             if (Session.inGame) return@addListener
             editorRequested = false
             // The game has its own task: finishing it alone wouldn't bring the launcher back.
-            resumed?.let { toLauncher(it) }
+            resumed.get()?.let { toLauncher(it) }
             screens.keys.toList().forEach { it.finish() }
         }
     }
@@ -103,7 +98,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityResumed(activity: Activity) {
         if (activity !is MainActivity) return
-        resumed = activity
+        resumed = WeakReference(activity)
         ScreenLog.add("game screen shown")
         Session.keepAlive(activity)
         CpuBoost.start(activity)
@@ -118,7 +113,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityPaused(activity: Activity) {
         if (activity is MainActivity) ScreenLog.add("game screen hidden")
-        if (resumed === activity) resumed = null
+        if (resumed.get() === activity) resumed.clear()
         if (activity is MainActivity) CpuBoost.stop()
         screens[activity]?.pause()
     }
@@ -209,15 +204,11 @@ private class GameScreen(activity: MainActivity) {
 private class GameBorder(private val activity: MainActivity) {
     private val frame: FrameLayout = activity.findViewById(com.termux.x11.R.id.frame)
     private val game = activity.lorieView
-    private val backdrop = ImageView(activity).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        setColorFilter(DIM, PorterDuff.Mode.SRC_ATOP)
-        shown = false
-    }
-    private var showing: String? = null
+    private val backdrop = Backdrop(activity, DIM, soft = true)
 
     init {
-        frame.addView(backdrop, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        backdrop.view.shown = false
+        frame.addView(backdrop.view, 0, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     fun apply() {
@@ -227,55 +218,12 @@ private class GameBorder(private val activity: MainActivity) {
             params.setMargins(border, border, border, border)
             game.layoutParams = params
         }
-        backdrop.shown = border > 0
-        if (border > 0) loadBackdrop()
+        backdrop.view.shown = border > 0
+        if (border > 0) backdrop.load()
     }
 
-    private fun loadBackdrop() {
-        val paths = Paths(activity)
-        val save = Saves.newest(paths)
-        val key = save?.let(Saves::previewKey) ?: "terrain"
-        if (key == showing) return
-        showing = key
-        background("border", {
-            val picture = save?.let { Saves.preview(it, SAMPLE_SIZE) }
-                ?: BitmapFactory.decodeFile(File(paths.baseGraphics, GRASS).path,
-                                            BitmapFactory.Options().apply { inSampleSize = SAMPLE_SIZE })
-            picture?.let(::soften)
-        }) { soft -> if (showing == key) backdrop.setImageBitmap(soft.getOrNull()) }
-    }
-
-    private fun soften(picture: Bitmap): Bitmap {
-        val w = SOFT_WIDTH
-        val h = maxOf(1, picture.height * w / picture.width)
-        val pixels = IntArray(w * h)
-        val blurredRows = IntArray(w * h)
-        Bitmap.createScaledBitmap(picture, w, h, true).getPixels(pixels, 0, w, 0, 0, w, h)
-        repeat(BLUR_PASSES) {
-            for (row in 0 until h) blurLine(pixels, blurredRows, row * w, 1, w)
-            for (column in 0 until w) blurLine(blurredRows, pixels, column, w, h)
-        }
-        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-    }
-
-    private fun blurLine(src: IntArray, dst: IntArray, start: Int, step: Int, length: Int) {
-        for (i in 0 until length) {
-            var r = 0; var g = 0; var b = 0; var n = 0
-            for (k in maxOf(0, i - BLUR_RADIUS)..minOf(length - 1, i + BLUR_RADIUS)) {
-                val p = src[start + k * step]
-                r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF; n++
-            }
-            dst[start + i * step] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
-        }
-    }
-
-    companion object {
-        private const val SOFT_WIDTH = 160
-        private const val DIM = 0x80000000.toInt()
-        private const val SAMPLE_SIZE = 2
-        private const val BLUR_RADIUS = 2
-        private const val BLUR_PASSES = 2
-        private const val GRASS = "terrain/grass-1.png"
+    private companion object {
+        const val DIM = 0x80000000.toInt()
     }
 }
 

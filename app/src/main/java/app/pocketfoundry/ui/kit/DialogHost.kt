@@ -1,6 +1,7 @@
 package app.pocketfoundry.ui.kit
 
 import android.app.Activity
+import android.content.Context
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -10,6 +11,10 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+
+private const val DIALOG_MARGINS = 32
+
+fun Context.dialogWidth(widest: Int) = minOf(widest, screenWidthDp - DIALOG_MARGINS)
 
 class DialogHost(private val activity: Activity, private val onClosed: () -> Unit) {
     private class Shown(val scrim: View, val focusBefore: View?, val onDismiss: () -> Unit)

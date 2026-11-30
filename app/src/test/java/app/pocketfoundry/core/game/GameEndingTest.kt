@@ -1,11 +1,15 @@
 package app.pocketfoundry.core.game
 
+import app.pocketfoundry.core.drivers.Drivers.Outcome
 import app.pocketfoundry.core.game.GameEnding.Failure
+import app.pocketfoundry.core.game.GameEnding.Played
 import app.pocketfoundry.core.game.GameEnding.Stage
+import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class GameEndingTest {
@@ -76,5 +80,90 @@ class GameEndingTest {
         assertEquals("Phone's Vulkan lost the GPU loading sprites. The next game loads Low sprites.",
                      GameEnding.spritesLowered(GameEnding.sentence("Phone's Vulkan", Failure.LOST_GPU, Stage.SPRITES),
                                                Settings.LOW))
+    }
+
+    private val unread = { fail("the log was read"); "" }
+
+    private fun played(status: Int, quit: Boolean = false, testing: Boolean = false, windowOpened: Boolean = true,
+                       noWindow: Boolean = false, deviceLost: Boolean = false) =
+        Played(Program.Exit(status), quit, testing, windowOpened, noWindow, deviceLost)
+
+    @Test fun `a game the player quit ran, whatever its exit`() {
+        for (status in listOf(0, 137)) {
+            val verdict = GameEnding.verdict("turnip", played(status, quit = true), Settings.HIGH, unread)
+            assertEquals(Outcome.RAN, verdict.outcome)
+            assertNull(verdict.ending.exit)
+            assertNull(GameEnding.describe(verdict.ending, "Turnip"))
+        }
+    }
+
+    @Test fun `a game killed by a signal before its window opened didn't start, without reading the log`() {
+        val verdict = GameEnding.verdict("panvk", played(139, windowOpened = false), Settings.HIGH, unread)
+        assertEquals(Outcome.DIDNT_START, verdict.outcome)
+        assertTrue(verdict.ending.noWindow)
+        assertEquals("PanVK didn't start.", GameEnding.cause(verdict.ending, "PanVK"))
+        assertEquals("PanVK didn't start.", GameEnding.describe(verdict.ending, "PanVK"))
+    }
+
+    @Test fun `a lost GPU loading High sprites lowers them and stops on the same driver`() {
+        val verdict = GameEnding.verdict("panvk", played(137, deviceLost = true), Settings.HIGH) {
+            "  14.745 Parallel sprite loader initialized (threads: 4)"
+        }
+        assertEquals(Outcome.STOPPED, verdict.outcome)
+        assertEquals(Failure.LOST_GPU, verdict.ending.failure)
+        assertEquals(Stage.SPRITES, verdict.ending.stage)
+        assertEquals(Settings.MEDIUM, verdict.ending.spritesLoweredTo)
+        assertEquals("PanVK lost the GPU loading sprites.", GameEnding.cause(verdict.ending, "PanVK"))
+        assertEquals("PanVK lost the GPU loading sprites. The next game loads Medium sprites.",
+                     GameEnding.describe(verdict.ending, "PanVK"))
+    }
+
+    @Test fun `a crash in the game fails the driver`() {
+        val verdict = GameEnding.verdict("turnip", played(139), Settings.MEDIUM) {
+            "  90.0 Factorio initialised\n 300.1 Factorio crashed. Generating symbolized stacktrace"
+        }
+        assertEquals(Outcome.FAILED, verdict.outcome)
+        assertEquals(Failure.CRASHED, verdict.ending.failure)
+        assertNull(verdict.ending.spritesLoweredTo)
+        assertEquals("Turnip crashed in the game.", GameEnding.describe(verdict.ending, "Turnip"))
+    }
+
+    @Test fun `Factorio stopping by itself is the game's doing, not the driver's`() {
+        val verdict = GameEnding.verdict("turnip", played(1), Settings.HIGH) {
+            "   0.152 Error Util.cpp:81: Duplicate mod elevated-rails.\n"
+        }
+        assertEquals(Outcome.STOPPED, verdict.outcome)
+        assertNull(verdict.ending.failure)
+        assertNull(GameEnding.cause(verdict.ending, "Turnip"))
+        assertEquals("Factorio stopped: Duplicate mod elevated-rails.", GameEnding.describe(verdict.ending, "Turnip"))
+        val unknown = GameEnding.verdict("turnip", played(1), Settings.HIGH) { "" }
+        assertEquals("Factorio stopped unexpectedly (1).", GameEnding.describe(unknown.ending, "Turnip"))
+    }
+
+    @Test fun `a test program's ending isn't kept against the driver`() {
+        assertNull(GameEnding.verdict("turnip", played(139, testing = true), Settings.HIGH) { "" }.outcome)
+    }
+
+    @Test fun `what Android said when it closed the app is the whole story`() {
+        val closed = Session.Ending("turnip", null, false, closedBy = "The app crashed in the game.")
+        assertEquals("The app crashed in the game.", GameEnding.describe(closed, "Turnip"))
+        assertNull(GameEnding.advice(closed, "PanVK") { "MobileGlues" })
+    }
+
+    @Test fun `Home says what the next game plays on, or what to try`() {
+        val failed = GameEnding.verdict("panvk", played(139), Settings.LOW) { "Factorio crashed" }.ending
+        assertEquals("Next game: Turnip.", GameEnding.advice(failed, "Turnip") { fail(); null })
+        assertEquals("Try MobileGlues: Settings -> Driver.", GameEnding.advice(failed, null) { "MobileGlues" })
+        assertEquals("See Logs.", GameEnding.advice(failed, null) { null })
+        val unstarted = GameEnding.verdict("panvk", played(139, windowOpened = false), Settings.LOW, unread).ending
+        assertEquals("See Logs.", GameEnding.advice(unstarted, null) { fail(); null })
+    }
+
+    @Test fun `lowered sprites and Factorio's own errors need no advice`() {
+        val lowered = GameEnding.verdict("panvk", played(137), Settings.HIGH) { "" }.ending
+        assertEquals(Settings.MEDIUM, lowered.spritesLoweredTo)
+        assertNull(GameEnding.advice(lowered, "Turnip") { "MobileGlues" })
+        val error = GameEnding.verdict("panvk", played(1), Settings.HIGH) { "Error Util.cpp:81: Duplicate mod" }.ending
+        assertNull(GameEnding.advice(error, "Turnip") { "MobileGlues" })
     }
 }

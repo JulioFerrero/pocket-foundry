@@ -8,7 +8,6 @@ import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.GuiSheet
 import kotlin.math.hypot
 
-
 interface Movable {
     fun bounds(out: RectF)
 
@@ -28,13 +27,17 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         private set
     private val drags = arrayOfNulls<Control>(ControllerView.POINTER_IDS)
     private val last = Array(ControllerView.POINTER_IDS) { PointF() }
-    private var pinchStartDistance = 0f
-    private var pinchStartScale = 1f
+    private val pinch = Pinch()
     private val bounds = RectF()
     private var counterFinger = NO_FINGER
     private var counterPinch = NO_FINGER
     private val grab = PointF()
     private val counterBox = RectF()
+    // The sprites follow a key's press by its object.
+    private val newKey = Control(NEW_KEY, Kind.ToolKey(Tool.ADD), 0f, 0f, Keys.KEY, glyph = null, label = "",
+                                 name = "New key", keyIcon = KeyIcon.PLUS)
+    private val setKeys = HashMap<String, Control>()
+    private val chips = ArrayList<RectF>()
 
     fun down(id: Int, x: Float, y: Float) {
         if (adding) {
@@ -47,8 +50,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         last[id].set(x, y)
         if (counterFinger != NO_FINGER && counterPinch == NO_FINGER) {
             counterPinch = id
-            pinchStartDistance = hypot(x - last[counterFinger].x, y - last[counterFinger].y)
-            pinchStartScale = layout.counterScale
+            pinch.start(span(id, counterFinger), layout.counterScale)
             return
         }
         // The counter is drawn over the controls.
@@ -72,8 +74,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         val other = drags.indexOfFirst { it === control }
         drags[id] = control
         if (other >= 0) {
-            pinchStartDistance = hypot(x - last[other].x, y - last[other].y)
-            pinchStartScale = control.scale
+            pinch.start(span(id, other), control.scale)
         } else if (selected !== control) {
             select(control)
             haptic(ControllerView.TICK)
@@ -89,8 +90,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         if (id == counterFinger || id == counterPinch) {
             last[id].set(x, y)
             if (counterPinch != NO_FINGER) {
-                val span = hypot(last[counterFinger].x - last[counterPinch].x, last[counterFinger].y - last[counterPinch].y)
-                if (pinchStartDistance > 0f) layout.counterScale = editorScale(pinchStartScale * span / pinchStartDistance)
+                layout.counterScale = editorScale(pinch.scaleAt(span(counterFinger, counterPinch)))
             } else {
                 val left = (x - grab.x).coerceIn(0f, maxOf(0f, layout.width - counterBox.width()))
                 val top = (y - grab.y).coerceIn(0f, maxOf(0f, layout.height - counterBox.height()))
@@ -112,14 +112,15 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         val b = drags.indexOfLast { it === control }
         if (a != b) {
             last[id].set(x, y)
-            val span = hypot(last[a].x - last[b].x, last[a].y - last[b].y)
-            if (pinchStartDistance > 0f) control.scaleTo(pinchStartScale * span / pinchStartDistance)
+            control.scaleTo(pinch.scaleAt(span(a, b)))
         } else {
             layout.moveCentre(control, layout.cx(control) + x - last[id].x, layout.cy(control) + y - last[id].y)
             last[id].set(x, y)
         }
         return true
     }
+
+    private fun span(a: Int, b: Int) = hypot(last[a].x - last[b].x, last[a].y - last[b].y)
 
     fun up(id: Int) {
         val dropped = drags[id]
@@ -135,7 +136,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
     }
 
     private fun intoDrawer(c: Control) {
-        if (layout.openDrawer == null || c.inDrawer || c.kind !is Kind.Key && c.kind !is Kind.ToolKey) return
+        if (layout.openDrawer == null || c.inDrawer || !c.kind.fitsDrawer) return
         if (drags.any { it === c } || !layout.drawerPanel.contains(layout.cx(c), layout.cy(c))) return
         c.drawer = layout.openDrawer?.id
         layout.refreshShown()
@@ -195,15 +196,18 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
     private fun add(c: Control) {
         adding = false
         when {
-            c.id == NEW_KEY -> return panels?.pickKey("New key") { codes -> placeOwn(layout.addOwn(codes)) } ?: Unit
-            c.id.startsWith(SHOWS) -> return placeOwn(layout.addOwn(IntArray(0), SET_KEY_UNITS, c.shows))
+            c.id == NEW_KEY -> panels?.pickKey("New key") { codes -> placeOwn(layout.addOwn(codes)) }
+            c.id.startsWith(SHOWS) -> placeOwn(layout.addOwn(IntArray(0), SET_KEY_UNITS, c.shows))
+            else -> showAgain(c)
         }
+    }
+
+    private fun showAgain(c: Control) {
         c.resetPlacement()
         c.shown = true
-        c.drawer = layout.openDrawer?.id?.takeIf { c.kind is Kind.Key || c.kind is Kind.ToolKey }
+        c.drawer = layout.openDrawer?.id?.takeIf { c.kind.fitsDrawer }
         layout.refreshShown()
         select(c)
-        adding = false
         haptic(ControllerView.CLICK)
     }
 
@@ -225,13 +229,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         }
     }
 
-    // The sprites follow a key's press by its object.
-    private val newKey = Control(NEW_KEY, Kind.ToolKey(Tool.ADD), 0f, 0f, Keys.KEY, glyph = null, label = "",
-                                 name = "New key", keyIcon = KeyIcon.PLUS)
-    private val setKeys = HashMap<String, Control>()
-
-    private fun capUnits(c: Control) =
-        if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) c.units.coerceIn(1f, 2f) else 1f
+    private fun capUnits(c: Control) = if (c.kind.cap) c.units.coerceIn(1f, 2f) else 1f
 
     private fun note(c: Control) = c.name.takeIf { layout.captioned(c) }.orEmpty()
 
@@ -253,10 +251,10 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         }
         val rects = List(controls.size) { RectF() }
         val under = toolbar.top < layout.height / 2f
-        rows.forEachIndexed { row, keys ->
-            var left = layout.width / 2f - (keys.sumOf { widths[it].toDouble() }.toFloat() + gap * (keys.size - 1)) / 2f
+        rows.forEachIndexed { row, items ->
+            var left = layout.width / 2f - (items.sumOf { widths[it].toDouble() }.toFloat() + gap * (items.size - 1)) / 2f
             val top = if (under) toolbar.top + h * (1.35f + row * 1.2f) else toolbar.top - h * (1.35f + (rows.size - 1 - row) * 1.2f)
-            for (i in keys) { rects[i].set(left, top, left + widths[i], top + h); left += widths[i] + gap }
+            for (i in items) { rects[i].set(left, top, left + widths[i], top + h); left += widths[i] + gap }
         }
         return rects
     }
@@ -333,8 +331,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
 
     private fun chipHeight() = toolbar.size * 0.8f
 
-    private val chips = ArrayList<RectF>()
-
     private companion object {
         const val SCALE_STEP = 0.1f
         const val KEY_TEXT = 0.42f
@@ -347,4 +343,16 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         const val SET_KEY_UNITS = 2f
         const val NO_FINGER = -1
     }
+}
+
+internal class Pinch {
+    private var startSpan = 0f
+    private var startScale = 1f
+
+    fun start(span: Float, scale: Float) {
+        startSpan = span
+        startScale = scale
+    }
+
+    fun scaleAt(span: Float) = if (startSpan > 0f) startScale * span / startSpan else startScale
 }

@@ -172,6 +172,13 @@ fun panel(context: Context, title: View, build: LinearLayout.() -> Unit = {}) = 
 
 fun panel(context: Context, title: CharSequence, build: LinearLayout.() -> Unit = {}) = panel(context, heading(context, title), build)
 
+fun LinearLayout.message(headline: CharSequence, body: CharSequence?, vararg extra: View) =
+    add(stack(context, Frame.SHALLOW, padding = 12, gap = 6) {
+        add(label(context, headline, 16f, weight = 600))
+        if (body != null) add(label(context, body, 14f, Factorio.MUTED))
+        for (view in extra) add(view)
+    })
+
 fun buttonBar(context: Context, back: CharSequence, onBack: () -> Unit, vararg actions: View) = row(context) {
     add(button(context, back, Tone.RED, Arrow.LEFT, onClick = onBack), height = BUTTON_HEIGHT)
     spacer()
@@ -209,10 +216,7 @@ class BarView(context: Context) : View(context) {
 }
 
 class Progress(context: Context) {
-    val text = label(context, "", 15f).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-    }
+    val text = label(context, "", 15f).capped(1)
     private val percent = label(context, "0%", 18f, Factorio.HEADING, 600)
     private val bar = BarView(context)
 
@@ -242,9 +246,17 @@ fun label(context: Context, text: CharSequence = "", size: Float = 15f, color: I
 
 fun heading(context: Context, text: CharSequence, size: Float = 22f) = label(context, text, size, Factorio.HEADING, 600)
 
-fun TextView.capped(lines: Int) = apply {
+fun <T : TextView> T.capped(lines: Int): T = apply {
     maxLines = lines
     ellipsize = TextUtils.TruncateAt.END
+}
+
+fun statusLine(context: Context, text: CharSequence = "") = label(context, text, 14f, Factorio.MUTED).capped(2)
+
+fun TextView.say(text: CharSequence, error: Boolean = false) {
+    this.text = text
+    setTextColor(if (error) Factorio.ERROR else Factorio.MUTED)
+    shown = true
 }
 
 fun link(context: Context, text: CharSequence, url: String, size: Float = 14f) = label(context, text, size, Factorio.LINK).apply {
@@ -260,6 +272,12 @@ fun withNote(text: CharSequence, note: CharSequence, color: Int = 0xFF3A3A3A.toI
         setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         setSpan(AbsoluteSizeSpan(sizeSp, true), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
+
+fun scrollPane(content: View) = ScrollView(content.context).apply {
+    isFillViewport = true
+    keepScrollBar()
+    addView(content)
+}
 
 fun ScrollView.keepScrollBar() {
     isScrollbarFadingEnabled = false

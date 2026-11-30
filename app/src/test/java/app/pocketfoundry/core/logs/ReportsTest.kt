@@ -2,6 +2,7 @@ package app.pocketfoundry.core.logs
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
 
 class ReportsTest {
     @Test fun `a save's name leaves the logs, its folder and the rest of the line stay`() {
@@ -15,5 +16,10 @@ class ReportsTest {
            28.270 Loading map /data/user/0/dev.pocketfoundry/files/factorio/saves/(save).zip: 3264334 bytes.
             0.010 Write data path: /data/data/dev.pocketfoundry/files/factorio [9013/230837MB]
         """.trimIndent(), Reports.withoutSaveNames(logs))
+    }
+
+    @Test fun `a report's date is UTC's, to the millisecond, as ACRA writes it`() {
+        assertEquals("2026-11-30T09:05:03.042Z", Reports.date(Instant.parse("2026-11-30T09:05:03.042Z")))
+        assertEquals("2026-11-30T09:05:03.000Z", Reports.date(Instant.parse("2026-11-30T09:05:03Z")))
     }
 }

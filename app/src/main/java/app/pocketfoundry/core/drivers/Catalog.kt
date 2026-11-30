@@ -15,10 +15,11 @@ import java.security.KeyFactory
 import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
-import java.text.SimpleDateFormat
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Base64
-import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object Catalog {
     enum class Kind { VULKAN, OPENGL, CPU, GLES }
@@ -44,7 +45,6 @@ object Catalog {
         val kind = Kind.valueOf(json.getString("kind").uppercase())
         val about = json.optString("about")
         val madeBy = json.optString("madeBy")
-        val builtFor = json.optString("builtFor")
         val priority = json.optInt("priority", 100)
         val forGpus = json.optString("for")
         val gpus = json.optJSONArray("gpus")?.strings().orEmpty()
@@ -98,7 +98,7 @@ object Catalog {
 
     fun refresh(context: Context): Contents {
         val paths = Paths(context)
-        val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
+        val time = LocalTime.now().format(TIME)
         try {
             // The start waits for it. 5 s was too short on a Galaxy S20 right after the app was installed.
             val data = Http.get("$RELEASE/catalog.json", timeoutMs = 10_000)
@@ -118,6 +118,7 @@ object Catalog {
     }
 
     private const val FETCHED = "fetched"
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
     internal fun publicKey(base64: String): PublicKey =
         KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(base64)))
@@ -162,9 +163,11 @@ object Catalog {
     fun fixes(contents: Contents, driver: String, gpu: String?, android: Int): Map<String, String> =
         fixesFor(contents, driver, gpu, android).fold(emptyMap()) { env, fix -> env + fix.env }
 
-    internal fun matches(pattern: String, name: String): Boolean =
+    private val globs = ConcurrentHashMap<String, Regex>()
+
+    internal fun matches(pattern: String, name: String): Boolean = globs.getOrPut(pattern) {
         Regex(pattern.split('*').joinToString(".*") { part -> part.split('?').joinToString(".") { Regex.escape(it) } })
-            .matches(name)
+    }.matches(name)
 
     val android: Int get() = Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: (Build.VERSION.SDK_INT - 20)
 

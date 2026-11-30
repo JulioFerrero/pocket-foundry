@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
+import androidx.core.content.edit
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 
@@ -14,7 +15,7 @@ object AtlasCache {
     fun prepare(context: Context, paths: Paths, maker: String, kept: Boolean) {
         val prefs = Settings.prefs(context)
         if (!kept || prefs.getString(MAKER, null) != maker) delete(paths)
-        prefs.edit().putString(MAKER, maker.takeIf { kept }).apply()
+        prefs.edit { putString(MAKER, maker.takeIf { kept }) }
     }
 
     /** Factorio names other files after the cache. */

@@ -1,6 +1,7 @@
 package app.pocketfoundry.ui.controller
 
 import android.view.KeyEvent
+import app.pocketfoundry.core.system.ints
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,7 +32,7 @@ class GestureSends {
 
     fun read(json: JSONObject?): () -> Unit {
         val read = Gesture.entries.mapNotNull { g ->
-            json?.optJSONArray(g.id)?.let { a -> g to IntArray(a.length()) { a.getInt(it) } }
+            json?.optJSONArray(g.id)?.let { g to it.ints() }
         }
         return {
             changed.clear()

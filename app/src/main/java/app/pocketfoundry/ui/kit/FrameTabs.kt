@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 
@@ -17,7 +18,7 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
     private val overlap = OVERLAP * density
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Factorio.font(context, 600)
-        textSize = TEXT_SIZE * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SIZE, resources.displayMetrics)
     }
     private val widths = labels.map { text.measureText(it) + 2 * pad }
     private val app = context.applicationContext

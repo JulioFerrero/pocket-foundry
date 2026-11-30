@@ -44,85 +44,87 @@ class DriversTest {
     private val gles = listOf("mobileglues")
 
     @Test fun `the catalog's drivers for the GPU first, then the phone's own, then MobileGlues, then the CPU`() {
-        assertEquals("turnip", Drivers.recommend(listOf("turnip", "freedreno"), vulkan = true, gles) { false })
-        assertEquals("phone", Drivers.recommend(emptyList(), vulkan = true, gles) { false })
-        assertEquals("mobileglues", Drivers.recommend(emptyList(), vulkan = false, gles) { false })
-        assertEquals("cpu", Drivers.recommend(emptyList(), vulkan = false, emptyList()) { false })
+        assertEquals("turnip", Recommender.pick(listOf("turnip", "freedreno"), vulkan = true, gles) { false }.id)
+        assertEquals("phone", Recommender.pick(emptyList(), vulkan = true, gles) { false }.id)
+        assertEquals("mobileglues", Recommender.pick(emptyList(), vulkan = false, gles) { false }.id)
+        assertEquals("cpu", Recommender.pick(emptyList(), vulkan = false, emptyList()) { false }.id)
     }
 
     @Test fun `MobileGlues listed for the GPU comes before the phone's own Vulkan, after a driver made for it`() {
-        assertEquals("mobileglues", Drivers.recommend(listOf("mobileglues"), vulkan = true, gles) { false })
-        assertEquals("phone", Drivers.recommend(listOf("mobileglues"), vulkan = true, gles) { it == "mobileglues" })
-        assertEquals("panvk", Drivers.recommend(listOf("panvk", "mobileglues"), vulkan = true, gles) { false })
+        assertEquals("mobileglues", Recommender.pick(listOf("mobileglues"), vulkan = true, gles) { false }.id)
+        assertEquals("phone", Recommender.pick(listOf("mobileglues"), vulkan = true, gles) { it == "mobileglues" }.id)
+        assertEquals("panvk", Recommender.pick(listOf("panvk", "mobileglues"), vulkan = true, gles) { false }.id)
         assertEquals("mobileglues",
-                     Drivers.recommend(listOf("panvk", "mobileglues"), vulkan = true, gles) { it == "panvk" })
+                     Recommender.pick(listOf("panvk", "mobileglues"), vulkan = true, gles) { it == "panvk" }.id)
     }
 
     @Test fun `where the speed test drew MobileGlues faster than its rival, it comes first`() {
-        assertEquals("mobileglues", Drivers.recommend(emptyList(), vulkan = true, gles, glesFaster = true) { false })
+        assertEquals("mobileglues", Recommender.pick(emptyList(), vulkan = true, gles, glesFaster = true) { false }.id)
         assertEquals("phone",
-                     Drivers.recommend(emptyList(), vulkan = true, gles, glesFaster = true) { it == "mobileglues" })
+                     Recommender.pick(emptyList(), vulkan = true, gles, glesFaster = true) { it == "mobileglues" }.id)
         assertEquals("mobileglues",
-                     Drivers.recommend(listOf("panvk"), vulkan = true, gles, glesFaster = true) { false })
-        assertEquals("panvk",
-                     Drivers.recommend(listOf("panvk"), vulkan = true, gles, glesFaster = true) { it == "mobileglues" })
+                     Recommender.pick(listOf("panvk"), vulkan = true, gles, glesFaster = true) { false }.id)
+        assertEquals("panvk", Recommender.pick(listOf("panvk"), vulkan = true, gles, glesFaster = true) {
+            it == "mobileglues"
+        }.id)
     }
 
     @Test fun `MobileGlues is timed against the phone's own Vulkan, and on a Mali against a PanVK too`() {
-        assertEquals("phone", Drivers.rival(emptyList(), vulkan = true, gles, mali = false) { false })
-        assertEquals("panvk", Drivers.rival(listOf("panvk"), vulkan = true, gles, mali = true) { false })
-        assertEquals("phone", Drivers.rival(listOf("panvk"), vulkan = true, gles, mali = true) { it == "panvk" })
-        assertEquals(null, Drivers.rival(listOf("panvk"), vulkan = false, gles, mali = true) { it == "panvk" })
+        assertEquals("phone", Recommender.rival(emptyList(), vulkan = true, gles, mali = false) { false })
+        assertEquals("panvk", Recommender.rival(listOf("panvk"), vulkan = true, gles, mali = true) { false })
+        assertEquals("phone", Recommender.rival(listOf("panvk"), vulkan = true, gles, mali = true) { it == "panvk" })
+        assertEquals(null, Recommender.rival(listOf("panvk"), vulkan = false, gles, mali = true) { it == "panvk" })
     }
 
     @Test fun `MobileGlues isn't timed before Turnip, nor where the catalog lists it for the GPU`() {
-        assertEquals(null, Drivers.rival(listOf("turnip"), vulkan = true, gles, mali = false) { false })
-        assertEquals(null, Drivers.rival(listOf("mobileglues"), vulkan = true, gles, mali = true) { false })
-        assertEquals(null, Drivers.rival(listOf("panvk", "mobileglues"), vulkan = true, gles, mali = true) { false })
-        assertEquals(null, Drivers.rival(listOf("panvk"), vulkan = true, emptyList(), mali = true) { false })
+        assertEquals(null, Recommender.rival(listOf("turnip"), vulkan = true, gles, mali = false) { false })
+        assertEquals(null, Recommender.rival(listOf("mobileglues"), vulkan = true, gles, mali = true) { false })
+        assertEquals(null,
+                     Recommender.rival(listOf("panvk", "mobileglues"), vulkan = true, gles, mali = true) { false })
+        assertEquals(null, Recommender.rival(listOf("panvk"), vulkan = true, emptyList(), mali = true) { false })
     }
 
     private fun speed(vararg ms: Pair<Int, Double>) = ms.map { (width, ms) -> SpeedTest.Measured(width, width / 2, ms) }
 
     @Test fun `faster is fewer ms a frame at the finest size both measured`() {
-        assertTrue(Drivers.faster(speed(1600 to 3.5, 800 to 2.0), speed(1600 to 5.0, 800 to 1.0)))
-        assertFalse(Drivers.faster(speed(1600 to 5.0, 800 to 1.0), speed(1600 to 3.5, 800 to 2.0)))
-        assertFalse(Drivers.faster(speed(1600 to 3.5), speed(1200 to 5.0)))
-        assertFalse(Drivers.faster(emptyList(), speed(1600 to 5.0)))
-        assertFalse(Drivers.faster(speed(1600 to 3.5), emptyList()))
+        assertTrue(Recommender.faster(speed(1600 to 3.5, 800 to 2.0), speed(1600 to 5.0, 800 to 1.0)))
+        assertFalse(Recommender.faster(speed(1600 to 5.0, 800 to 1.0), speed(1600 to 3.5, 800 to 2.0)))
+        assertFalse(Recommender.faster(speed(1600 to 3.5), speed(1200 to 5.0)))
+        assertFalse(Recommender.faster(emptyList(), speed(1600 to 5.0)))
+        assertFalse(Recommender.faster(speed(1600 to 3.5), emptyList()))
     }
 
     @Test fun `a driver that didn't start is passed over`() {
         assertEquals("freedreno",
-                     Drivers.recommend(listOf("turnip", "freedreno"), vulkan = true, gles) { it == "turnip" })
-        assertEquals("phone", Drivers.recommend(listOf("turnip"), vulkan = true, gles) { it == "turnip" })
-        assertEquals("mobileglues", Drivers.recommend(emptyList(), vulkan = true, gles) { it == "phone" })
+                     Recommender.pick(listOf("turnip", "freedreno"), vulkan = true, gles) { it == "turnip" }.id)
+        assertEquals("phone", Recommender.pick(listOf("turnip"), vulkan = true, gles) { it == "turnip" }.id)
+        assertEquals("mobileglues", Recommender.pick(emptyList(), vulkan = true, gles) { it == "phone" }.id)
         assertEquals("cpu",
-                     Drivers.recommend(emptyList(), vulkan = true, gles) { it == "phone" || it == "mobileglues" })
-        assertEquals("cpu", Drivers.recommend(listOf("turnip"), vulkan = true, gles) { true })
+                     Recommender.pick(emptyList(), vulkan = true, gles) { it == "phone" || it == "mobileglues" }.id)
+        assertEquals("cpu", Recommender.pick(listOf("turnip"), vulkan = true, gles) { true }.id)
     }
 
     @Test fun `the pick says which drivers it passed by, in the order they came`() {
-        val turnipOut = Drivers.pick(listOf("turnip", "freedreno"), vulkan = true, gles) { it == "turnip" }
+        val turnipOut = Recommender.pick(listOf("turnip", "freedreno"), vulkan = true, gles) { it == "turnip" }
         assertEquals("freedreno", turnipOut.id)
         assertEquals(listOf("turnip"), turnipOut.ahead)
-        assertEquals(emptyList<String>(), Drivers.pick(emptyList(), vulkan = true, gles) { false }.ahead)
-        val faster = Drivers.pick(emptyList(), vulkan = true, gles, glesFaster = true) { false }
+        assertEquals(emptyList<String>(), Recommender.pick(emptyList(), vulkan = true, gles) { false }.ahead)
+        val faster = Recommender.pick(emptyList(), vulkan = true, gles, glesFaster = true) { false }
         assertEquals("mobileglues", faster.id)
         assertEquals(emptyList<String>(), faster.ahead)
-        val none = Drivers.pick(listOf("turnip"), vulkan = true, gles) { true }
+        val none = Recommender.pick(listOf("turnip"), vulkan = true, gles) { true }
         assertEquals("cpu", none.id)
         assertEquals(listOf("turnip", "phone", "mobileglues"), none.ahead)
     }
 
     @Test fun `a driver that failed in a game sends the app's choice to MobileGlues`() {
         // #76: PanVK lost the GPU; the phone's driver, next in line, drew black textures there.
-        assertEquals("mobileglues",
-                     Drivers.recommend(listOf("panvk"), vulkan = true, gles, failedInGame = { it == "panvk" }) { false })
-        assertEquals("cpu", Drivers.recommend(listOf("panvk"), vulkan = true, gles,
-                                              failedInGame = { it == "panvk" || it == "mobileglues" }) { false })
-        assertEquals("panvk",
-                     Drivers.recommend(listOf("panvk"), vulkan = true, gles, failedInGame = { it == "mobileglues" }) { false })
+        assertEquals("mobileglues", Recommender.pick(listOf("panvk"), vulkan = true, gles,
+                                                      failedInGame = { it == "panvk" }) { false }.id)
+        assertEquals("cpu", Recommender.pick(listOf("panvk"), vulkan = true, gles,
+                                              failedInGame = { it == "panvk" || it == "mobileglues" }) { false }.id)
+        assertEquals("panvk", Recommender.pick(listOf("panvk"), vulkan = true, gles,
+                                                failedInGame = { it == "mobileglues" }) { false }.id)
     }
 
     private val paths = Paths(File("/files"), File("/lib"))
@@ -266,12 +268,12 @@ class DriversTest {
     }
 
     @Test fun `High sprites need room for what the textures really cost`() {
-        assertTrue(Drivers.highSpritesFit(15247, 1.0))
-        assertFalse(Drivers.highSpritesFit(2322, 1.0))
+        assertTrue(GraphicsDefaults.highSpritesFit(15247, 1.0))
+        assertFalse(GraphicsDefaults.highSpritesFit(2322, 1.0))
         // A Redmi Note 14 Pro 5G's PanVK had 5564 MB free.
-        assertTrue(Drivers.highSpritesFit(5564, 2.0))
-        assertFalse(Drivers.highSpritesFit(3500, 2.0))
-        assertFalse(Drivers.highSpritesFit(null, 1.0))
+        assertTrue(GraphicsDefaults.highSpritesFit(5564, 2.0))
+        assertFalse(GraphicsDefaults.highSpritesFit(3500, 2.0))
+        assertFalse(GraphicsDefaults.highSpritesFit(null, 1.0))
     }
 
     @Test fun `every driver through Mesa is checked, not MobileGlues nor the CPU`() {

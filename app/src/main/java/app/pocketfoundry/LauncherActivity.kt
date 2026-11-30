@@ -1,18 +1,20 @@
 package app.pocketfoundry
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import com.termux.x11.MainActivity
 import app.pocketfoundry.core.controller.ButtonMap
 import app.pocketfoundry.core.controller.Input
@@ -20,23 +22,23 @@ import app.pocketfoundry.core.controller.isGamepad
 import app.pocketfoundry.core.drivers.Catalog
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
-import app.pocketfoundry.core.game.GameImport
-import app.pocketfoundry.core.game.MemoryNeed
 import app.pocketfoundry.core.game.AutoChanges
+import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.Session
-import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.logs.ScreenLog
-import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.saves.OldApp
 import app.pocketfoundry.core.system.GITHUB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.isStock
 import app.pocketfoundry.ui.screens.game.GameScreens
 import app.pocketfoundry.ui.screens.launcher.ChangesDialog
+import app.pocketfoundry.ui.screens.launcher.FirstRunQuestions
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
 import app.pocketfoundry.ui.screens.launcher.ImportScreen
+import app.pocketfoundry.ui.screens.launcher.MemoryWarningDialog
 import app.pocketfoundry.ui.screens.launcher.SettingsScreen
 import app.pocketfoundry.ui.screens.launcher.StartScreen
 import app.pocketfoundry.ui.screens.launcher.WelcomeScreen
@@ -45,27 +47,23 @@ import app.pocketfoundry.ui.stage.Stage
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
-import app.pocketfoundry.ui.kit.Factorio
-import app.pocketfoundry.ui.kit.Frame
-import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.Window
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
-import app.pocketfoundry.ui.kit.label
-import app.pocketfoundry.ui.kit.link
-import app.pocketfoundry.ui.kit.stack
-import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.edgeToEdge
 import app.pocketfoundry.ui.kit.immersive
+import app.pocketfoundry.ui.kit.label
+import app.pocketfoundry.ui.kit.message
+import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.padForCutout
 import app.pocketfoundry.ui.kit.scaleUi
 import app.pocketfoundry.ui.kit.shown
 import java.io.File
-import java.util.Locale
 
-class LauncherActivity : Activity() {
+class LauncherActivity : ComponentActivity() {
     private val paths by lazy { Paths(this) }
     private val settings by lazy { Settings(this) }
     val host = DialogHost(this, onClosed = { refresh() })
@@ -80,6 +78,7 @@ class LauncherActivity : Activity() {
     private val importing by lazy { ImportScreen(this) { stage?.progress(it) } }
     private val home by lazy { HomeScreen(this) }
     private val settingsScreen by lazy { SettingsScreen(this) }
+    private val questions by lazy { FirstRunQuestions(this) }
     private var focusedFor: Pair<View, Boolean>? = null
     private var importingNow = false
     private var loading = false
@@ -92,6 +91,21 @@ class LauncherActivity : Activity() {
     private var afterAsking: (() -> Unit)? = null
     private var onPicked: ((List<Uri>) -> Unit)? = null
     private val sessionChanged: () -> Unit = { refresh() }
+
+    // Android may recreate the activity while the picker is open.
+    private val gamePicker = registerForActivityResult(StartActivityForResult()) { result -> picked(result)?.let(::importGame) }
+    private val filesPicker = registerForActivityResult(StartActivityForResult()) { result ->
+        val callback = onPicked.also { onPicked = null }
+        picked(result)?.let { callback?.invoke(it) }
+    }
+    private val oldSavesPicker = registerForActivityResult(StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) result.data?.data?.let(::bringOldSaves)
+    }
+    private val notificationsAsked = registerForActivityResult(RequestPermission()) {
+        afterAsking?.also { afterAsking = null }?.invoke()
+    }
+
+    private class Showing(val screen: View, val scene: Stage.Scene, val dim: Float = 1f, val saturate: Float = 1f)
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -116,6 +130,7 @@ class LauncherActivity : Activity() {
             add(stageHolder)
             add(overlay)
         })
+        onBack(::back)
         if (!checked) checkBuild()
     }
 
@@ -124,11 +139,8 @@ class LauncherActivity : Activity() {
         if (isStock) return
         val github = button(this, "GitHub", Tone.GREEN, Arrow.RIGHT) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB))) }
         host.show("Modified copy", 460, "Continue", github) {
-            add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(this@LauncherActivity, "This isn't the official Pocket Foundry", 16f, weight = 600))
-                add(label(this@LauncherActivity, "Someone changed it, and their code runs with your saves and factorio.com " +
-                          "login. The real one is free on GitHub.", 14f, Factorio.MUTED))
-            })
+            message("This isn't the official Pocket Foundry", "Someone changed it, and their code runs with your saves and " +
+                    "factorio.com login. The real one is free on GitHub.")
         }
     }
 
@@ -175,15 +187,15 @@ class LauncherActivity : Activity() {
         if (hasFocus) immersive()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun back(): Boolean {
         when {
             Dropdown.dismissOpen() -> {}
             host.isOpen -> host.close()
             settingsOpen -> showSettings(false)
             importingNow || loading -> {}            // an import or a download can't be cancelled
-            else -> @Suppress("DEPRECATION") super.onBackPressed()
+            else -> return false
         }
+        return true
     }
 
     fun refresh() {
@@ -203,14 +215,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun showScreen(version: String?, inGame: Boolean) {
-        val loading = loading && !settingsOpen
-        val screen = when {
-            loading -> startScreen.view
-            importingNow -> importing.view
-            version == null -> welcome.view
-            settingsOpen -> settingsScreen.view
-            else -> home.view
-        }
+        val showing = showing(version, inGame)
+        val screen = showing.screen
         for (view in listOf(startScreen.view, welcome.view, importing.view, home.view, settingsScreen.view)) {
             view.shown = view === screen
         }
@@ -220,14 +226,19 @@ class LauncherActivity : Activity() {
             focusedFor = screen to inGame
             if (!host.isOpen) if (screen === welcome.view) welcome.focus() else screen.requestFocus()
         }
-        when {
-            loading && version == null -> stage?.show(Stage.Scene.WELCOME)
-            loading -> stage?.show(Stage.Scene.FACTORY, dim = 0.75f)
-            importingNow -> stage?.show(Stage.Scene.IMPORT)
-            version == null -> stage?.show(Stage.Scene.WELCOME)
-            settingsOpen -> stage?.show(Stage.Scene.FACTORY, dim = 0.55f)
-            inGame -> stage?.show(Stage.Scene.FACTORY, dim = 0.55f, saturate = 0.8f)
-            else -> stage?.show(Stage.Scene.FACTORY, dim = 0.75f)
+        stage?.show(showing.scene, showing.dim, showing.saturate)
+    }
+
+    private fun showing(version: String?, inGame: Boolean): Showing {
+        val starting = loading && !settingsOpen
+        return when {
+            starting && version == null -> Showing(startScreen.view, Stage.Scene.WELCOME)
+            starting -> Showing(startScreen.view, Stage.Scene.FACTORY, dim = 0.75f)
+            importingNow -> Showing(importing.view, Stage.Scene.IMPORT)
+            version == null -> Showing(welcome.view, Stage.Scene.WELCOME)
+            settingsOpen -> Showing(settingsScreen.view, Stage.Scene.FACTORY, dim = 0.55f)
+            inGame -> Showing(home.view, Stage.Scene.FACTORY, dim = 0.55f, saturate = 0.8f)
+            else -> Showing(home.view, Stage.Scene.FACTORY, dim = 0.75f)
         }
     }
 
@@ -248,32 +259,26 @@ class LauncherActivity : Activity() {
 
     fun pickFiles(mimeTypes: List<String> = emptyList(), multiple: Boolean = false, onPicked: (List<Uri>) -> Unit) {
         this.onPicked = onPicked
-        pick(PICK_FILES, mimeTypes, multiple)
+        filesPicker.launch(openDocument(mimeTypes, multiple))
     }
 
-    // Android may recreate the activity while the picker is open.
-    fun pickGame() = pick(PICK_GAME)
+    fun pickGame() = gamePicker.launch(openDocument())
 
-    private fun pick(requestCode: Int, mimeTypes: List<String> = emptyList(), multiple: Boolean = false) {
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+    fun pickOldSaves(ask: Intent) = oldSavesPicker.launch(ask)
+
+    private fun openDocument(mimeTypes: List<String> = emptyList(), multiple: Boolean = false) =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             if (mimeTypes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
             if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        }, requestCode)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == PICK_OLD_APP) {
-            if (resultCode == RESULT_OK) data?.data?.let(::bringOldSaves)
-            return
         }
-        val callback = if (requestCode == PICK_GAME) ::importGame else onPicked.also { onPicked = null }
-        val picked = data?.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } } ?: listOfNotNull(data?.data)
-        if (resultCode == RESULT_OK && picked.isNotEmpty()) callback?.invoke(picked)
+
+    private fun picked(result: ActivityResult): List<Uri>? {
+        val data = result.data
+        val picked = data?.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
+            ?: listOfNotNull(data?.data)
+        return picked.takeIf { result.resultCode == RESULT_OK && it.isNotEmpty() }
     }
 
     private fun importGame(picked: List<Uri>) {
@@ -284,7 +289,7 @@ class LauncherActivity : Activity() {
             importingNow = false
             error = failure
             refresh()
-            if (failure == null && settings.driverDownloads == Settings.ASK) askDriverDownloads()
+            if (failure == null && settings.driverDownloads == Settings.ASK) questions.askDriverDownloads()
         }
         refresh()
     }
@@ -293,7 +298,7 @@ class LauncherActivity : Activity() {
 
     private fun startUp() {
         started = true
-        fetchDrivers { if (!Session.inGame && !host.isOpen) nextQuestion() }
+        fetchDrivers { if (!Session.inGame && !host.isOpen) questions.askNext() }
     }
 
     private fun fetchDrivers(onStep: (String, Float) -> Unit = { _, _ -> }, then: () -> Unit) {
@@ -301,9 +306,8 @@ class LauncherActivity : Activity() {
         val show = { text: String, done: Float ->
             runOnUiThread {
                 startScreen.show(text, done)
-                fetching = text
                 onStep(text, done)
-                refresh()
+                showFetching(text)
             }
         }
         show(if (Drivers.downloads(this)) "Fetching the driver list" else finding(), 0f)
@@ -320,80 +324,17 @@ class LauncherActivity : Activity() {
         }
     }
 
+    private fun showFetching(text: String) {
+        if (text == fetching) return
+        fetching = text
+        refresh()
+    }
+
     private fun finding() = "Finding the driver for your ${Gpu.name ?: "GPU"}"
-
-    private fun nextQuestion() {
-        if (GameImport.installedVersion(this) != null && settings.driverDownloads == Settings.ASK) askDriverDownloads()
-        else if (settings.played && settings.shareResults == Settings.ASK) askShareResults()
-        else offerOldSaves()
-    }
-
-    // F-Droid asks that anything that sends data is off until the player says yes, and saying no is as easy.
-    private fun askShareResults() {
-        val share = button(this, "Share", Tone.GREEN) {
-            settings.shareResults = Settings.ON
-            host.close()
-        }
-        host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Settings.OFF }) {
-            add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(this@LauncherActivity, "Share how your games run?", 16f, weight = 600))
-                add(label(this@LauncherActivity, "After each game: your phone's model, GPU and driver, the game's " +
-                    "settings, its FPS and how it ended, with the logs if it didn't end well. No saves, nothing that names you. " +
-                    "It helps pick the right driver for every phone.", 14f, Factorio.MUTED))
-                add(link(this@LauncherActivity, "Privacy", Reports.PRIVACY))
-            })
-        }
-    }
-
-    /**
-     * F-Droid asks before code from elsewhere, and saying no is as easy as yes: drivers come from
-     * pocket-foundry-drivers, outside its checks.
-     */
-    private fun askDriverDownloads() {
-        val download = button(this, "Download", Tone.GREEN, Arrow.RIGHT) {
-            host.close()
-            turnOnDriverDownloads()
-        }
-        host.show("More drivers", 460, "Not now", download, onBack = {
-            settings.driverDownloads = Settings.OFF
-            refresh()
-        }) {
-            add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(this@LauncherActivity, "Connect to the internet to download more drivers?", 16f,
-                    weight = 600))
-                add(label(this@LauncherActivity, "From pocket-foundry-drivers on GitHub. They skip F-Droid's checks.",
-                    14f, Factorio.MUTED))
-            })
-        }
-    }
 
     fun turnOnDriverDownloads(onStep: (String, Float) -> Unit = { _, _ -> }, then: () -> Unit = {}) {
         settings.driverDownloads = Settings.ON
         fetchDrivers(onStep, then)
-    }
-
-    // 0.9 is a new app to Android. Only 0.8.18 hands its folder over; in Android's folder picker both apps' folders
-    // are called Pocket Foundry.
-    private fun offerOldSaves() {
-        if (settings.oldSavesBrought || !OldApp.installed(this)) return
-        val sends = OldApp.sends(this)
-        val bring = button(this, "Bring them", Tone.GREEN, Arrow.RIGHT) {
-            host.close()
-            val ask = if (sends) OldApp.sendSaves else Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, OldApp.folder)
-            @Suppress("DEPRECATION")
-            startActivityForResult(ask, PICK_OLD_APP)
-        }
-        host.show("Your saves from before 0.9", 460, "Not now", bring) {
-            add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(this@LauncherActivity, "Bring the old Pocket Foundry's saves, mods and config here?", 16f,
-                    weight = 600))
-                add(label(this@LauncherActivity,
-                    if (sends) "Factorio needs importing once more." else "In Android's menu, pick Pocket Foundry, " +
-                        "then Use this folder and Allow. Updating the old app to 0.8.18 first skips this.",
-                    14f, Factorio.MUTED))
-            })
-        }
     }
 
     private fun bringOldSaves(tree: Uri) {
@@ -402,10 +343,8 @@ class LauncherActivity : Activity() {
             refresh()
             return
         }
-        loading = true
-        startScreen.show("Bringing your saves", 0f)
-        refresh()
-        val bring = { OldApp.bring(this, tree, paths.gameData) { step("Bringing your saves", it / 100f) } }
+        showProgress("Bringing your saves", 0f)
+        val bring = { OldApp.bring(this, tree, paths.gameData) { progress("Bringing your saves", it / 100f) } }
         background("old-saves", bring) {
             loading = false
             it.onSuccess { files ->
@@ -418,26 +357,25 @@ class LauncherActivity : Activity() {
         }
     }
 
-    private fun step(text: String, done: Float) = runOnUiThread { startScreen.show(text, done) }
+    private fun progress(text: String, done: Float) = runOnUiThread { showProgress(text, done) }
 
-    private fun progress(text: String, done: Float) = runOnUiThread {
+    private fun showProgress(text: String, done: Float) {
         startScreen.show(text, done)
-        if (!loading) {
-            loading = true
-            refresh()
-        }
+        if (loading) return
+        loading = true
+        refresh()
     }
 
     fun play(save: File?, memoryChecked: Boolean = false) {
         if (askForNotifications(then = { play(save, memoryChecked) })) return
-        if (!memoryChecked && warnShortOfMemory(save, then = { play(save, memoryChecked = true) })) return
+        if (!memoryChecked && MemoryWarningDialog(this, save).showIfShort(then = { play(save, memoryChecked = true) })) return
         error = null
         busy = "Starting…"
         refresh()
         background("start", {
             // The start couldn't get the driver list (no connection yet): without it the GPU may get no driver.
             if (!Catalog.fetched && Drivers.downloads(this)) {
-                runOnUiThread { loading = true; startScreen.show("Fetching the driver list", 0f); refresh() }
+                progress("Fetching the driver list", 0f)
                 Drivers.refreshCatalog(this)
             }
             val args = if (save != null) listOf("--load-game", save.path) else emptyList()
@@ -460,67 +398,18 @@ class LauncherActivity : Activity() {
         Session.start(this, args, ::progress)
     }
 
-    private fun warnShortOfMemory(save: File?, then: () -> Unit): Boolean {
-        val sprites = Drivers.nextSprites(this)
-        val check = MemoryNeed.check(this, save, sprites)
-        val closedLastTime = Session.lastGame?.let { it.outOfMemory && !it.spritesLowered } == true
-        val always = DebugEnv.read(this, "app")["memory_warning"] == "always"
-        if (!closedLastTime && !always && (!check.short || MemoryNeed.warned(this, save, sprites))) return false
-        MemoryNeed.warned(this, save, sprites, mark = true)
-        val start = button(this, "Start anyway") {
-            host.close()
-            then()
-        }
-        val low = if (sprites == Settings.LOW || check.mapHeavy) null else button(this, "Lower to Low", tone = Tone.GREEN) {
-            Settings(this).apply {
-                spriteQuality = Settings.LOW
-                graphicsChosen = true
-            }
-            host.close()
-            then()
-        }
-        val lowNeeds = MemoryNeed.check(this, save, Settings.LOW).neededMb
-        val have = check.freeMb?.let { "This phone has ${megabytes(it)} free. " }.orEmpty()
-        val why = if (closedLastTime) "Last time Android closed it for memory while it loaded."
-                  else "Android may close it while it loads."
-        host.show("Short of memory", 560, "Back", *listOfNotNull(start, low).toTypedArray()) {
-            add(stack(this@LauncherActivity, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(this@LauncherActivity, "${have}Factorio needs about ${megabytes(check.neededMb)}.", 16f,
-                          weight = 600))
-                val help = when {
-                    check.mapHeavy -> "Most of it is this save's map, which lower sprites wouldn't make up for."
-                    low != null -> "Low sprites need about ${megabytes(lowNeeds)}. Closing other apps frees memory too."
-                    else -> "Closing other apps frees memory."
-                }
-                add(label(this@LauncherActivity, "$why $help", 14f, Factorio.MUTED))
-            })
-        }
-        return true
-    }
-
-    private fun megabytes(mb: Long) = if (mb < 1024) "$mb MB" else "%.1f GB".format(Locale.ROOT, mb / 1024.0)
-
     private fun askForNotifications(then: () -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < 33) return false
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return false
         if (settings.askedNotifications) return false
         settings.askedNotifications = true
         afterAsking = then
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTIFICATIONS)
+        notificationsAsked.launch(Manifest.permission.POST_NOTIFICATIONS)
         return true
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == ASK_NOTIFICATIONS) afterAsking?.also { afterAsking = null }?.invoke()
     }
 
     private companion object {
         const val SETTINGS_WIDTH = 660
-        const val PICK_FILES = 1
-        const val ASK_NOTIFICATIONS = 2
-        const val PICK_GAME = 3
-        const val PICK_OLD_APP = 4
         var checked = false
         var started = false
     }

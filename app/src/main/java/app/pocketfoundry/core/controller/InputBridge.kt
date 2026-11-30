@@ -31,9 +31,10 @@ object InputBridge {
     internal const val BUTTON = 'B'
     internal const val AXIS = 'A'
     internal const val RUMBLE = 'R'
+    private const val MESSAGE_SIZE = 4
 
     @Volatile private var client: LocalSocket? = null
-    private val message = ByteArray(4)
+    private val message = ByteArray(MESSAGE_SIZE)
 
     internal val connected get() = client != null
 
@@ -45,7 +46,7 @@ object InputBridge {
         client = accepted
         Log.i(TAG, "Gamepad plugged in")
         VirtualPad.connected()
-        val received = ByteArray(4)
+        val received = ByteArray(MESSAGE_SIZE)
         var vibrator: Vibrator? = null
         try {
             val input = DataInputStream(accepted.inputStream)
@@ -81,16 +82,18 @@ object InputBridge {
 
     internal fun amplitude(strength: Int) = (strength * 255 / RUMBLE_MAX).coerceIn(1, 255)
 
+    internal fun encode(kind: Char, index: Int, value: Int, into: ByteArray = ByteArray(MESSAGE_SIZE)): ByteArray {
+        into[0] = kind.code.toByte()
+        into[1] = index.toByte()
+        into[2] = value.toByte()
+        into[3] = (value shr 8).toByte()
+        return into
+    }
+
     private fun send(kind: Char, index: Int, value: Int) {
         val socket = client ?: return
         try {
-            synchronized(this) {
-                message[0] = kind.code.toByte()
-                message[1] = index.toByte()
-                message[2] = value.toByte()
-                message[3] = (value shr 8).toByte()
-                socket.outputStream.write(message)
-            }
+            synchronized(this) { socket.outputStream.write(encode(kind, index, value, message)) }
         } catch (e: IOException) {
         }
     }

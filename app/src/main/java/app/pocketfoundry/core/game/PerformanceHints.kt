@@ -6,7 +6,6 @@ import android.os.PerformanceHintManager
 import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.Paths
-import java.io.File
 
 object PerformanceHints {
     internal const val SWITCH = "POCKETFOUNDRY_HINTS"
@@ -15,7 +14,6 @@ object PerformanceHints {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyMap()
         val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return emptyMap()
         if (manager.preferredUpdateRateNanos < 0) return emptyMap()
-        return Route.hybris(paths, Runtime.properties["ro.vndk.version"].orEmpty()) +
-            (SWITCH to File(paths.hybris, "libhybris-common.so.1").path)
+        return Route.hybris(paths, Runtime.vndk) + (SWITCH to Route.hybrisCommon(paths).path)
     }
 }

@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.system.Os
 import android.system.OsConstants
+import app.pocketfoundry.core.system.KernelFiles
 import java.io.File
 
 /** An app may read its own processes' files, but not the phone's /proc/stat. */
@@ -25,7 +26,7 @@ class CpuUse(private val clockTicks: Long, private val cores: Int) {
     }
 
     companion object {
-        fun ofThisPhone() = CpuUse(clockTicks(), Os.sysconf(OsConstants._SC_NPROCESSORS_CONF).toInt().coerceAtLeast(1))
+        fun ofThisPhone() = CpuUse(clockTicks(), KernelFiles.cpuCount())
 
         fun clockTicks() = Os.sysconf(OsConstants._SC_CLK_TCK).coerceAtLeast(1)
 
@@ -33,13 +34,7 @@ class CpuUse(private val clockTicks: Long, private val cores: Int) {
         /** A tick is 10 ms. */
         private const val MIN_NS = 400_000_000L
 
-        /** The command in /proc's stat may hold spaces. */
-        fun ticks(stat: String): Long? {
-            val fields = stat.substringAfterLast(") ", "").split(' ')
-            val user = fields.getOrNull(11)?.toLongOrNull() ?: return null
-            val system = fields.getOrNull(12)?.toLongOrNull() ?: return null
-            return user + system
-        }
+        fun ticks(stat: String): Long? = cpuTicks(KernelFiles.statFields(stat))
 
         fun percent(ticks: Long, ns: Long, clockTicks: Long, cores: Int) =
             (ticks * 1e9 / clockTicks / ns / cores * 100).toFloat().coerceIn(0f, 100f)
@@ -49,23 +44,19 @@ class CpuUse(private val clockTicks: Long, private val cores: Int) {
 class Cores(val clusters: IntArray, val maxKhz: LongArray) {
     val count get() = clusters.size
 
-    fun clocks() = LongArray(count) { number(file(it, "scaling_cur_freq")) ?: 0L }
+    fun clocks() = LongArray(count) { KernelFiles.long(file(it, "scaling_cur_freq")) ?: 0L }
 
     companion object {
         fun ofThisPhone(): Cores {
-            val count = Os.sysconf(OsConstants._SC_NPROCESSORS_CONF).toInt().coerceAtLeast(1)
+            val count = KernelFiles.cpuCount()
             // A core may not say its related_cpus.
-            val first = IntArray(count) { core ->
-                runCatching { file(core, "related_cpus").readText() }.getOrNull()?.trim()?.split(' ')?.firstOrNull()
-                    ?.toIntOrNull() ?: core
-            }
-            val max = LongArray(count) { number(file(it, "cpuinfo_max_freq")) ?: 0L }
+            val first = IntArray(count) { core -> KernelFiles.cpuList(file(core, "related_cpus"))?.firstOrNull() ?: core }
+            val max = LongArray(count) { KernelFiles.long(file(it, "cpuinfo_max_freq")) ?: 0L }
             val order = first.distinct().sortedWith(compareBy({ max[it] }, { it }))
             return Cores(IntArray(count) { order.indexOf(first[it]) }, max)
         }
 
         private fun file(core: Int, name: String) = File("/sys/devices/system/cpu/cpu$core/cpufreq/$name")
-        private fun number(file: File) = runCatching { file.readText().trim().toLong() }.getOrNull()
     }
 }
 
@@ -93,11 +84,10 @@ class CoreLoad(private val cores: Int, private val clockTicks: Long) {
 
     companion object {
         fun thread(stat: String): Pair<Long, Int>? {
-            val fields = stat.substringAfterLast(") ", "").split(' ')
-            val user = fields.getOrNull(11)?.toLongOrNull() ?: return null
-            val system = fields.getOrNull(12)?.toLongOrNull() ?: return null
-            val core = fields.getOrNull(36)?.toIntOrNull() ?: return null
-            return user + system to core
+            val fields = KernelFiles.statFields(stat)
+            val ticks = cpuTicks(fields) ?: return null
+            val core = fields.getOrNull(PROCESSOR)?.toIntOrNull() ?: return null
+            return ticks to core
         }
 
         fun read(pid: Int): Map<Int, Pair<Long, Int>> = File("/proc/$pid/task").listFiles().orEmpty().mapNotNull { dir ->
@@ -139,6 +129,16 @@ class GpuLoad private constructor(private val file: File, private val parse: (St
             return if (numbers[1] > 0) (numbers[0] * 100f / numbers[1]).coerceIn(0f, 100f) else 0f
         }
     }
+}
+
+private const val USER_TICKS = 11
+private const val SYSTEM_TICKS = 12
+private const val PROCESSOR = 36
+
+private fun cpuTicks(statFields: List<String>): Long? {
+    val user = statFields.getOrNull(USER_TICKS)?.toLongOrNull() ?: return null
+    val system = statFields.getOrNull(SYSTEM_TICKS)?.toLongOrNull() ?: return null
+    return user + system
 }
 
 internal fun batteryTemperature(context: Context): Float? {

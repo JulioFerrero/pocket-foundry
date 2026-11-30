@@ -1,8 +1,10 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
+import androidx.core.content.edit
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.logs.MemoryWatch
+import app.pocketfoundry.core.system.MIB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import org.json.JSONObject
@@ -34,7 +36,6 @@ object MemoryNeed {
     private const val CACHED = 0.75
     private const val LOW = 0.8
     private const val MAP_PER_MIB = 15L
-    private const val MIB = 1L shl 20
 
     class Check(val freeMb: Long?, val neededMb: Long, val mapMb: Long = 0) {
         val short get() = freeMb != null && freeMb < neededMb
@@ -53,7 +54,7 @@ object MemoryNeed {
         val prefs = Settings.prefs(context)
         val key = "${save?.name ?: "main menu"}|$sprites"
         val seen = prefs.getStringSet(WARNED, emptySet()).orEmpty()
-        if (mark && key !in seen) prefs.edit().putStringSet(WARNED, seen + key).apply()
+        if (mark && key !in seen) prefs.edit { putStringSet(WARNED, seen + key) }
         return key in seen
     }
 

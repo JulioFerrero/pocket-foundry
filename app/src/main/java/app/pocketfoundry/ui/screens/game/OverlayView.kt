@@ -203,8 +203,8 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
         canvas.save()
         canvas.translate(padLeft.toFloat(), padTop.toFloat())
         val suffix = if (keys) "-k" else ""
-        val rendered = if (look == OverlayStyle.PANEL && rows.size == 1) sprites?.get("fps-panel$suffix") else null
-        if (rendered != null) drawRendered(canvas, rows[0], rendered, sprites?.get("fps-glass$suffix"))
+        val rendered = if (look == OverlayStyle.PANEL && rows.size == 1) sprites?.getOrLoad("fps-panel$suffix") else null
+        if (rendered != null) drawRendered(canvas, rows[0], rendered, sprites?.getOrLoad("fps-glass$suffix"))
         else look.draw(canvas, rows, boxWidth.toFloat(), boxHeight.toFloat(), paints)
         canvas.restore()
     }
@@ -230,7 +230,7 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
         val displayLeft = box.left + screen.getDouble("x").toFloat() * q
         val displayRight = displayLeft + screen.getDouble("w").toFloat() * q
         val digits = row.text()
-        val right = displayLeft + inset + maxOf(paints.numberWidth(row.stat, digits), paints.label.measureText(row.stat.label))
+        val right = displayLeft + inset + maxOf(paints.numberWidth(row.stat), paints.label.measureText(row.stat.label))
         canvas.drawText(digits, right, box.top + text.getDouble("numberBaseline").toFloat() * q, paints.number)
         canvas.drawText(row.stat.label, right, box.top + text.getDouble("unitBaseline").toFloat() * q, paints.label)
         graph.set(right + inset, box.top + area.getDouble("y").toFloat() * q, displayRight - inset, 0f)

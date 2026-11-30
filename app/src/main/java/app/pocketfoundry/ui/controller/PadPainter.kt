@@ -9,7 +9,6 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
-import app.pocketfoundry.core.controller.PadAxis
 import app.pocketfoundry.core.controller.DpadDir
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.GuiSheet
@@ -52,21 +51,22 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
 
     val sprites = SpritePainter(layout)
 
-    fun draw(canvas: Canvas, sheet: GuiSheet?, c: Control, selected: Boolean, now: Long): Boolean =
+    fun draw(canvas: Canvas, sheet: GuiSheet?, c: Control, selected: Boolean, now: Long): Drawn =
         drawAt(canvas, sheet, c, layout.cx(c), layout.cy(c), layout.radius(c), selected, now)
 
-    fun drawDrawer(canvas: Canvas, sheet: GuiSheet?, selected: Control?, now: Long): Boolean {
-        if (layout.openDrawer == null) return false
+    fun drawDrawer(canvas: Canvas, sheet: GuiSheet?, selected: Control?, now: Long): Drawn {
+        if (layout.openDrawer == null) return Drawn.NONE
         val r = layout.drawerKeyRadius()
         if (!layout.keypad) glass.draw(canvas, layout.drawerPanel)
-        val keys = layout.drawerKeys
+        val drawerKeys = layout.drawerKeys
         var moving = false
-        for (i in keys.indices) {
+        for (i in drawerKeys.indices) {
+            val c = drawerKeys[i]
             layout.drawerCentre(i, point)
-            if (drawAt(canvas, sheet, keys[i], point.x, point.y, r, keys[i] === selected, now, units = 1f)) moving = true
-            caption(canvas, keys[i], point.x, point.y + r * 1.55f, r * 0.42f)
+            if (drawAt(canvas, sheet, c, point.x, point.y, r, c === selected, now, units = 1f) == Drawn.MOVING) moving = true
+            caption(canvas, c, point.x, point.y + r * 1.55f, r * 0.42f)
         }
-        return moving
+        return if (moving) Drawn.MOVING else Drawn.STILL
     }
 
     private fun caption(canvas: Canvas, c: Control, x: Float, y: Float, size: Float) {
@@ -79,14 +79,14 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         text.clearShadowLayer()
     }
 
-    fun offer(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, units: Float, now: Long): Boolean? {
-        if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) {
-            if (sprites.sprites == null) return null
-            return drawAt(canvas, null, c, x, y, r, false, now, units)
+    fun offer(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, units: Float, now: Long) {
+        if (c.kind.cap) {
+            drawAt(canvas, null, c, x, y, r, false, now, units)
+            return
         }
-        if (!sprites.plainCap(canvas, light = false, units = 1f, x = x, y = y, size = 2 * r)) return null
+        val drawn = sprites.plainCap(canvas, light = false, units = 1f, x = x, y = y, size = 2 * r)
+        if (drawn == Drawn.NONE) return drawKey(canvas, c, x, y, r, pressed = false, units = 1f)
         c.keyIcon?.let { keyIcon(canvas, it, x, y, r * CAP_TOP * 1.2f, INK_ON_DARK) }
-        return false
     }
 
     fun chip(canvas: Canvas, box: RectF, on: Boolean, s: Float) {
@@ -122,45 +122,50 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     private fun drawAt(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, selected: Boolean,
-                       now: Long, units: Float = c.units, held: Boolean = false): Boolean {
-        val pressed = held || c.pointers.isNotEmpty() || layout.isLatched(c) || (c.kind is Kind.Drawer && layout.openDrawer === c)
-        if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) {
-            val moving = sprites.draw(canvas, c, x, y, r, box, now, units, held)
-            val w: Float
-            val h: Float
-            val ink: Int
-            if (moving != null) {
-                w = r * (units - CAP_WALLS)
-                h = r * CAP_TOP
-                ink = if (pressed || c.light) INK_ON_LIGHT else INK_ON_DARK
-                keyLabel(canvas, c, x, y + if (pressed) r * PRESS_DROP else 0f, w, h, ink, units)
-            } else {
-                w = units * r * 0.85f
-                h = r * 0.75f
-                ink = glyphColour(pressed)
-                drawKey(canvas, c, x, y, r, pressed, units)
-            }
-            val top = y - h + if (pressed && moving != null) r * PRESS_DROP else 0f
-            if (c.kind == Kind.Key && c.latch) led(canvas, x + w, top, h, layout.isLatched(c))
-            if (c.kind == Kind.Key && c.longPressMs > 0) clock(canvas, x - w, top, h, ink)
-            if (selected) drawSelection(canvas, c, x, y, r)
-            return moving == true
-        }
-        val moving = sprites.draw(canvas, c, x, y, r, box, now)
-        if (moving != null) {
-            if (selected) drawSelection(canvas, c, x, y, r)
-            return moving
-        }
-        when {
-            c.kind == Kind.Trackpad || box && (c.kind as? Kind.Stick)?.axisX == PadAxis.RIGHT_X -> drawTrackpadBox(canvas, x, y, r)
-            c.kind is Kind.Stick || c.kind == Kind.KeyStick -> drawStick(canvas, sheet, c, x, y, r, pressed)
-            c.kind == Kind.Dpad && sheet != null -> drawSpriteDpad(canvas, sheet, c, x, y, r)
-            c.kind == Kind.Dpad -> drawPlainDpad(canvas, c, x, y, r)
-            sheet != null -> drawSpriteButton(canvas, sheet, c, x, y, r, pressed)
-            else -> drawPlainButton(canvas, c, x, y, r, pressed)
-        }
+                       now: Long, units: Float = c.units, held: Boolean = false): Drawn {
+        val pressed = layout.isDown(c, held)
+        val drawn = if (c.kind.cap) drawCap(canvas, c, x, y, r, pressed, now, units)
+                    else drawControl(canvas, sheet, c, x, y, r, pressed, now)
         if (selected) drawSelection(canvas, c, x, y, r)
-        return false
+        return drawn
+    }
+
+    private fun drawCap(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean, now: Long,
+                        units: Float): Drawn {
+        val drawn = sprites.draw(canvas, c, x, y, r, box, now, pressed, units)
+        if (drawn == Drawn.NONE) {
+            drawKey(canvas, c, x, y, r, pressed, units)
+            val h = r * 0.75f
+            drawKeyMarks(canvas, c, x, y - h, units * r * 0.85f, h, glyphColour(pressed))
+            return Drawn.STILL
+        }
+        val drop = if (pressed) r * PRESS_DROP else 0f
+        val w = r * (units - CAP_WALLS)
+        val h = r * CAP_TOP
+        val ink = if (pressed || c.light) INK_ON_LIGHT else INK_ON_DARK
+        keyLabel(canvas, c, x, y + drop, w, h, ink, units)
+        drawKeyMarks(canvas, c, x, y + drop - h, w, h, ink)
+        return drawn
+    }
+
+    private fun drawKeyMarks(canvas: Canvas, c: Control, x: Float, top: Float, w: Float, h: Float, ink: Int) {
+        if (c.kind !is Kind.Key) return
+        if (c.latch) led(canvas, x + w, top, h, layout.isLatched(c))
+        if (c.longPressMs > 0) clock(canvas, x - w, top, h, ink)
+    }
+
+    private fun drawControl(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float,
+                            pressed: Boolean, now: Long): Drawn {
+        val drawn = sprites.draw(canvas, c, x, y, r, box, now, pressed)
+        if (drawn != Drawn.NONE) return drawn
+        val kind = c.kind
+        when {
+            kind is Kind.Trackpad || box && kind.isRightStick -> drawTrackpadBox(canvas, x, y, r)
+            kind is Kind.Stick || kind is Kind.KeyStick -> drawStick(canvas, sheet, c, x, y, r, pressed)
+            kind is Kind.Dpad -> drawDpad(canvas, sheet, c, x, y, r)
+            else -> drawButton(canvas, sheet, c, x, y, r, pressed)
+        }
+        return Drawn.STILL
     }
 
     fun panel(canvas: Canvas, sheet: GuiSheet?, box: RectF, s: Float) {
@@ -193,7 +198,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     fun preview(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, now: Long, units: Float = c.units,
-                held: Boolean = false) = drawAt(canvas, null, c, x, y, r, false, now, units, held)
+                held: Boolean = false): Drawn = drawAt(canvas, null, c, x, y, r, false, now, units, held)
 
     private fun led(canvas: Canvas, right: Float, top: Float, h: Float, lit: Boolean) {
         val w = h * 0.5f
@@ -231,10 +236,10 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     private fun keyLabel(canvas: Canvas, c: Control, x: Float, y: Float, w: Float, h: Float, colour: Int, units: Float) {
-        val sign = c.keyIcon ?: if (c.kind == Kind.Key) KeyNames.sign(c.codes) else null
+        val sign = c.keyIcon ?: if (c.kind is Kind.Key) KeyNames.sign(c.codes) else null
         if (sign != null) return keyIcon(canvas, sign, x, y, h * 1.2f, colour)
         val main = when {
-            c.kind != Kind.Key -> c.label
+            c.kind !is Kind.Key -> c.label
             c.codes.isEmpty() -> layout.label(c)
             else -> KeyNames.legend(c.legendMain, units)
         }
@@ -280,6 +285,9 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         }
     }
 
+    private fun drawDpad(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float) =
+        if (sheet != null) drawSpriteDpad(canvas, sheet, c, x, y, r) else drawPlainDpad(canvas, c, x, y, r)
+
     private fun drawPlainDpad(canvas: Canvas, c: Control, x: Float, y: Float, r: Float) {
         val arm = r * ARM
         val corner = arm * 0.3f
@@ -301,6 +309,9 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         canvas.drawCircle(x, y, arm * 0.42f, fill)
         for (dir in DpadDir.ALL) arrow(canvas, dir, x, y, (r + arm) / 2, arm * 0.34f, glyphColour(c.dpad and dir.bit != 0))
     }
+
+    private fun drawButton(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) =
+        if (sheet != null) drawSpriteButton(canvas, sheet, c, x, y, r, pressed) else drawPlainButton(canvas, c, x, y, r, pressed)
 
     private fun drawPlainButton(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
         val colour = glyphColour(pressed)
@@ -363,7 +374,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     private fun drawSelection(canvas: Canvas, c: Control, x: Float, y: Float, r: Float) {
         val more = px(20f)
         when {
-            c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer || c.kind == Kind.Trackpad ->
+            c.kind.cap || c.kind is Kind.Trackpad ->
                 rect.set(x - (c.units + 0.15f) * r, y - 1.15f * r, x + (c.units + 0.15f) * r, y + 1.15f * r)
             c.pill -> rect.set(x - 2 * r - more, y - r - more, x + 2 * r + more, y + r + more)
             else -> rect.set(x - r - more, y - r - more, x + r + more, y + r + more)

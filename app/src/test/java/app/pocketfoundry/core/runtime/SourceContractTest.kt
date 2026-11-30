@@ -3,7 +3,6 @@ package app.pocketfoundry.core.runtime
 import app.pocketfoundry.core.controller.InputBridge
 import app.pocketfoundry.core.drivers.Catalog
 import app.pocketfoundry.core.drivers.DriverCheck
-import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.controller.PadButton
 import app.pocketfoundry.core.game.FrameCounter

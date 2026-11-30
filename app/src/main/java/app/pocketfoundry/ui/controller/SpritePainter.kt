@@ -5,74 +5,98 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import app.pocketfoundry.core.controller.DpadDir
-import app.pocketfoundry.core.controller.PadAxis
 import app.pocketfoundry.core.controller.PadButton
 
-class SpritePainter(private val layout: PadLayout) {
-    var sprites: SpriteSet? = null
+enum class Drawn { NONE, STILL, MOVING }
 
+class SpritePainter(private val layout: PadLayout) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val src = Rect()
     private val dst = RectF()
     private val moves = HashMap<Any, Move>()
+    var sprites: SpriteSet? = null
+        set(value) {
+            if (value !== field) moves.clear()
+            field = value
+        }
 
-    fun draw(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, box: Boolean, now: Long,
-             units: Float = c.units, held: Boolean = false): Boolean? {
-        val set = sprites ?: return null
+    fun draw(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, box: Boolean, now: Long, pressed: Boolean,
+             units: Float = c.units): Drawn {
+        val set = sprites ?: return Drawn.NONE
         val size = 2 * r
-        return when (val kind = c.kind) {
-            is Kind.Stick, Kind.KeyStick -> {
-                val right = (kind as? Kind.Stick)?.axisX == PadAxis.RIGHT_X
-                if (right && box) {
-                    still(canvas, set["trackpad"] ?: return null, x, y, size)
-                    return false
-                }
-                val base = (if (kind == Kind.KeyStick) set["stick-base-k"] else null) ?: set["stick-base"] ?: return null
-                val own = when {
-                    right -> set["stick-knob-r"]
-                    kind == Kind.KeyStick -> set["stick-knob-k"]
-                    else -> null
-                }
-                val knob = own ?: set["stick-knob"] ?: return null
-                val held = c.pointers.isNotEmpty() && !c.originX.isNaN()
-                still(canvas, base, if (held) c.originX else x, if (held) c.originY else y, size)
-                val click = if (right) PadButton.RIGHT_STICK else PadButton.LEFT_STICK
-                cap(canvas, c, knob, clicked(click), if (held) c.knobX else x, if (held) c.knobY else y, size, now)
-            }
-            Kind.Trackpad -> {
-                still(canvas, set["trackpad-k"] ?: set["trackpad"] ?: return null, x, y, size)
-                false
-            }
-            Kind.Dpad -> {
-                val base = set["dpad-base"] ?: return null
-                still(canvas, base, x, y, size)
-                // A diagonal may still be loading (ControlSprites.LATER).
-                val strip = dpadStrip(c.dpad)?.let { set[it] }
-                    ?: dpadStrip(c.dpad and (DpadDir.UP.bit or DpadDir.DOWN.bit))?.let { set[it] }
-                cap(canvas, c, strip ?: moves[c]?.strip?.takeUnless { it.bitmap.isRecycled } ?: set["dpad-up"] ?: return null,
-                    c.dpad != 0, x, y, size, now)
-            }
-            is Kind.Key, is Kind.ToolKey, is Kind.Drawer -> {
-                val strip = set[CAPS[if (c.light) 1 else 0][Keys.widthIndex(units)]] ?: return null
-                strip.base?.let { set[it] }?.let { still(canvas, it, x, y, size) }
-                val down = held || c.pointers.isNotEmpty() || layout.isLatched(c) || (c.kind is Kind.Drawer && layout.openDrawer === c)
-                cap(canvas, c, strip, down, x, y, size, now)
-            }
-            else -> {
-                val strip = set[STRIPS[c.id] ?: return null] ?: return null
-                strip.base?.let { set[it] }?.let { still(canvas, it, x, y, size) }
-                cap(canvas, c, strip, c.pointers.isNotEmpty(), x, y, size, now)
-            }
+        val kind = c.kind
+        return when {
+            kind.cap -> drawCap(canvas, set, c, x, y, size, now, pressed, units)
+            kind is Kind.Trackpad -> drawStill(canvas, set.getOrLoad("trackpad-k") ?: set.getOrLoad("trackpad"), x, y, size)
+            kind.isRightStick && box -> drawStill(canvas, set.getOrLoad("trackpad"), x, y, size)
+            kind is Kind.Stick || kind is Kind.KeyStick -> drawStick(canvas, set, c, x, y, size, now, pressed)
+            kind is Kind.Dpad -> drawDpad(canvas, set, c, x, y, size, now)
+            else -> drawButton(canvas, set, c, x, y, size, now, pressed)
         }
     }
 
-    fun hasCap(light: Boolean, units: Float) = sprites?.get(CAPS[if (light) 1 else 0][Keys.widthIndex(units)]) != null
-
-    fun plainCap(canvas: Canvas, light: Boolean, units: Float, x: Float, y: Float, size: Float): Boolean {
-        val strip = sprites?.get(CAPS[if (light) 1 else 0][Keys.widthIndex(units)]) ?: return false
-        still(canvas, strip, x, y, size)
-        return true
+    private fun drawStick(canvas: Canvas, set: SpriteSet, c: Control, x: Float, y: Float, size: Float, now: Long,
+                          pressed: Boolean): Drawn {
+        val right = c.kind.isRightStick
+        val keyStick = c.kind is Kind.KeyStick
+        val base = (if (keyStick) set.getOrLoad("stick-base-k") else null) ?: set.getOrLoad("stick-base")
+            ?: return Drawn.NONE
+        val own = when {
+            right -> set.getOrLoad("stick-knob-r")
+            keyStick -> set.getOrLoad("stick-knob-k")
+            else -> null
+        }
+        val knob = own ?: set.getOrLoad("stick-knob") ?: return Drawn.NONE
+        val held = pressed && !c.originX.isNaN()
+        still(canvas, base, if (held) c.originX else x, if (held) c.originY else y, size)
+        val click = if (right) PadButton.RIGHT_STICK else PadButton.LEFT_STICK
+        return drawStrip(canvas, c, knob, clicked(click), if (held) c.knobX else x, if (held) c.knobY else y, size, now)
     }
+
+    private fun drawDpad(canvas: Canvas, set: SpriteSet, c: Control, x: Float, y: Float, size: Float, now: Long): Drawn {
+        val base = set.getOrLoad("dpad-base") ?: return Drawn.NONE
+        still(canvas, base, x, y, size)
+        // A diagonal may still be loading (ControlSprites.LATER).
+        val strip = dpadStrip(c.dpad)?.let { set.getOrLoad(it) }
+            ?: dpadStrip(c.dpad and (DpadDir.UP.bit or DpadDir.DOWN.bit))?.let { set.getOrLoad(it) }
+            ?: moves[c]?.strip?.takeUnless { it.bitmap.isRecycled }
+            ?: set.getOrLoad("dpad-up")
+            ?: return Drawn.NONE
+        return drawStrip(canvas, c, strip, c.dpad != 0, x, y, size, now)
+    }
+
+    private fun drawCap(canvas: Canvas, set: SpriteSet, c: Control, x: Float, y: Float, size: Float, now: Long,
+                        pressed: Boolean, units: Float): Drawn {
+        val strip = set.getOrLoad(capName(c.light, units)) ?: return Drawn.NONE
+        drawBase(canvas, set, strip, x, y, size)
+        return drawStrip(canvas, c, strip, pressed, x, y, size, now)
+    }
+
+    private fun drawButton(canvas: Canvas, set: SpriteSet, c: Control, x: Float, y: Float, size: Float, now: Long,
+                           pressed: Boolean): Drawn {
+        val name = STRIPS[c.id] ?: return Drawn.NONE
+        val strip = set.getOrLoad(name) ?: return Drawn.NONE
+        drawBase(canvas, set, strip, x, y, size)
+        return drawStrip(canvas, c, strip, pressed, x, y, size, now)
+    }
+
+    private fun drawBase(canvas: Canvas, set: SpriteSet, strip: Sprite, x: Float, y: Float, size: Float) {
+        val base = strip.base?.let { set.getOrLoad(it) } ?: return
+        still(canvas, base, x, y, size)
+    }
+
+    private fun drawStill(canvas: Canvas, sprite: Sprite?, x: Float, y: Float, size: Float): Drawn {
+        if (sprite == null) return Drawn.NONE
+        still(canvas, sprite, x, y, size)
+        return Drawn.STILL
+    }
+
+    fun hasCap(light: Boolean, units: Float) = sprites?.getOrLoad(capName(light, units)) != null
+
+    fun plainCap(canvas: Canvas, light: Boolean, units: Float, x: Float, y: Float, size: Float): Drawn =
+        drawStill(canvas, sprites?.getOrLoad(capName(light, units)), x, y, size)
+
+    private fun capName(light: Boolean, units: Float) = CAPS[if (light) 1 else 0][Keys.widthIndex(units)]
 
     private fun clicked(button: PadButton): Boolean {
         val controls = layout.shownControls
@@ -92,15 +116,15 @@ class SpritePainter(private val layout: PadLayout) {
         canvas.drawBitmap(s.bitmap, src, dst, paint)
     }
 
-    fun drawToolbar(canvas: Canvas, tools: List<Tool>, held: Array<Tool?>, adding: Boolean, left: Float, top: Float,
-                    key: Float, now: Long): Boolean? {
-        val set = sprites ?: return null
-        val row = set.toolbar ?: return null
-        val start = set[row.optString("left")] ?: return null
-        val middle = set[row.optString("middle")] ?: return null
-        val end = set[row.optString("right")] ?: return null
+    fun drawToolbar(canvas: Canvas, tools: List<Tool>, down: BooleanArray, left: Float, top: Float, key: Float,
+                    now: Long): Drawn {
+        val set = sprites ?: return Drawn.NONE
+        val row = set.toolbar ?: return Drawn.NONE
+        val start = set.getOrLoad(row.optString("left")) ?: return Drawn.NONE
+        val middle = set.getOrLoad(row.optString("middle")) ?: return Drawn.NONE
+        val end = set.getOrLoad(row.optString("right")) ?: return Drawn.NONE
         // A key may still be loading (ControlSprites.LATER).
-        for (i in tools.indices) if (set[TOOL_STRIPS.getValue(tools[i])] == null) return null
+        for (i in tools.indices) if (set.getOrLoad(TOOL_STRIPS.getValue(tools[i])) == null) return Drawn.NONE
         val keySize = row.getDouble("keySize").toFloat()
         val k = key / keySize
         var x = left - (row.getDouble("firstKeyX").toFloat() - keySize / 2) * k
@@ -111,11 +135,11 @@ class SpritePainter(private val layout: PadLayout) {
         var moving = false
         for (i in tools.indices) {
             val tool = tools[i]
-            val strip = set[TOOL_STRIPS.getValue(tool)] ?: continue
-            val down = tool in held || (tool == Tool.ADD && adding)
-            if (cap(canvas, tool, strip, down, left + i * key + key / 2, top + key / 2, key, now)) moving = true
+            val strip = set.getOrLoad(TOOL_STRIPS.getValue(tool)) ?: continue
+            val drawn = drawStrip(canvas, tool, strip, down[i], left + i * key + key / 2, top + key / 2, key, now)
+            if (drawn == Drawn.MOVING) moving = true
         }
-        return moving
+        return if (moving) Drawn.MOVING else Drawn.STILL
     }
 
     private fun piece(canvas: Canvas, s: Sprite, x: Float, y: Float, k: Float): Float {
@@ -126,8 +150,8 @@ class SpritePainter(private val layout: PadLayout) {
         return x + w
     }
 
-    private fun cap(canvas: Canvas, key: Any, s: Sprite, down: Boolean, x: Float, y: Float, size: Float,
-                    now: Long): Boolean {
+    private fun drawStrip(canvas: Canvas, key: Any, s: Sprite, down: Boolean, x: Float, y: Float, size: Float,
+                          now: Long): Drawn {
         val move = moves.getOrPut(key) { Move() }
         if (down) {
             if (!move.down) move.start(Phase.PRESS, 0, now)
@@ -161,7 +185,7 @@ class SpritePainter(private val layout: PadLayout) {
             Phase.REST -> moving = false
         }
         frame(canvas, strip, index, x, y, size)
-        return moving
+        return if (moving) Drawn.MOVING else Drawn.STILL
     }
 
     private enum class Phase { REST, PRESS, HELD, UNPRESS, RELEASE }

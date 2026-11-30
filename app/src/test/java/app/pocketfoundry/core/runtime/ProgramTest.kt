@@ -13,6 +13,13 @@ class ProgramTest {
         assertNull(Program.Exit(1).signal)
     }
 
+    @Test fun `the game's signals and the app's are named alike`() {
+        assertEquals("255", Program.Exit(255).toString())
+        assertEquals("139, killed by SIGSEGV", Program.Exit(139).toString())
+        assertEquals("SIGKILL", Program.signalName(9))
+        assertEquals("signal 5", Program.signalName(5))
+    }
+
     @Test fun `east of UTC is a negative POSIX offset`() {
         assertEquals("UTC-02:00", Program.posixTimeZone(120))
     }

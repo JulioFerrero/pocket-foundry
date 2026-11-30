@@ -157,9 +157,11 @@ fun gamepads(context: Context) = devices(context).filter(::isGamepad)
 
 fun gamepadConnected(context: Context) = gamepads(context).any()
 
-fun gamepadVibrator(context: Context): Vibrator? = gamepads(context)
-    .map { if (Build.VERSION.SDK_INT >= 31) it.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") it.vibrator }
-    .firstOrNull { it.hasVibrator() }
+fun gamepadVibrator(context: Context): Vibrator? = gamepads(context).map(::vibrator).firstOrNull { it.hasVibrator() }
+
+private fun vibrator(device: InputDevice): Vibrator =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) device.vibratorManager.defaultVibrator
+    else @Suppress("DEPRECATION") device.vibrator
 
 fun keyboardConnected(context: Context) = devices(context).any {
     !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC

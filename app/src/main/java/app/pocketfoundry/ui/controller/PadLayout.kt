@@ -9,7 +9,6 @@ import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.floats
 import app.pocketfoundry.ui.kit.dp
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -18,6 +17,8 @@ import kotlin.math.roundToInt
 
 class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     private val prefs = context.getSharedPreferences(SavedLayout.PREFS, Context.MODE_PRIVATE)
+    private val savedKey = if (keysMode) KEYS_KEY else LAYOUT_KEY
+    private val snapshotKey = if (keysMode) SavedLayout.SNAPSHOT_KEYS else SavedLayout.SNAPSHOT_PAD
 
     private val sets = LinkedHashMap<String, MutableList<Control>>()
     private val ownTitles = LinkedHashMap<String, String>()
@@ -25,22 +26,20 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         private set
     val allControls: List<Control> get() = sets.getValue(set)
     val setKeys get() = sets.keys.toList()
+    var onSwitch: ((String) -> Unit)? = null
 
-    init {
-        if (keysMode) KeySets.BUILT_IN.keys.forEach { sets[it] = keys(it) }
-        else sets[KeySets.PAD] = defaultControls().toMutableList()
-    }
     var shownControls = emptyList<Control>()
         private set
     var drawerKeys = emptyList<Control>()
         private set
     var openDrawer: Control? = null
         private set
+    val drawerPanel = RectF()
+    val keypad get() = drawerKeys.none(::captioned)
     var keyOut: KeyOut? = null
     val gestures = GestureSends()
     /** One set's Shift and another's are the same key. */
     private val latched = HashSet<String>()
-    val drawerPanel = RectF()
     /** See-through keycaps show the game's ground on them. */
     private val defaultOpacity = if (keysMode) 1f else DEFAULT_OPACITY
     var opacity = defaultOpacity
@@ -56,6 +55,12 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     var frame = 0f
         private set
     private val frameWidth get() = frame * FRAME_ASPECT
+    private val point = PointF()
+
+    init {
+        if (keysMode) KeySets.BUILT_IN.keys.forEach { sets[it] = catalogKeys(it) }
+        else sets[KeySets.PAD] = defaultControls().toMutableList()
+    }
 
     fun resize(width: Int, height: Int) {
         this.width = width
@@ -72,7 +77,8 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         placeDrawer()
     }
 
-    private fun keys(set: String) = Keys.controls(set, trackpad = Settings(context).touch == Settings.BOX).toMutableList()
+    private fun catalogKeys(set: String) =
+        Keys.controls(set, trackpad = Settings(context).touch == Settings.BOX).toMutableList()
 
     fun switchTo(target: String) {
         if (target == set || target !in sets) return
@@ -81,8 +87,6 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         refreshShown()
         onSwitch?.invoke(target)
     }
-
-    var onSwitch: ((String) -> Unit)? = null
 
     fun toggleDrawer(drawer: Control) = if (openDrawer === drawer) closeDrawer() else showDrawer(drawer)
 
@@ -100,18 +104,16 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun isOwnSet(set: String) = set in ownTitles
 
-    fun label(c: Control) = if (c.kind == Kind.Key && c.codes.isEmpty()) c.shows?.let(::title).orEmpty() else c.label
+    fun label(c: Control) = if (c.kind is Kind.Key && c.codes.isEmpty()) c.shows?.let(::title).orEmpty() else c.label
 
     fun captioned(c: Control) =
-        c.name.isNotEmpty() && (c.name != label(c) || c.kind == Kind.Key && KeyNames.sign(c.codes) != null)
-
-    val keypad get() = drawerKeys.none(::captioned)
+        c.name.isNotEmpty() && (c.name != label(c) || c.kind is Kind.Key && KeyNames.sign(c.codes) != null)
 
     fun newSet(): String {
         val n = (ownTitles.keys.mapNotNull { it.removePrefix(KeySets.OWN).toIntOrNull() }.maxOrNull() ?: 0) + 1
         val key = KeySets.OWN + n
         ownTitles[key] = "Set ${KeySets.BUILT_IN.size + n}"
-        sets[key] = keys(key)
+        sets[key] = catalogKeys(key)
         switchTo(key)
         // Esc would open Factorio's menu too.
         addOwn(IntArray(0), 2f, KeySets.GAME).apply {
@@ -152,6 +154,9 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     }
 
     fun isLatched(c: Control) = c.latch && c.id in latched
+
+    fun isDown(c: Control, held: Boolean = false) =
+        held || c.pointers.isNotEmpty() || isLatched(c) || c.kind is Kind.Drawer && openDrawer === c
 
     fun toggleLatched(c: Control): Boolean = if (latched.remove(c.id)) false else latched.add(c.id)
 
@@ -244,40 +249,39 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun load() {
         if (!keysMode) moveOldLayout()
-        val saved = prefs.getString(if (keysMode) KEYS_KEY else LAYOUT_KEY, null) ?: return refreshShown()
+        val saved = prefs.getString(savedKey, null) ?: return refreshShown()
         try {
             val json = JSONObject(saved)
-            val apply = if (keysMode) {
-                val each = json.optJSONObject("sets") ?: JSONObject()
-                val own = json.optJSONArray("own sets") ?: JSONArray()
-                val titles = (0 until own.length()).map { own.getJSONObject(it) }
-                    .associate { it.getString("key") to it.getString("title") }
-                require(titles.keys.all { it.startsWith(KeySets.OWN) }) { "own sets: ${titles.keys}" }
-                val lists = sets.keys.associateWith { sets.getValue(it) } +
-                    titles.keys.associateWith(::keys)
-                val reads = lists.map { (key, controls) -> each.optJSONObject(key)?.let { LayoutJson.read(it, controls) } }
-                val gestureRead = gestures.read(json.optJSONObject("gestures"))
-                ({
-                    for (gone in ownTitles.keys - titles.keys) sets.remove(gone)
-                    ownTitles.clear()
-                    for ((key, title) in titles) {
-                        ownTitles[key] = title
-                        sets[key] = lists.getValue(key)
-                    }
-                    if (set !in sets) set = KeySets.GAME
-                    reads.forEach { it?.invoke() }
-                    gestureRead()
-                })
-            } else LayoutJson.read(json, sets.getValue(KeySets.PAD))
-            opacity = json.optDouble("opacity", defaultOpacity.toDouble()).toFloat()
-            hidden = json.optBoolean("hidden", false)
-            counter = json.optJSONArray("counter")?.floats()?.takeIf { it.size == 2 }?.let { PointF(it[0], it[1]) }
-            counterScale = json.optDouble("counterScale", 1.0).toFloat()
+            val apply = if (keysMode) readSets(json) else LayoutJson.read(json, sets.getValue(KeySets.PAD))
+            readCommon(json)
             apply()
         } catch (e: Exception) {
             Log.w(TAG, "The saved controller layout is unreadable: $saved", e)
         }
         refreshShown()
+    }
+
+    private fun readSets(json: JSONObject): () -> Unit {
+        val titles = LayoutJson.readOwnTitles(json)
+        val lists = sets + titles.keys.associateWith(::catalogKeys)
+        val read = LayoutJson.readSets(json, lists, gestures)
+        return {
+            for (gone in ownTitles.keys - titles.keys) sets.remove(gone)
+            ownTitles.clear()
+            for ((key, title) in titles) {
+                ownTitles[key] = title
+                sets[key] = lists.getValue(key)
+            }
+            if (set !in sets) set = KeySets.GAME
+            read()
+        }
+    }
+
+    private fun readCommon(json: JSONObject) {
+        opacity = json.optDouble("opacity", defaultOpacity.toDouble()).toFloat()
+        hidden = json.optBoolean("hidden", false)
+        counter = json.optJSONArray("counter")?.floats()?.takeIf { it.size == 2 }?.let { PointF(it[0], it[1]) }
+        counterScale = json.optDouble("counterScale", 1.0).toFloat()
     }
 
     private fun moveOldLayout() {
@@ -294,41 +298,23 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     }
 
     fun save() {
-        val json = if (keysMode) {
-            val each = JSONObject()
-            for ((key, controls) in sets) LayoutJson.write(controls).takeIf { it.length() > 0 }?.let { each.put(key, it) }
-            val own = JSONArray(ownTitles.map { (key, title) -> JSONObject().put("key", key).put("title", title) })
-            JSONObject().put("sets", each).apply {
-                if (own.length() > 0) put("own sets", own)
-                gestures.write()?.let { put("gestures", it) }
-            }
-        } else LayoutJson.write(allControls).apply { if (!has("controls")) put("controls", JSONObject()) }
-        json.put("opacity", opacity.toDouble()).put("hidden", hidden)
-        counter?.let { json.put("counter", JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
-        if (counterScale != 1f) json.put("counterScale", counterScale.toDouble())
-        prefs.edit().putString(if (keysMode) KEYS_KEY else LAYOUT_KEY, json.toString()).apply()
+        val json = if (keysMode) LayoutJson.writeSets(sets, ownTitles, gestures) else LayoutJson.writePad(allControls)
+        LayoutJson.putCommon(json, this)
+        prefs.edit().putString(savedKey, json.toString()).apply()
         writeSnapshot()
     }
 
     private fun writeSnapshot() {
         if (width == 0 || frame == 0f) return
-        val pixels = { c: Control ->
-            intArrayOf(cx(c).roundToInt(), cy(c).roundToInt(), (2 * halfWidth(c)).roundToInt(), (2 * radius(c)).roundToInt())
-        }
-        val json = if (keysMode) {
-            val each = JSONObject()
-            for ((key, controls) in sets) each.put(key, LayoutJson.snapshot(controls, pixels).put("title", title(key)))
-            val sends = JSONObject()
-            for (gesture in Gesture.entries) sends.put(gesture.id, KeyNames.label(gestures[gesture]))
-            JSONObject().put("sets", each).put("gestures", sends)
-        } else LayoutJson.snapshot(allControls, pixels)
-        json.put("screen", JSONArray(listOf(width, height))).put("frame", frame.roundToInt())
-            .put("opacity", opacity.toDouble()).put("hidden", hidden)
-        counter?.let { json.put("counter", JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
-        if (counterScale != 1f) json.put("counterScale", counterScale.toDouble())
-        prefs.edit().putString(if (keysMode) SavedLayout.SNAPSHOT_KEYS else SavedLayout.SNAPSHOT_PAD, json.toString())
-            .apply()
+        val json = if (keysMode) LayoutJson.snapshotSets(sets, ::title, gestures, ::pixels)
+                   else LayoutJson.snapshot(allControls, ::pixels)
+        LayoutJson.putScreen(json, this)
+        LayoutJson.putCommon(json, this)
+        prefs.edit().putString(snapshotKey, json.toString()).apply()
     }
+
+    private fun pixels(c: Control) =
+        intArrayOf(cx(c).roundToInt(), cy(c).roundToInt(), (2 * halfWidth(c)).roundToInt(), (2 * radius(c)).roundToInt())
 
     private companion object {
         const val LAYOUT_KEY = SavedLayout.PAD
@@ -350,5 +336,4 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         const val KEYPAD_PITCH = 2.12f
         const val DRAWER_REACH = 1.2f
     }
-    private val point = PointF()
 }

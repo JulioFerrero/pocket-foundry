@@ -40,38 +40,56 @@ object DriverImport {
     private const val MOBILEGLUES_SHIM = "libmgx11.so"
     private const val CATALOG = "catalog"
 
+    private class Kept(val folder: File, val info: JSONObject) {
+        val entry = info.optJSONObject(CATALOG)?.let { runCatching { Catalog.Entry(it) }.getOrNull() }
+    }
+
+    private class Listing(val drivers: File, val kept: List<Kept>)
+
+    @Volatile private var listing: Listing? = null
+    private val listingLock = Any()
+    private val stagingLock = Any()
+
     fun folder(paths: Paths, id: String) = File(paths.drivers, id)
 
     fun icd(paths: Paths, id: String) = File(folder(paths, id), ICD)
 
-    fun has(paths: Paths, id: String) = File(folder(paths, id), INFO).exists()
+    fun remove(paths: Paths, id: String) {
+        folder(paths, id).deleteRecursively()
+        forget()
+    }
 
-    fun remove(paths: Paths, id: String) = folder(paths, id).deleteRecursively()
-
-    fun all(paths: Paths): List<Drivers.Driver> = infos(paths).mapNotNull { (folder, info) ->
+    fun all(paths: Paths): List<Drivers.Driver> = kept(paths).mapNotNull { kept ->
+        val info = kept.info
         if (info.has(CATALOG)) return@mapNotNull null
         // "detail" is "Imported · <file>" in drivers imported before 0.8.18.
-        Drivers.Driver(folder.name, info.getString("name"), Drivers.Origin.IMPORTED,
+        Drivers.Driver(kept.folder.name, info.getString("name"), Drivers.Origin.IMPORTED,
                        info.optString("file").ifEmpty { info.optString("detail").substringAfter(" · ") })
     }
 
-    fun downloaded(paths: Paths): List<Catalog.Entry> = infos(paths).mapNotNull { (_, info) ->
-        info.optJSONObject(CATALOG)?.let { runCatching { Catalog.Entry(it) }.getOrNull() }
+    fun downloaded(paths: Paths): List<Catalog.Entry> = kept(paths).mapNotNull { it.entry }
+
+    fun downloaded(paths: Paths, id: String): Catalog.Entry? = kept(paths).firstOrNull { it.folder.name == id }?.entry
+
+    private fun kept(paths: Paths): List<Kept> {
+        listing?.takeIf { it.drivers == paths.drivers }?.let { return it.kept }
+        return synchronized(listingLock) {
+            listing?.takeIf { it.drivers == paths.drivers }?.kept
+                ?: read(paths).also { listing = Listing(paths.drivers, it) }
+        }
     }
 
-    fun downloaded(paths: Paths, id: String): Catalog.Entry? = runCatching {
-        JSONObject(File(folder(paths, id), INFO).readText()).optJSONObject(CATALOG)?.let { Catalog.Entry(it) }
-    }.getOrNull()
-
-    private fun infos(paths: Paths): List<Pair<File, JSONObject>> =
+    private fun read(paths: Paths): List<Kept> =
         paths.drivers.listFiles().orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { folder ->
             try {
-                folder to JSONObject(File(folder, INFO).readText())
+                Kept(folder, JSONObject(File(folder, INFO).readText()))
             } catch (e: Exception) {
                 Log.w(TAG, "Not a driver: $folder", e)
                 null
             }
         }
+
+    private fun forget() = synchronized(listingLock) { listing = null }
 
     fun download(context: Context, entry: Catalog.Entry, onPercent: (Int) -> Unit) {
         val archive = File(context.cacheDir, "driver-${entry.id}")
@@ -85,8 +103,7 @@ object DriverImport {
 
     fun install(context: Context, entry: Catalog.Entry, archive: File) {
         val paths = Paths(context)
-        val staging = paths.driverStaging.apply { deleteRecursively(); mkdirs() }
-        try {
+        staged(paths) { staging ->
             if (archive.sha256() != entry.sha256) throw IOException("the package doesn't match its entry")
             val icd = BufferedInputStream(archive.inputStream()).use { unpack(it, staging, archive.name) }
             val libraries = staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
@@ -97,22 +114,19 @@ object DriverImport {
                     ?: throw IOException("no Vulkan driver in the download")
                 keep(entry.id, info, libraries, library, icd, paths)
             }
-        } finally {
-            staging.deleteRecursively()
         }
     }
 
     fun import(context: Context, uri: Uri): Drivers.Driver {
         val paths = Paths(context)
         Runtime.prepare(context)
-        val staging = paths.driverStaging.apply { deleteRecursively(); mkdirs() }
-        try {
+        return staged(paths) { staging ->
             val fileName = Uris.displayName(context, uri)
             val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
             val icd = BufferedInputStream(input).use { unpack(it, staging, fileName) }
             val libraries = staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
             if (libraries.any { it.name == MOBILEGLUES } && libraries.any { it.name == MOBILEGLUES_SHIM })
-                return keepMobileGlues(paths, libraries, fileName)
+                return@staged keepMobileGlues(paths, libraries, fileName)
             val named = icd?.optString("library_path")?.substringAfterLast('/')
             val library = libraries.firstOrNull { it.name == named }
                 ?: libraries.singleOrNull { it.name.startsWith("libvulkan_") }
@@ -126,9 +140,17 @@ object DriverImport {
             val id = driverId(kind, version, library.sha256())
             val driver = Drivers.Driver(id, "$kind $version", Drivers.Origin.IMPORTED, fileName ?: "driver")
             keep(id, JSONObject().put("name", driver.name).put("file", driver.note), libraries, library, icd, paths)
-            return driver
+            driver
+        }
+    }
+
+    private fun <T> staged(paths: Paths, work: (File) -> T): T = synchronized(stagingLock) {
+        val staging = paths.driverStaging.apply { deleteRecursively(); mkdirs() }
+        try {
+            work(staging)
         } finally {
             staging.deleteRecursively()
+            forget()
         }
     }
 

@@ -2,7 +2,7 @@ package app.pocketfoundry.core.stats
 
 import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.game.FrameRate
-import app.pocketfoundry.core.logs.MemoryWatch
+import app.pocketfoundry.core.system.KernelFiles
 import java.io.File
 
 interface StatsSource {
@@ -44,38 +44,59 @@ class StatsSampler(
     override fun tick(nowNs: Long) {
         val sample = frames.sample()
         rate.add(sample, nowNs)
-        val drawing = sample != null && nowNs - sample.swappedNs < STALE_NS
         val pid = gamePid()
-        val status = if (Stat.RAM in stats && pid != null) MemoryWatch.read(File("/proc/$pid/status")) else emptyMap()
-        if (Stat.RAM in stats) {
-            val phone = MemoryWatch.read(File("/proc/meminfo"))
-            phone["MemTotal"]?.let { phoneTotalMb = it / 1024f }
-            phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
-        }
-        if (Stat.TEMP in stats && ticks % EVERY_FOUR_SECONDS == 0L) lastTemperature = temperature()
-        // Reading every thread's file takes a few milliseconds for a game's hundred threads.
-        if (Stat.CORES in stats && ticks % EVERY_SECOND == 0L) loads = pid?.let { coreLoad.add(CoreLoad.read(it), nowNs) }
-        if (Stat.CLOCK in stats) clocks = cores.clocks()
-        for (stat in stats) {
-            val value = when (stat) {
-                Stat.FPS -> if (sample != null) rate.current else null
-                Stat.FRAME -> sample?.longestFrameUs?.takeIf { drawing && it > 0 }?.let { it / 1000f }
-                Stat.CPU -> cpu.add(pid?.let { readStat(it) }, nowNs)
-                Stat.CORES -> loads?.maxOrNull()
-                Stat.CLOCK -> clocks?.maxOrNull()?.takeIf { it > 0 }?.let { it / 1e6f }
-                Stat.RAM -> status["VmRSS"]?.let { it / 1024f }
-                Stat.GPU -> if (pid != null) gpuLoad?.read() else null
-                Stat.TEMP -> lastTemperature
-            }
-            values[stat] = value
-            if (value != null) {
-                histories.getOrPut(stat) { ArrayDeque() }.apply {
-                    addLast(value)
-                    while (size > FrameRate.SAMPLES) removeFirst()
-                }
-            }
-        }
+        for (stat in stats) record(stat, read(stat, sample, pid, nowNs))
         ticks++
+    }
+
+    private fun read(stat: Stat, sample: FrameCounter.Sample?, pid: Int?, nowNs: Long): Float? = when (stat) {
+        Stat.FPS -> if (sample != null) rate.current else null
+        Stat.FRAME -> longestFrameMs(sample, nowNs)
+        Stat.CPU -> cpu.add(pid?.let(::readStat), nowNs)
+        Stat.CORES -> busiestCore(pid, nowNs)
+        Stat.CLOCK -> fastestClockGhz()
+        Stat.RAM -> gameMb(pid)
+        Stat.GPU -> if (pid != null) gpuLoad?.read() else null
+        Stat.TEMP -> batteryCelsius()
+    }
+
+    private fun record(stat: Stat, value: Float?) {
+        values[stat] = value
+        if (value == null) return
+        histories.getOrPut(stat) { ArrayDeque() }.apply {
+            addLast(value)
+            while (size > FrameRate.SAMPLES) removeFirst()
+        }
+    }
+
+    private fun longestFrameMs(sample: FrameCounter.Sample?, nowNs: Long): Float? {
+        val drawing = sample != null && nowNs - sample.swappedNs < STALE_NS
+        return sample?.longestFrameUs?.takeIf { drawing && it > 0 }?.let { it / 1000f }
+    }
+
+    private fun busiestCore(pid: Int?, nowNs: Long): Float? {
+        // Reading every thread's file takes a few milliseconds for a game's hundred threads.
+        if (ticks % EVERY_SECOND == 0L) loads = pid?.let { coreLoad.add(CoreLoad.read(it), nowNs) }
+        return loads?.maxOrNull()
+    }
+
+    private fun fastestClockGhz(): Float? {
+        val now = cores.clocks()
+        clocks = now
+        return now.maxOrNull()?.takeIf { it > 0 }?.let { it / 1e6f }
+    }
+
+    private fun gameMb(pid: Int?): Float? {
+        val phone = KernelFiles.keyValues(File("/proc/meminfo"))
+        phone["MemTotal"]?.let { phoneTotalMb = it / 1024f }
+        phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
+        val game = pid?.let { KernelFiles.keyValues(File("/proc/$it/status")) }
+        return game?.get("VmRSS")?.let { it / 1024f }
+    }
+
+    private fun batteryCelsius(): Float? {
+        if (ticks % EVERY_FOUR_SECONDS == 0L) lastTemperature = temperature()
+        return lastTemperature
     }
 
     override fun rows(): List<Row> = stats.map { stat ->

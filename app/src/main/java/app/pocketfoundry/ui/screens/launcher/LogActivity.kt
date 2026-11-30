@@ -1,6 +1,5 @@
 package app.pocketfoundry.ui.screens.launcher
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
@@ -11,20 +10,17 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.StyleSpan
 import android.util.Log
-import android.view.Gravity
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.Settings
@@ -63,11 +59,13 @@ import app.pocketfoundry.ui.kit.pad
 import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.padForCutout
 import app.pocketfoundry.ui.kit.edgeToEdge
+import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.stack
+import app.pocketfoundry.ui.kit.textField
 import java.io.File
 import kotlin.concurrent.thread
 
-class LogActivity : Activity() {
+class LogActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         scaleUi(base)
@@ -116,6 +114,7 @@ class LogActivity : Activity() {
             padForCutout()
             add(panel, start = 24, top = 24, end = 24, bottom = 24)
         })
+        onBack(::closeDialog)
     }
 
     override fun onResume() {
@@ -130,18 +129,14 @@ class LogActivity : Activity() {
     }
 
     private val lastGame: String?
-        get() = Session.lastGame?.let { ending ->
-            ending.closedBy ?: ending.failure?.let {
-                GameEnding.sentence(Drivers.name(this, ending.driver), it, ending.stage)
-            } ?: ending.gameError
-        }
+        get() = Session.lastGame?.let { GameEnding.describe(this, it) }
 
     private val host by lazy { DialogHost(this) {} }
 
     private fun report() {
         load()
-        val what = field("What happened, in a few words", lines = 3).apply { setText(lastGame.orEmpty()) }
-        val contact = field("Email or GitHub name, if you'd like an answer (optional)", lines = 1)
+        val what = textField(this, "What happened, in a few words", lines = 3).apply { setText(lastGame.orEmpty()) }
+        val contact = textField(this, "Email or GitHub name, if you'd like an answer (optional)")
         val status = label(this, "", 13f, Factorio.MUTED)
         val github = button(this, "GitHub") {
             host.close()
@@ -184,25 +179,6 @@ class LogActivity : Activity() {
         }
     }
 
-    private fun field(hint: String, lines: Int) = EditText(this).apply {
-        this.hint = hint
-        textSize = 14f
-        setTextColor(Factorio.TEXT)
-        setHintTextColor(0xFF8A8580.toInt())
-        background = null
-        pad(horizontal = 8, vertical = 6)
-        if (lines > 1) {
-            minLines = lines
-            gravity = Gravity.TOP or Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        } else {
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        }
-        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-    }
-
     private fun reportOnGitHub() {
         load()
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pocket Foundry logs", shown))
@@ -222,9 +198,10 @@ class LogActivity : Activity() {
         }
     }
 
-    @Deprecated("Android's own, still the way on Android 10")
-    override fun onBackPressed() {
-        if (host.isOpen) host.close() else @Suppress("DEPRECATION") super.onBackPressed()
+    private fun closeDialog(): Boolean {
+        if (!host.isOpen) return false
+        host.close()
+        return true
     }
 
     override fun onPause() {

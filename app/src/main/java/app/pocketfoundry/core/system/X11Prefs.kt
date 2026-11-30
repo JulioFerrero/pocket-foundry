@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.view.Display
+import androidx.core.content.edit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -19,8 +20,11 @@ class X11Prefs(private val context: Context) {
 
     var resolutionScale: Int
         get() = if (prefs.contains(SCALE)) prefs.getInt(SCALE, 0) else defaultResolutionScale
-        set(scale) = prefs.edit().putString("displayResolutionMode", "scaled").putInt(SCALE, scale)
-            .putString(FILTERING, ResolutionScale.filtering(scale)).apply()
+        set(scale) = prefs.edit {
+            putString("displayResolutionMode", "scaled")
+            putInt(SCALE, scale)
+            putString(FILTERING, ResolutionScale.filtering(scale))
+        }
 
     val uiScale get() = ResolutionScale.uiScale(dpi, resolutionScale)
 
@@ -40,25 +44,29 @@ class X11Prefs(private val context: Context) {
         if (saved !in scales) resolutionScale = ResolutionScale.nearest(scales, saved)
         // Installs from before the filtering followed the scale.
         val filtering = ResolutionScale.filtering(resolutionScale)
-        if (prefs.getString(FILTERING, null) != filtering) prefs.edit().putString(FILTERING, filtering).apply()
+        if (prefs.getString(FILTERING, null) != filtering) prefs.edit { putString(FILTERING, filtering) }
         // A keyboard app that sees a hardware keyboard's keys before the game turns them into text, and the game
         // doesn't see them held (WASD). Char-based input hides the game from keyboard apps as a text field, and Chinese
         // or Japanese ones then can't compose.
         if (!prefs.getBoolean("pocketFoundryKeys", false)) {
-            prefs.edit().putBoolean("hardwareKbdScancodesWorkaround", false).putBoolean("enforceCharBasedInput", false)
-                .putBoolean("pocketFoundryKeys", true).remove("pocketFoundryCharInput").apply()
+            prefs.edit {
+                putBoolean("hardwareKbdScancodesWorkaround", false)
+                putBoolean("enforceCharBasedInput", false)
+                putBoolean("pocketFoundryKeys", true)
+                remove("pocketFoundryCharInput")
+            }
         }
         if (!prefs.getBoolean("pocketFoundryDefaults", false)) {
-            prefs.edit()
-                .putString("forceOrientation", "landscape")
-                .putBoolean("fullscreen", true)
-                .putBoolean("hideCutout", true)
-                .putBoolean("showAdditionalKbd", false)
-                .putBoolean("additionalKbdVisible", false)
-                .putString("touchMode", "3")
-                .putString("screenIdleTimeout", "never")
-                .putBoolean("pocketFoundryDefaults", true)
-                .apply()
+            prefs.edit {
+                putString("forceOrientation", "landscape")
+                putBoolean("fullscreen", true)
+                putBoolean("hideCutout", true)
+                putBoolean("showAdditionalKbd", false)
+                putBoolean("additionalKbdVisible", false)
+                putString("touchMode", "3")
+                putString("screenIdleTimeout", "never")
+                putBoolean("pocketFoundryDefaults", true)
+            }
         }
     }
 

@@ -6,15 +6,12 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
-import android.text.TextUtils
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import app.pocketfoundry.LauncherActivity
-import app.pocketfoundry.core.drivers.Catalog
-import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.game.GameEnding
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.saves.Saves
@@ -35,6 +32,7 @@ import app.pocketfoundry.ui.kit.column
 import app.pocketfoundry.ui.kit.groove
 import app.pocketfoundry.ui.kit.heading
 import app.pocketfoundry.ui.kit.label
+import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.pad
 import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.row
@@ -125,14 +123,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         if (!inGame) showRecent(Saves.all(paths).drop(1), idle)
 
         val ending = Session.lastGame?.takeIf { error == null && !inGame }
-        val failure = error ?: ending?.let {
-            val exit = it.exit ?: return@let it.closedBy
-            when {
-                it.noWindow -> driverDidntStart(it.driver)
-                it.failure != null -> driverFailed(it)
-                else -> it.gameError ?: "Factorio stopped unexpectedly (${exit.status}). See Logs."
-            }
-        }
+        val failure = error ?: ending?.let { GameEnding.describe(launcher, it, advise = true) }
         report.shown = ending?.failure != null || ending?.closedBy != null
         footerLeft.setTextColor(if (failure != null) Factorio.ERROR else Factorio.TEXT)
         footerLeft.textSize = if (failure != null) 13f else 15f
@@ -146,22 +137,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         footerRight.text = right
     }
 
-    private fun driverFailed(ending: Session.Ending): String {
-        val failure = ending.failure ?: return "The graphics driver failed. See Logs."
-        val what = GameEnding.sentence(Drivers.find(launcher, ending.driver)?.name ?: "The graphics driver",
-                                       failure, ending.stage)
-        ending.spritesLoweredTo?.let { return GameEnding.spritesLowered(what, it) }
-        val next = Drivers.chosen(launcher)
-        if (next != ending.driver) return "$what Next game: ${Drivers.name(launcher, next)}."
-        val gles = Drivers.all(launcher).firstOrNull { it.entry?.kind == Catalog.Kind.GLES && it.id != next }
-        return if (gles != null) "$what Try ${gles.name}: Settings -> Driver." else "$what See Logs."
-    }
-
-    private fun driverDidntStart(driver: String): String {
-        val next = Drivers.chosen(launcher).takeIf { it != driver } ?: return "The graphics driver didn't start. See Logs."
-        return "${Drivers.name(launcher, driver)} didn't start. Next game: ${Drivers.name(launcher, next)}."
-    }
-
     private fun showRecent(saves: List<File>, idle: Boolean) {
         recentTitle.text = if (saves.isEmpty()) "Saves" else "Recent"
         val key = saves.map(Saves::previewKey) + idle.toString()
@@ -172,10 +147,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     }
 
     private fun recentRow(save: File, idle: Boolean) = row(launcher) {
-        add(label(launcher, save.nameWithoutExtension, 14f).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }, width = 0, weight = 1f)
+        add(label(launcher, save.nameWithoutExtension, 14f).capped(1), width = 0, weight = 1f)
         add(label(launcher, whenSavedShort(launcher, save), 13f, Factorio.FAINT), start = 8)
     }.apply {
         pad(6, 3)
@@ -195,10 +167,8 @@ class HomeScreen(private val launcher: LauncherActivity) {
             Session.quit()
         }
         host.show("Quit Factorio?", 440, "Cancel", quit) {
-            add(stack(launcher, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(launcher, save?.let { "Last saved " + savedAgo(it) } ?: "Nothing has been saved yet.", 16f, weight = 600))
-                add(label(launcher, if (save != null) "Anything after that is lost." else "This game's progress is lost.", 14f, Factorio.MUTED))
-            })
+            message(save?.let { "Last saved " + savedAgo(it) } ?: "Nothing has been saved yet.",
+                    if (save != null) "Anything after that is lost." else "This game's progress is lost.")
         }
     }
 }
@@ -206,7 +176,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
 private const val RECENT_MOST = 6
 
 private class SaveCard(private val context: Context) {
-    private val name = heading(context, "", 17f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val name = heading(context, "", 17f).capped(1)
     private val time = label(context, "", 13f, Factorio.MUTED)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val frame = stack(context, Frame.SHALLOW) { add(image, height = 118) }

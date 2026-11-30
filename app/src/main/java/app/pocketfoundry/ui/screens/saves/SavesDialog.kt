@@ -1,43 +1,37 @@
 package app.pocketfoundry.ui.screens.saves
 
-import android.graphics.Color
 import android.net.Uri
-import android.text.TextUtils
 import android.text.format.Formatter
-import android.view.Gravity
-import android.view.View
 import android.widget.ImageView
-import android.widget.ScrollView
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.Arrow
-import app.pocketfoundry.ui.kit.ButtonDrawable
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.SelectableList
 import app.pocketfoundry.ui.kit.Tone
-import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
+import app.pocketfoundry.ui.kit.dialogWidth
 import app.pocketfoundry.ui.kit.heading
-import app.pocketfoundry.ui.kit.keepScrollBar
 import app.pocketfoundry.ui.kit.label
-import app.pocketfoundry.ui.kit.pad
-import app.pocketfoundry.ui.kit.row
-import app.pocketfoundry.ui.kit.screenWidthDp
+import app.pocketfoundry.ui.kit.listAndDetails
+import app.pocketfoundry.ui.kit.message
+import app.pocketfoundry.ui.kit.say
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
+import app.pocketfoundry.ui.kit.statusLine
 import java.io.File
 
 class SavesDialog(private val launcher: LauncherActivity) {
     private val host = launcher.host
     private val paths = Paths(launcher)
-    private val list = stack(launcher, Frame.DEEP, padding = LIST_PADDING, gap = ROW_GAP)
-    private var rows = emptyMap<File, View>()
+    private val list = SelectableList<File>(launcher, ROW_PAD, ::view)
     private var viewing: File? = null
 
     private val name = heading(launcher, "", 20f).capped(1)
@@ -46,7 +40,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
     private val picture = stack(launcher, Frame.SHALLOW) { add(image, height = MATCH) }
     private val noPicture = label(launcher, "This save has no picture.", 14f, Factorio.FAINT)
     private var pictureOf: String? = null
-    private val status = label(launcher, "", 14f, Factorio.MUTED).capped(2)
+    private val status = statusLine(launcher)
 
     private val importButton = button(launcher, "Import") {
         launcher.pickFiles(Saves.MIME_TYPES, multiple = true) { if (host.isOpen) import(it) }
@@ -59,21 +53,15 @@ class SavesDialog(private val launcher: LauncherActivity) {
     private val loadButton = button(launcher, "Load", Tone.GREEN, Arrow.RIGHT) { viewing?.let(::load) }
 
     fun show(select: File? = null) {
-        host.show("Saves", minOf(WIDTH, launcher.screenWidthDp - MARGIN), "Close", importButton, exportButton,
-                  deleteButton, benchmarkButton, loadButton) {
-            add(row(launcher, Gravity.TOP) {
-                add(ScrollView(launcher).apply {
-                    isFillViewport = true
-                    keepScrollBar()
-                    addView(list)
-                }, LIST_WIDTH, MATCH)
-                add(stack(launcher, Frame.DEEP, padding = 10, gap = 4) {
-                    add(name)
-                    add(facts)
-                    add(picture, height = 0, weight = 1f, top = 6)
-                    add(noPicture, top = 6)
-                }, 0, MATCH, weight = 1f, start = 8)
-            }, height = PANES_HEIGHT, weight = 1f)
+        val details = stack(launcher, Frame.DEEP, padding = 10, gap = 4) {
+            add(name)
+            add(facts)
+            add(picture, height = 0, weight = 1f, top = 6)
+            add(noPicture, top = 6)
+        }
+        host.show("Saves", launcher.dialogWidth(WIDTH), "Close", importButton, exportButton, deleteButton,
+                  benchmarkButton, loadButton) {
+            listAndDetails(list, LIST_WIDTH, details, PANES_HEIGHT)
             add(status)
         }
         status.shown = false
@@ -82,30 +70,17 @@ class SavesDialog(private val launcher: LauncherActivity) {
 
     private fun listSaves(select: File? = viewing) {
         val saves = Saves.all(paths)
-        list.removeAllViews()
-        if (saves.isEmpty()) list.add(label(launcher, "No saves yet. Import brings in saves from elsewhere.", 14f,
-                                            Factorio.MUTED), start = 6, top = 6)
-        rows = saves.associateWith { save -> list.add(saveRow(save)) }
-        view(select?.takeIf { it in rows } ?: saves.firstOrNull())
-    }
-
-    private fun saveRow(save: File) = row(launcher) {
-        add(label(launcher, save.nameWithoutExtension, 15f, Color.BLACK, 600).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }, 0, WRAP, weight = 1f)
-        add(label(launcher, whenSavedShort(launcher, save), 13f, ROW_NOTE, 600), start = 8)
-    }.apply {
-        background = ButtonDrawable(launcher, Tone.GREY)
-        isClickable = true
-        isFocusable = true
-        pad(ROW_SIDE, ROW_PAD)
-        setOnClickListener { view(save) }
+        list.clear()
+        if (saves.isEmpty()) list.addNote("No saves yet. Import brings in saves from elsewhere.")
+        for (save in saves) {
+            list.addRow(save, save.nameWithoutExtension, label(launcher, whenSavedShort(launcher, save), 13f, ROW_NOTE, 600))
+        }
+        view(select?.takeIf { it in list } ?: saves.firstOrNull())
     }
 
     private fun view(save: File?) {
         viewing = save
-        rows.forEach { (file, row) -> (row.background as ButtonDrawable).tone = if (file == save) Tone.ORANGE else Tone.GREY }
+        list.select(save)
         for (b in listOf(exportButton, deleteButton)) b.isEnabled = save != null
         loadButton.isEnabled = save != null && !Session.inGame
         benchmarkButton.isEnabled = loadButton.isEnabled
@@ -143,19 +118,11 @@ class SavesDialog(private val launcher: LauncherActivity) {
             host.close()
             val gone = save.delete()
             listSaves(null)
-            say(if (gone) "Deleted ${save.nameWithoutExtension}." else "Couldn't delete ${save.nameWithoutExtension}.")
+            status.say(if (gone) "Deleted ${save.nameWithoutExtension}." else "Couldn't delete ${save.nameWithoutExtension}.")
         }
         host.show("Delete ${save.nameWithoutExtension}?", 440, "Cancel", delete) {
-            add(stack(launcher, Frame.SHALLOW, padding = 12, gap = 6) {
-                add(label(launcher, "Saved ${whenSaved(launcher, save)}", 16f, weight = 600))
-                add(label(launcher, "It's gone for good, unless it was exported first.", 14f, Factorio.MUTED))
-            })
+            message("Saved ${whenSaved(launcher, save)}", "It's gone for good, unless it was exported first.")
         }
-    }
-
-    private fun say(text: String) {
-        status.text = text
-        status.shown = true
     }
 
     private fun job(work: () -> String) {
@@ -163,7 +130,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
         background("saves", work) { result ->
             importButton.isEnabled = true
             listSaves()
-            say(result.getOrElse { "That didn't work: ${it.message ?: "see Logs"}." })
+            status.say(result.getOrElse { "That didn't work: ${it.message ?: "see Logs"}." })
         }
     }
 
@@ -179,13 +146,9 @@ class SavesDialog(private val launcher: LauncherActivity) {
 
     private companion object {
         const val WIDTH = 820
-        const val MARGIN = 32
         const val LIST_WIDTH = 320
         const val PANES_HEIGHT = 300
-        const val ROW_GAP = 3
-        const val ROW_SIDE = 12
         const val ROW_PAD = 10
-        const val LIST_PADDING = 6
-        val ROW_NOTE = 0xFF3A3A3A.toInt()
+        const val ROW_NOTE = 0xFF3A3A3A.toInt()
     }
 }
