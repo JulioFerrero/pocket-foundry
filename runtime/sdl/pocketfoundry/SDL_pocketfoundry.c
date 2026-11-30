@@ -32,6 +32,27 @@
 #define RECONNECT_MS 1000
 #define GAME_UPS 60
 
+/* SDL 3 drops its input and video categories' messages below errors unless SDL_LOGGING is set. */
+static void POCKETFOUNDRY_Log(SDL_PRINTF_FORMAT_STRING const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
+static void POCKETFOUNDRY_Log(SDL_PRINTF_FORMAT_STRING const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    flockfile(stderr);
+    vfprintf(stderr, format, args);
+    fputc('\n', stderr);
+    funlockfile(stderr);
+    va_end(args);
+}
+
+static Uint64 POCKETFOUNDRY_Now(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (Uint64)now.tv_sec * SDL_NS_PER_SECOND + (Uint64)now.tv_nsec;
+}
+
 static int POCKETFOUNDRY_Connect(const char *path)
 {
     struct sockaddr_un addr;
@@ -224,14 +245,14 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
 
     id = SDL_AttachVirtualJoystick(&desc);
     if (!id) {
-        SDL_LogError(SDL_LOG_CATEGORY_INPUT, "Pocket Foundry gamepad: attach failed: %s", SDL_GetError());
+        POCKETFOUNDRY_Log("Pocket Foundry gamepad: attach failed: %s", SDL_GetError());
         return false;
     }
     joystick = SDL_OpenJoystick(id);
     if (!joystick) {
-        SDL_LogError(SDL_LOG_CATEGORY_INPUT, "Pocket Foundry gamepad: open failed: %s", SDL_GetError());
+        POCKETFOUNDRY_Log("Pocket Foundry gamepad: open failed: %s", SDL_GetError());
     } else {
-        SDL_LogInfo(SDL_LOG_CATEGORY_INPUT, "Pocket Foundry gamepad plugged in");
+        POCKETFOUNDRY_Log("Pocket Foundry gamepad plugged in");
         SDL_LockJoysticks();
         SDL_SetAtomicInt(&input_fd, fd);
         SDL_UnlockJoysticks();
@@ -250,7 +271,7 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
         SDL_SetAtomicInt(&input_fd, -1);
         SDL_UnlockJoysticks();
         SDL_CloseJoystick(joystick);
-        SDL_LogInfo(SDL_LOG_CATEGORY_INPUT, "Pocket Foundry gamepad unplugged");
+        POCKETFOUNDRY_Log("Pocket Foundry gamepad unplugged");
     }
     SDL_DetachVirtualJoystick(id);
     return joystick != NULL;
@@ -345,11 +366,11 @@ void SDL_POCKETFOUNDRY_PaceFrame(void)
     if (!path) {
         return;
     }
-    now = SDL_GetTicksNS();
+    now = POCKETFOUNDRY_Now();
     if (!checked || now - checked >= SDL_NS_PER_SECOND) {
         int wanted = POCKETFOUNDRY_ReadFrameRate(path);
         if (wanted != fps) {
-            SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO, "Pocket Foundry frame rate: %s", wanted ? "capped" : "free");
+            POCKETFOUNDRY_Log("Pocket Foundry frame rate: %s", wanted ? "capped" : "free");
             fps = paced_fps = wanted;
         }
         checked = now;
@@ -361,7 +382,7 @@ void SDL_POCKETFOUNDRY_PaceFrame(void)
     interval = SDL_NS_PER_SECOND / fps;
     if (next > now) {
         SDL_DelayPrecise(next - now);
-        now = SDL_GetTicksNS();
+        now = POCKETFOUNDRY_Now();
     }
     next = (next && now < next + interval) ? next + interval : now + interval;
 }
@@ -378,15 +399,15 @@ struct FrameStamp
     Uint32 unused;
 };
 
+#define FPSGO_UNOPENED (-1)
 #define FPSGO_NONE (-2)
-static int fpsgo = -1;
+static int fpsgo = FPSGO_UNOPENED;
 
 void SDL_POCKETFOUNDRY_CountFrame(void)
 {
     static bool looked;
     static struct FrameStamp *stamp;
     static Sint64 last_ns, second_ns, longest_ns;
-    struct timespec now;
     Sint64 now_ns;
     Uint32 longest_us = 0;
     bool second;
@@ -409,8 +430,7 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         }
     }
     if (stamp) {
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        now_ns = (Sint64)now.tv_sec * 1000000000 + now.tv_nsec;
+        now_ns = (Sint64)POCKETFOUNDRY_Now();
         if (last_ns && now_ns - last_ns > longest_ns) {
             longest_ns = now_ns - last_ns;
         }
@@ -418,9 +438,9 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         if (!second_ns) {
             second_ns = now_ns;
         }
-        second = now_ns - second_ns >= 1000000000;
+        second = now_ns - second_ns >= SDL_NS_PER_SECOND;
         if (second) {
-            longest_us = (Uint32)SDL_min(longest_ns / 1000, (Sint64)0xFFFFFFFF);
+            longest_us = (Uint32)SDL_min(SDL_NS_TO_US(longest_ns), (Sint64)0xFFFFFFFF);
             longest_ns = 0;
             second_ns = now_ns;
         }
@@ -459,13 +479,6 @@ static struct
 
 #define HINT_THREADS_MAX 256
 #define HINT_THREADS_EVERY 300
-
-static Uint64 POCKETFOUNDRY_Now(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (Uint64)now.tv_sec * SDL_NS_PER_SECOND + (Uint64)now.tv_nsec;
-}
 
 static size_t POCKETFOUNDRY_Threads(pid_t *tids, size_t most)
 {
@@ -526,7 +539,7 @@ static void POCKETFOUNDRY_OpenHints(void)
         android = android_open("libandroid.so", RTLD_NOW);
     }
     if (!android) {
-        fprintf(stderr, "Pocket Foundry performance hints: no libandroid through %s\n", path);
+        POCKETFOUNDRY_Log("Pocket Foundry performance hints: no libandroid through %s", path);
         return;
     }
     *(void **)&hints.get_manager = android_sym(android, "APerformanceHint_getManager");
@@ -536,7 +549,7 @@ static void POCKETFOUNDRY_OpenHints(void)
     *(void **)&hints.set_threads = android_sym(android, "APerformanceHint_setThreads");
     manager = hints.get_manager ? hints.get_manager() : NULL;
     if (!manager || !hints.create || !hints.report || !hints.update_target) {
-        fprintf(stderr, "Pocket Foundry performance hints: Android has none here\n");
+        POCKETFOUNDRY_Log("Pocket Foundry performance hints: Android has none here");
         return;
     }
     // Android refuses a session for a list with a thread that has just ended, and Factorio starts and ends threads as
@@ -545,13 +558,13 @@ static void POCKETFOUNDRY_OpenHints(void)
     hints.target_ns = POCKETFOUNDRY_Target();
     hints.session = hints.create(manager, &self, 1, hints.target_ns);
     if (!hints.session) {
-        fprintf(stderr, "Pocket Foundry performance hints: Android refused a session\n");
+        POCKETFOUNDRY_Log("Pocket Foundry performance hints: Android refused a session");
         return;
     }
     hints.thread_count = 1;
     POCKETFOUNDRY_JoinThreads();
-    fprintf(stderr, "Pocket Foundry performance hints: on, %d threads, a frame every %lld us\n",
-            (int)hints.thread_count, (long long)(hints.target_ns / 1000));
+    POCKETFOUNDRY_Log("Pocket Foundry performance hints: on, %d threads, a frame every %lld us",
+                      (int)hints.thread_count, (long long)SDL_NS_TO_US(hints.target_ns));
 }
 
 void SDL_POCKETFOUNDRY_FrameWorked(void)
@@ -635,17 +648,17 @@ static void POCKETFOUNDRY_OpenFpsgo(void)
         return;
     }
     if (POCKETFOUNDRY_Fpsgo(FPSGO_BQID, 1) && POCKETFOUNDRY_Fpsgo(FPSGO_QUEUE_CONNECT, FPSGO_API_EGL)) {
-        fprintf(stderr, "Pocket Foundry FPSGO: on\n");
+        POCKETFOUNDRY_Log("Pocket Foundry FPSGO: on");
         return;
     }
-    fprintf(stderr, "Pocket Foundry FPSGO: refused (%s)\n", strerror(errno));
+    POCKETFOUNDRY_Log("Pocket Foundry FPSGO: refused (%s)", strerror(errno));
     close(fpsgo);
     fpsgo = FPSGO_NONE;
 }
 
 void SDL_POCKETFOUNDRY_FrameSwapping(void)
 {
-    if (fpsgo == -1) {
+    if (fpsgo == FPSGO_UNOPENED) {
         POCKETFOUNDRY_OpenFpsgo();
     }
     if (fpsgo >= 0) {

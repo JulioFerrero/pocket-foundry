@@ -69,6 +69,8 @@ GL_FUNCTIONS(DECLARE)
 #define glFinish p_glFinish
 #endif
 
+#include "gl-common.h"
+
 #define ATLAS 4096
 #define CELL 64
 #define CELLS (ATLAS / CELL)
@@ -82,6 +84,7 @@ GL_FUNCTIONS(DECLARE)
 #define WARM_UP_FRAMES 5
 #define MEASURE_MS 1500
 #define MIN_FRAMES 2
+#define MOST_SIZES 8
 
 static const char *VERTEX_SHADER =
     "#version 330 core\n"
@@ -127,25 +130,6 @@ static unsigned hash(unsigned x)
 
 static float unit(unsigned x) { return (hash(x) & 0xffffff) / (float)0x1000000; }
 
-static GLuint shader(GLenum type, const char *source)
-{
-    GLuint s = glCreateShader(type);
-    GLint ok = 0;
-    glShaderSource(s, 1, &source, NULL);
-    glCompileShader(s);
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    return ok ? s : 0;
-}
-
-static int has_extension(const char *name)
-{
-    GLint count = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-    for (GLint i = 0; i < count; i++)
-        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), name)) return 1;
-    return 0;
-}
-
 static const int INNER = (CELL / 2 - 4) * (CELL / 2 - 4), OUTER = (CELL / 2) * (CELL / 2);
 
 static int distance(int x, int y)
@@ -162,7 +146,7 @@ static unsigned rgb565(int r, int g, int b) { return (r >> 3) << 11 | (g >> 2) <
  */
 static void compressed_atlas(void)
 {
-    unsigned char *blocks = malloc((size_t)(ATLAS / 4) * (ATLAS / 4) * 16);
+    unsigned char *blocks = must_alloc((size_t)(ATLAS / 4) * (ATLAS / 4) * 16);
     int level = 0;
     for (int size = ATLAS; size >= 4; size /= 2, level++) {
         int across = size / 4;
@@ -198,7 +182,7 @@ static void compressed_atlas(void)
 
 static void plain_atlas(void)
 {
-    unsigned char *pixels = malloc((size_t)ATLAS * ATLAS * 4);
+    unsigned char *pixels = must_alloc((size_t)ATLAS * ATLAS * 4);
     for (int y = 0; y < ATLAS; y++) {
         for (int x = 0; x < ATLAS; x++) {
             unsigned char *p = pixels + ((size_t)y * ATLAS + x) * 4;
@@ -277,7 +261,30 @@ static void draw(int frame)
     glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void *)((TILES + SPRITES) * 6 * sizeof(GLuint)));
 }
 
+static void make_buffers(void)
+{
+    GLuint vao, vbo, ibo;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, x));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, u));
+    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void *)offsetof(Vertex, tint));
+    for (int a = 0; a < 3; a++) glEnableVertexAttribArray(a);
+    for (int q = 0; q < QUADS; q++) {
+        static const GLuint corners[6] = { 0, 1, 2, 2, 1, 3 };
+        for (int c = 0; c < 6; c++) indices[q * 6 + c] = q * 4 + corners[c];
+    }
+    glGenBuffers(1, &ibo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+}
+
 #ifdef SPEEDTEST_SDL
+static SDL_Window *window;
+static SDL_GLContext context;
+
 static int load_gl(void)
 {
 #define LOAD(name) \
@@ -296,35 +303,26 @@ static SDL_Window *open_window(int width, int height)
     return SDL_CreateWindow("speedtest", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
 }
 
-int main(int argc, char **argv)
+static int open_output(int *widths, int *heights, int *sizes)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    on_crash("speedtest");
-    int widths[8], heights[8], sizes = 0;
-    for (int i = 1; i < argc && sizes < 8; i++, sizes++) {
-        if (sscanf(argv[i], "%dx%d", &widths[sizes], &heights[sizes]) != 2 || widths[sizes] < 1 || heights[sizes] < 1) {
-            printf("speedtest: %s isn't a size\n", argv[i]);
-            return 1;
-        }
-    }
     SDL_SetHint(SDL_HINT_X11_FORCE_OVERRIDE_REDIRECT, "1");
     // SDL would scale a window by the X screen's DPI.
     SDL_SetHint(SDL_HINT_VIDEO_X11_SCALING_FACTOR, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         printf("speedtest: no X display: %s\n", SDL_GetError());
-        return 2;
+        return 0;
     }
-    if (!sizes) {
+    if (!*sizes) {
         const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
         if (!mode) {
             printf("speedtest: no screen size: %s\n", SDL_GetError());
-            return 2;
+            return 0;
         }
         widths[0] = mode->w;
         heights[0] = mode->h;
         widths[1] = widths[0] / 2;
         heights[1] = heights[0] / 2;
-        sizes = 2;
+        *sizes = 2;
     }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -337,93 +335,47 @@ int main(int argc, char **argv)
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
-    SDL_Window *window = open_window(widths[0], heights[0]);
-    SDL_GLContext context = window ? SDL_GL_CreateContext(window) : NULL;
+    window = open_window(widths[0], heights[0]);
+    context = window ? SDL_GL_CreateContext(window) : NULL;
     if (!context) {
         printf("speedtest: no OpenGL 3.3 context: %s\n", SDL_GetError());
-        return 2;
+        return 0;
     }
-    if (!load_gl()) return 2;
-    printf("speedtest: %s\n", (const char *)glGetString(GL_RENDERER));
+    return load_gl();
+}
 
-    GLuint program = glCreateProgram();
-    GLuint vertex = shader(GL_VERTEX_SHADER, VERTEX_SHADER), fragment = shader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
-    GLint linked = 0;
-    if (vertex && fragment) {
-        glAttachShader(program, vertex);
-        glAttachShader(program, fragment);
-        glLinkProgram(program);
-        glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    }
-    if (!linked) {
-        printf("speedtest: the shaders didn't compile\n");
-        return 2;
-    }
-    glUseProgram(program);
-    make_atlas();
-
-    GLuint vao, vbo, ibo;
-    glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
-    glGenBuffers(1, &vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, x));
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, u));
-    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void *)offsetof(Vertex, tint));
-    for (int a = 0; a < 3; a++) glEnableVertexAttribArray(a);
-    for (int q = 0; q < QUADS; q++) {
-        static const GLuint corners[6] = { 0, 1, 2, 2, 1, 3 };
-        for (int c = 0; c < 6; c++) indices[q * 6 + c] = q * 4 + corners[c];
-    }
-    glGenBuffers(1, &ibo);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-    int frame = 0;
-    for (int s = 0; s < sizes; s++) {
-        if (s > 0) {
-            SDL_Window *next = open_window(widths[s], heights[s]);
-            if (!next || !SDL_GL_MakeCurrent(next, context)) {
-                printf("speedtest: no window at %dx%d: %s\n", widths[s], heights[s], SDL_GetError());
-                return 2;
-            }
-            SDL_DestroyWindow(window);
-            window = next;
+static int use_size(int index, int width, int height)
+{
+    if (index > 0) {
+        SDL_Window *next = open_window(width, height);
+        if (!next || !SDL_GL_MakeCurrent(next, context)) {
+            printf("speedtest: no window at %dx%d: %s\n", width, height, SDL_GetError());
+            return 0;
         }
-        int pixels_w = 0, pixels_h = 0;
-        SDL_GetWindowSizeInPixels(window, &pixels_w, &pixels_h);
-        if (pixels_w != widths[s] || pixels_h != heights[s])
-            printf("speedtest: the window is %dx%d pixels, not %dx%d\n", pixels_w, pixels_h, widths[s], heights[s]);
-        SDL_GL_SetSwapInterval(0);
-        glViewport(0, 0, widths[s], heights[s]);
-        // The first frames at a size make its swapchain and the driver's pipelines.
-        for (int i = 0; i < WARM_UP_FRAMES; i++, frame++) {
-            draw(frame);
-            SDL_GL_SwapWindow(window);
-        }
-        glFinish();
-        double start = now_ms(), elapsed = 0;
-        int frames = 0;
-        while (elapsed < MEASURE_MS || frames < MIN_FRAMES) {
-            draw(frame++);
-            SDL_GL_SwapWindow(window);
-            frames++;
-            elapsed = now_ms() - start;
-        }
-        glFinish();
-        elapsed = now_ms() - start;
-        printf("speedtest: %dx%d %d frames in %.0f ms\n", widths[s], heights[s], frames, elapsed);
+        SDL_DestroyWindow(window);
+        window = next;
     }
+    int pixels_w = 0, pixels_h = 0;
+    SDL_GetWindowSizeInPixels(window, &pixels_w, &pixels_h);
+    if (pixels_w != width || pixels_h != height)
+        printf("speedtest: the window is %dx%d pixels, not %dx%d\n", pixels_w, pixels_h, width, height);
+    SDL_GL_SetSwapInterval(0);
+    return 1;
+}
 
+static void swap(void) { SDL_GL_SwapWindow(window); }
+
+static void close_output(void)
+{
     SDL_GL_DestroyContext(context);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
 }
 #else
-typedef GLXContext (*CreateContextAttribs)(Display *, GLXFBConfig, GLXContext, Bool, const int *);
 typedef void (*SwapIntervalExt)(Display *, GLXDrawable, int);
 typedef int (*SwapIntervalMesa)(unsigned);
+
+static Glx glx;
 
 static void no_vsync(Display *display, Window window)
 {
@@ -437,113 +389,76 @@ static void no_vsync(Display *display, Window window)
     }
 }
 
+static int open_output(int *widths, int *heights, int *sizes)
+{
+    Display *display = XOpenDisplay(NULL);
+    if (!display) {
+        printf("speedtest: no X display\n");
+        return 0;
+    }
+    if (!*sizes) {
+        widths[0] = DisplayWidth(display, DefaultScreen(display));
+        heights[0] = DisplayHeight(display, DefaultScreen(display));
+        widths[1] = widths[0] / 2;
+        heights[1] = heights[0] / 2;
+        *sizes = 2;
+    }
+    if (!glx_open(&glx, "speedtest", display, widths[0], heights[0], 1)) return 0;
+    no_vsync(glx.display, glx.window);
+    return 1;
+}
+
+static int use_size(int index, int width, int height)
+{
+    (void)index;
+    XResizeWindow(glx.display, glx.window, width, height);
+    XSync(glx.display, False);
+    return 1;
+}
+
+static void swap(void) { glXSwapBuffers(glx.display, glx.window); }
+
+static void close_output(void) { glx_close(&glx); }
+#endif
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     on_crash("speedtest");
-    int widths[8], heights[8], sizes = 0;
-    for (int i = 1; i < argc && sizes < 8; i++, sizes++) {
+    int widths[MOST_SIZES], heights[MOST_SIZES], sizes = 0;
+    for (int i = 1; i < argc && sizes < MOST_SIZES; i++, sizes++) {
         if (sscanf(argv[i], "%dx%d", &widths[sizes], &heights[sizes]) != 2 || widths[sizes] < 1 || heights[sizes] < 1) {
             printf("speedtest: %s isn't a size\n", argv[i]);
             return 1;
         }
     }
-    Display *display = XOpenDisplay(NULL);
-    if (!display) {
-        printf("speedtest: no X display\n");
-        return 2;
-    }
-    if (!sizes) {
-        widths[0] = DisplayWidth(display, DefaultScreen(display));
-        heights[0] = DisplayHeight(display, DefaultScreen(display));
-        widths[1] = widths[0] / 2;
-        heights[1] = heights[0] / 2;
-        sizes = 2;
-    }
-    static const int config_attributes[] = {
-        GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT,
-        GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_DOUBLEBUFFER, True, None,
-    };
-    int configs = 0;
-    GLXFBConfig *config = glXChooseFBConfig(display, DefaultScreen(display), config_attributes, &configs);
-    CreateContextAttribs create =
-        (CreateContextAttribs)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
-    if (!config || !configs || !create) {
-        printf("speedtest: no OpenGL configuration\n");
-        return 2;
-    }
-    // The game's frames go all the way to the X server.
-    XVisualInfo *visual = glXGetVisualFromFBConfig(display, config[0]);
-    Window root = RootWindow(display, visual->screen);
-    XSetWindowAttributes window_attributes = {
-        .colormap = XCreateColormap(display, root, visual->visual, AllocNone),
-        .override_redirect = True,
-    };
-    Window window = XCreateWindow(display, root, 0, 0, widths[0], heights[0], 0, visual->depth, InputOutput,
-                                  visual->visual, CWColormap | CWOverrideRedirect, &window_attributes);
-    XMapWindow(display, window);
-    XSync(display, False);
-    static const int context_attributes[] = {
-        GLX_CONTEXT_MAJOR_VERSION_ARB, 3, GLX_CONTEXT_MINOR_VERSION_ARB, 3,
-        GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB, None,
-    };
-    GLXContext context = create(display, config[0], NULL, True, context_attributes);
-    if (!context || !glXMakeCurrent(display, window, context)) {
-        printf("speedtest: no OpenGL 3.3 context\n");
-        return 2;
-    }
+    if (!open_output(widths, heights, &sizes)) return 2;
     printf("speedtest: %s\n", (const char *)glGetString(GL_RENDERER));
-    no_vsync(display, window);
 
-    GLuint program = glCreateProgram();
-    GLuint vertex = shader(GL_VERTEX_SHADER, VERTEX_SHADER), fragment = shader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
-    GLint linked = 0;
-    if (vertex && fragment) {
-        glAttachShader(program, vertex);
-        glAttachShader(program, fragment);
-        glLinkProgram(program);
-        glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    }
-    if (!linked) {
+    GLuint drawing = program(VERTEX_SHADER, FRAGMENT_SHADER);
+    if (!drawing) {
         printf("speedtest: the shaders didn't compile\n");
         return 2;
     }
-    glUseProgram(program);
+    glUseProgram(drawing);
     make_atlas();
-
-    GLuint vao, vbo, ibo;
-    glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
-    glGenBuffers(1, &vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, x));
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, u));
-    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void *)offsetof(Vertex, tint));
-    for (int a = 0; a < 3; a++) glEnableVertexAttribArray(a);
-    for (int q = 0; q < QUADS; q++) {
-        static const GLuint corners[6] = { 0, 1, 2, 2, 1, 3 };
-        for (int c = 0; c < 6; c++) indices[q * 6 + c] = q * 4 + corners[c];
-    }
-    glGenBuffers(1, &ibo);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+    make_buffers();
 
     int frame = 0;
     for (int s = 0; s < sizes; s++) {
-        XResizeWindow(display, window, widths[s], heights[s]);
-        XSync(display, False);
+        if (!use_size(s, widths[s], heights[s])) return 2;
         glViewport(0, 0, widths[s], heights[s]);
         // The first frames at a size make its swapchain and the driver's pipelines.
         for (int i = 0; i < WARM_UP_FRAMES; i++, frame++) {
             draw(frame);
-            glXSwapBuffers(display, window);
+            swap();
         }
         glFinish();
         double start = now_ms(), elapsed = 0;
         int frames = 0;
         while (elapsed < MEASURE_MS || frames < MIN_FRAMES) {
             draw(frame++);
-            glXSwapBuffers(display, window);
+            swap();
             frames++;
             elapsed = now_ms() - start;
         }
@@ -552,10 +467,6 @@ int main(int argc, char **argv)
         printf("speedtest: %dx%d %d frames in %.0f ms\n", widths[s], heights[s], frames, elapsed);
     }
 
-    glXMakeCurrent(display, None, NULL);
-    glXDestroyContext(display, context);
-    XDestroyWindow(display, window);
-    XCloseDisplay(display);
+    close_output();
     return 0;
 }
-#endif

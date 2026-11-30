@@ -10,6 +10,9 @@
 #include <string.h>
 #include <time.h>
 
+#include "low-codec.h"
+#include "low-shader.h"
+
 typedef unsigned int GLenum, GLuint, GLbitfield;
 typedef int GLint, GLsizei;
 typedef unsigned char GLboolean;
@@ -28,6 +31,12 @@ typedef char GLchar;
 #define GL_MAP_READ_BIT 0x0001
 #define GL_PIXEL_PACK_BUFFER 0x88EB
 #define GL_PIXEL_PACK_BUFFER_BINDING 0x88ED
+#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
+#define GL_COMPRESSED_SRGB_S3TC_DXT1_EXT 0x8C4C
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT 0x8C4F
+#define GL_COMPRESSED_RED_RGTC1 0x8DBB
+#define GL_COMPRESSED_RG_RGTC2 0x8DBD
 #define MAX_UNITS 192
 
 static void say(const char* format, ...) {
@@ -39,466 +48,15 @@ static void say(const char* format, ...) {
     va_end(args);
 }
 
-enum codec { BC1, BC3, BC4, BC5 };
-
 static int codec_of(GLenum format, enum codec* out) {
     switch (format) {
-    case 0x83F0: case 0x8C4C: *out = BC1; return 1;
-    case 0x83F3: case 0x8C4F: *out = BC3; return 1;
-    case 0x8DBB: *out = BC4; return 1;
-    case 0x8DBD: *out = BC5; return 1;
+    case GL_COMPRESSED_RGB_S3TC_DXT1_EXT: case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT: *out = BC1; return 1;
+    case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT: case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT: *out = BC3; return 1;
+    case GL_COMPRESSED_RED_RGTC1: *out = BC4; return 1;
+    case GL_COMPRESSED_RG_RGTC2: *out = BC5; return 1;
     default: return 0;
     }
 }
-
-static int block_bytes(enum codec c) { return c == BC1 || c == BC4 ? 8 : 16; }
-
-static void color565(uint16_t c, int rgb[3]) {
-    rgb[0] = ((c >> 11) & 31) * 255 / 31;
-    rgb[1] = ((c >> 5) & 63) * 255 / 63;
-    rgb[2] = (c & 31) * 255 / 31;
-}
-
-static void decode_color(const uint8_t* b, uint8_t out[16][4]) {
-    const uint16_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
-    int p[4][3];
-    color565(c0, p[0]);
-    color565(c1, p[1]);
-    const int four = c0 > c1;
-    for (int k = 0; k < 3; k++) {
-        p[2][k] = four ? (2 * p[0][k] + p[1][k]) / 3 : (p[0][k] + p[1][k]) / 2;
-        p[3][k] = four ? (p[0][k] + 2 * p[1][k]) / 3 : 0;
-    }
-    const uint32_t bits = b[4] | b[5] << 8 | b[6] << 16 | (uint32_t)b[7] << 24;
-    for (int t = 0; t < 16; t++)
-        for (int k = 0; k < 3; k++) out[t][k] = (uint8_t)p[(bits >> (2 * t)) & 3][k];
-}
-
-static void decode_bc4(const uint8_t* b, uint8_t out[16]) {
-    int v[8];
-    v[0] = b[0];
-    v[1] = b[1];
-    if (v[0] > v[1])
-        for (int i = 1; i < 7; i++) v[i + 1] = ((7 - i) * v[0] + i * v[1]) / 7;
-    else {
-        for (int i = 1; i < 5; i++) v[i + 1] = ((5 - i) * v[0] + i * v[1]) / 5;
-        v[6] = 0;
-        v[7] = 255;
-    }
-    uint64_t bits = 0;
-    for (int i = 0; i < 6; i++) bits |= (uint64_t)b[2 + i] << (8 * i);
-    for (int t = 0; t < 16; t++) out[t] = (uint8_t)v[(bits >> (3 * t)) & 7];
-}
-
-static void encode_bc4(const uint8_t in[16], uint8_t* b) {
-    int lo = 255, hi = 0;
-    for (int t = 0; t < 16; t++) {
-        if (in[t] < lo) lo = in[t];
-        if (in[t] > hi) hi = in[t];
-    }
-    memset(b, 0, 8);
-    b[0] = (uint8_t)hi;
-    b[1] = (uint8_t)lo;
-    if (hi == lo) return;   // 6-value mode with equal ends: index 0 is the value
-    int v[8];
-    v[0] = hi;
-    v[1] = lo;
-    for (int i = 1; i < 7; i++) v[i + 1] = ((7 - i) * hi + i * lo) / 7;
-    uint64_t bits = 0;
-    for (int t = 0; t < 16; t++) {
-        int best = 0, error = 1 << 30;
-        for (int i = 0; i < 8; i++) {
-            const int e = abs(v[i] - in[t]);
-            if (e < error) error = e, best = i;
-        }
-        bits |= (uint64_t)best << (3 * t);
-    }
-    for (int i = 0; i < 6; i++) b[2 + i] = (uint8_t)(bits >> (8 * i));
-}
-
-static uint16_t to565(const float c[3]) {
-    int r = (int)(c[0] * 31.0f / 255.0f + 0.5f), g = (int)(c[1] * 63.0f / 255.0f + 0.5f),
-        bl = (int)(c[2] * 31.0f / 255.0f + 0.5f);
-    r = r < 0 ? 0 : r > 31 ? 31 : r;
-    g = g < 0 ? 0 : g > 63 ? 63 : g;
-    bl = bl < 0 ? 0 : bl > 31 ? 31 : bl;
-    return (uint16_t)(r << 11 | g << 5 | bl);
-}
-
-static long color_indices(const uint8_t in[16][4], uint16_t c0, uint16_t c1, uint32_t* bits) {
-    int p[4][3];
-    color565(c0, p[0]);
-    color565(c1, p[1]);
-    for (int k = 0; k < 3; k++) {
-        p[2][k] = (2 * p[0][k] + p[1][k]) / 3;
-        p[3][k] = (p[0][k] + 2 * p[1][k]) / 3;
-    }
-    long total = 0;
-    *bits = 0;
-    for (int t = 0; t < 16; t++) {
-        int best = 0;
-        long error = 1L << 40;
-        for (int i = 0; i < 4; i++) {
-            long e = 0;
-            for (int k = 0; k < 3; k++) e += (long)(p[i][k] - in[t][k]) * (p[i][k] - in[t][k]);
-            if (e < error) error = e, best = i;
-        }
-        total += error;
-        *bits |= (uint32_t)best << (2 * t);
-    }
-    return total;
-}
-
-static void encode_color(const uint8_t in[16][4], uint8_t* b) {
-    float mean[3] = {0, 0, 0};
-    for (int t = 0; t < 16; t++)
-        for (int k = 0; k < 3; k++) mean[k] += in[t][k] / 16.0f;
-    float cov[6] = {0};
-    for (int t = 0; t < 16; t++) {
-        const float d[3] = {in[t][0] - mean[0], in[t][1] - mean[1], in[t][2] - mean[2]};
-        cov[0] += d[0] * d[0], cov[1] += d[0] * d[1], cov[2] += d[0] * d[2];
-        cov[3] += d[1] * d[1], cov[4] += d[1] * d[2], cov[5] += d[2] * d[2];
-    }
-    float axis[3] = {0.9f, 1.0f, 0.7f};
-    for (int i = 0; i < 8; i++) {
-        const float x = cov[0] * axis[0] + cov[1] * axis[1] + cov[2] * axis[2];
-        const float y = cov[1] * axis[0] + cov[3] * axis[1] + cov[4] * axis[2];
-        const float z = cov[2] * axis[0] + cov[4] * axis[1] + cov[5] * axis[2];
-        float m = x * x + y * y + z * z;
-        if (m < 1e-12f) break;
-        m = 1.0f / __builtin_sqrtf(m);
-        axis[0] = x * m, axis[1] = y * m, axis[2] = z * m;
-    }
-    float lo = 1e30f, hi = -1e30f;
-    for (int t = 0; t < 16; t++) {
-        const float s = (in[t][0] - mean[0]) * axis[0] + (in[t][1] - mean[1]) * axis[1] + (in[t][2] - mean[2]) * axis[2];
-        if (s < lo) lo = s;
-        if (s > hi) hi = s;
-    }
-    float e0[3], e1[3];
-    for (int k = 0; k < 3; k++) e0[k] = mean[k] + axis[k] * hi, e1[k] = mean[k] + axis[k] * lo;
-    uint16_t c0 = to565(e0), c1 = to565(e1);
-    uint32_t bits;
-    long error = color_indices(in, c0, c1, &bits);
-    for (int pass = 0; pass < 2 && error > 0; pass++) {
-        static const float w0[4] = {1.0f, 0.0f, 2.0f / 3.0f, 1.0f / 3.0f};
-        float aa = 0, bb = 0, ab = 0, ax[3] = {0, 0, 0}, bx[3] = {0, 0, 0};
-        for (int t = 0; t < 16; t++) {
-            const float a = w0[(bits >> (2 * t)) & 3], c = 1.0f - a;
-            aa += a * a, bb += c * c, ab += a * c;
-            for (int k = 0; k < 3; k++) ax[k] += a * in[t][k], bx[k] += c * in[t][k];
-        }
-        const float det = aa * bb - ab * ab;
-        if (det < 1e-6f && det > -1e-6f) break;
-        float n0[3], n1[3];
-        for (int k = 0; k < 3; k++) {
-            n0[k] = (ax[k] * bb - bx[k] * ab) / det;
-            n1[k] = (bx[k] * aa - ax[k] * ab) / det;
-        }
-        const uint16_t d0 = to565(n0), d1 = to565(n1);
-        uint32_t next;
-        const long e = color_indices(in, d0, d1, &next);
-        if (e >= error) break;
-        c0 = d0, c1 = d1, bits = next, error = e;
-    }
-    if (c0 < c1) {   // 4-color mode needs c0 > c1
-        const uint16_t c = c0;
-        c0 = c1, c1 = c;
-        bits ^= 0x55555555u;
-    } else if (c0 == c1)
-        bits = 0;   // equal ends read as 3 colors, whose index 0 is still c0
-    b[0] = (uint8_t)c0, b[1] = (uint8_t)(c0 >> 8), b[2] = (uint8_t)c1, b[3] = (uint8_t)(c1 >> 8);
-    b[4] = (uint8_t)bits, b[5] = (uint8_t)(bits >> 8), b[6] = (uint8_t)(bits >> 16), b[7] = (uint8_t)(bits >> 24);
-}
-
-// The game's sprites are premultiplied.
-static void halve_blocks(enum codec c, const uint8_t* const src[4], uint8_t* out) {
-    uint8_t texels[4][16][4];
-    for (int q = 0; q < 4; q++) {
-        memset(texels[q], 0, sizeof texels[q]);
-        uint8_t channel[16];
-        switch (c) {
-        case BC1: decode_color(src[q], texels[q]); break;
-        case BC3:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][3] = channel[t];
-            decode_color(src[q] + 8, texels[q]);
-            break;
-        case BC4:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][0] = channel[t];
-            break;
-        case BC5:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][0] = channel[t];
-            decode_bc4(src[q] + 8, channel);
-            for (int t = 0; t < 16; t++) texels[q][t][1] = channel[t];
-            break;
-        }
-    }
-    uint8_t half[16][4];
-    for (int y = 0; y < 4; y++)
-        for (int x = 0; x < 4; x++) {
-            const int q = (y >= 2) * 2 + (x >= 2), sx = (x & 1) * 2, sy = (y & 1) * 2;
-            for (int k = 0; k < 4; k++) {
-                const int sum = texels[q][sy * 4 + sx][k] + texels[q][sy * 4 + sx + 1][k] +
-                                texels[q][(sy + 1) * 4 + sx][k] + texels[q][(sy + 1) * 4 + sx + 1][k];
-                half[y * 4 + x][k] = (uint8_t)((sum + 2) / 4);
-            }
-        }
-    uint8_t channel[16];
-    switch (c) {
-    case BC1: encode_color(half, out); break;
-    case BC3:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][3];
-        encode_bc4(channel, out);
-        encode_color(half, out + 8);
-        break;
-    case BC4:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][0];
-        encode_bc4(channel, out);
-        break;
-    case BC5:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][0];
-        encode_bc4(channel, out);
-        for (int t = 0; t < 16; t++) channel[t] = half[t][1];
-        encode_bc4(channel, out + 8);
-        break;
-    }
-}
-
-static void index_quarter(const uint8_t* src, uint8_t* out, int q, int bits) {
-    uint64_t in = 0, result = 0;
-    const int count = bits == 2 ? 4 : 6;
-    for (int i = 0; i < count; i++) in |= (uint64_t)src[i] << (8 * i);
-    const int qx = (q & 1) * 2, qy = (q >> 1) * 2, mask = (1 << bits) - 1;
-    for (int t = 0; t < 16; t++) {
-        const int x = qx + (t & 3) / 2, y = qy + (t >> 2) / 2;
-        result |= ((in >> (bits * (y * 4 + x))) & (uint64_t)mask) << (bits * t);
-    }
-    for (int i = 0; i < count; i++) out[i] = (uint8_t)(result >> (8 * i));
-}
-
-static void double_block(enum codec c, const uint8_t* src, int q, uint8_t* out) {
-    switch (c) {
-    case BC1:
-        memcpy(out, src, 4);
-        index_quarter(src + 4, out + 4, q, 2);
-        break;
-    case BC3:
-        memcpy(out, src, 2), index_quarter(src + 2, out + 2, q, 3);
-        memcpy(out + 8, src + 8, 4), index_quarter(src + 12, out + 12, q, 2);
-        break;
-    case BC4:
-        memcpy(out, src, 2), index_quarter(src + 2, out + 2, q, 3);
-        break;
-    case BC5:
-        memcpy(out, src, 2), index_quarter(src + 2, out + 2, q, 3);
-        memcpy(out + 8, src + 8, 2), index_quarter(src + 10, out + 10, q, 3);
-        break;
-    }
-}
-
-struct names {
-    int count;
-    char** name;
-    size_t* end;
-};
-
-static int names_has(const struct names* n, const char* name, size_t length) {
-    for (int i = 0; i < n->count; i++)
-        if (strlen(n->name[i]) == length && !memcmp(n->name[i], name, length)) return 1;
-    return 0;
-}
-
-static void names_add_at(struct names* n, const char* name, size_t length, size_t end) {
-    if (names_has(n, name, length)) return;
-    n->name = realloc(n->name, sizeof(char*) * (n->count + 1));
-    n->end = realloc(n->end, sizeof(size_t) * (n->count + 1));
-    n->end[n->count] = end;
-    n->name[n->count++] = strndup(name, length);
-}
-
-static void names_add(struct names* n, const char* name, size_t length) { names_add_at(n, name, length, 0); }
-
-static size_t names_end(const struct names* n, const char* name) {
-    for (int i = 0; i < n->count; i++)
-        if (!strcmp(n->name[i], name)) return n->end[i];
-    return 0;
-}
-
-static void names_free(struct names* n) {
-    for (int i = 0; i < n->count; i++) free(n->name[i]);
-    free(n->name);
-    free(n->end);
-    n->count = 0;
-    n->name = NULL;
-    n->end = NULL;
-}
-
-struct text {
-    char* s;
-    size_t length, room;
-};
-
-static void text_add(struct text* t, const char* s, size_t length) {
-    if (t->length + length + 1 > t->room) {
-        t->room = (t->length + length + 1) * 2;
-        t->s = realloc(t->s, t->room);
-    }
-    memcpy(t->s + t->length, s, length);
-    t->length += length;
-    t->s[t->length] = 0;
-}
-
-static void text_puts(struct text* t, const char* s) { text_add(t, s, strlen(s)); }
-
-static int word(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
-static int space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
-
-static const char* word_before(const char* src, const char* at, size_t* length) {
-    const char* p = at;
-    while (p > src && space(p[-1])) p--;
-    const char* end = p;
-    while (p > src && word(p[-1])) p--;
-    *length = end - p;
-    return p;
-}
-
-static void find_samplers(const char* src, struct names* out) {
-    for (const char* at = strstr(src, "sampler2D"); at; at = strstr(at + 9, "sampler2D")) {
-        if ((at > src && word(at[-1])) || word(at[9])) continue;
-        size_t n;
-        const char* w = word_before(src, at, &n);
-        if ((n == 4 && !memcmp(w, "lowp", 4)) || (n == 5 && !memcmp(w, "highp", 5)) ||
-            (n == 7 && !memcmp(w, "mediump", 7)))
-            w = word_before(src, w, &n);
-        if (n != 7 || memcmp(w, "uniform", 7)) continue;
-        const char* name = at + 9;
-        while (space(*name)) name++;
-        const char* stop = name;
-        while (word(*stop)) stop++;
-        const char* semicolon = stop;
-        while (space(*semicolon)) semicolon++;
-        if (stop > name && *semicolon == ';') names_add_at(out, name, stop - name, semicolon + 1 - src);
-    }
-}
-
-static void rewrite(const char* src, size_t from, size_t to, const struct names* samplers, struct names* used,
-                    struct text* out) {
-    size_t i = from;
-    while (i < to) {
-        const char* a = strstr(src + i, "textureSize");
-        const char* b = strstr(src + i, "texelFetch");
-        if (a && (size_t)(a - src) >= to) a = NULL;
-        if (b && (size_t)(b - src) >= to) b = NULL;
-        if (!a && !b) {
-            text_add(out, src + i, to - i);
-            return;
-        }
-        const char* at = !b || (a && a < b) ? a : b;
-        const int size = at == a;
-        const size_t name_end = (at - src) + (size ? 11 : 10);
-        size_t open = name_end;
-        while (open < to && space(src[open])) open++;
-        if ((at > src && word(at[-1])) || open >= to || src[open] != '(' || word(src[name_end])) {
-            text_add(out, src + i, name_end - i);
-            i = name_end;
-            continue;
-        }
-        size_t starts[8], ends[8];
-        int count = 0, depth = 0;
-        size_t start = open + 1, close = 0;
-        for (size_t k = open + 1; k < to; k++) {
-            const char c = src[k];
-            if (c == '(') depth++;
-            else if (c == ')' && depth > 0) depth--;
-            else if ((c == ',' || c == ')') && depth == 0) {
-                if (count < 8) starts[count] = start, ends[count] = k;
-                count++;
-                start = k + 1;
-                if (c == ')') {
-                    close = k;
-                    break;
-                }
-            }
-        }
-        size_t n0 = count ? starts[0] : 0, n1 = count ? ends[0] : 0;
-        while (n0 < n1 && space(src[n0])) n0++;
-        while (n1 > n0 && space(src[n1 - 1])) n1--;
-        if (!close || count > 8 || !names_has(samplers, src + n0, n1 - n0) || (!size && count < 2)) {
-            text_add(out, src + i, name_end - i);
-            i = name_end;
-            continue;
-        }
-        names_add(used, src + n0, n1 - n0);
-        char shift[160];
-        snprintf(shift, sizeof shift, "pocketfoundry_half_%.*s", (int)(n1 - n0), src + n0);
-        text_add(out, src + i, (at - src) - i);
-        if (size) text_puts(out, "(");
-        text_puts(out, size ? "textureSize(" : "texelFetch(");
-        text_add(out, src + n0, n1 - n0);
-        for (int k = 1; k < count; k++) {
-            text_puts(out, ", ");
-            if (!size && k == 1) text_puts(out, "((");
-            rewrite(src, starts[k], ends[k], samplers, used, out);
-            if (!size && k == 1) {
-                text_puts(out, ") >> ");
-                text_puts(out, shift);
-                text_puts(out, ")");
-            }
-        }
-        text_puts(out, ")");
-        if (size) {
-            text_puts(out, " << ");
-            text_puts(out, shift);
-            text_puts(out, ")");
-        }
-        i = close + 1;
-    }
-}
-
-static char* rewrite_shader(const char* src, struct names* used) {
-    if (!strstr(src, "textureSize") && !strstr(src, "texelFetch")) return NULL;
-    struct names samplers = {0};
-    find_samplers(src, &samplers);
-    struct text out = {0};
-    if (samplers.count) rewrite(src, 0, strlen(src), &samplers, used, &out);
-    if (!used->count) {
-        names_free(&samplers);
-        free(out.s);
-        return NULL;
-    }
-    struct text declared = {0};
-    const size_t length = strlen(src);
-    size_t from = 0;
-    for (;;) {
-        size_t next = (size_t)-1;
-        const char* name = NULL;
-        for (int i = 0; i < used->count; i++) {
-            const size_t end = names_end(&samplers, used->name[i]);
-            if (end > from && end < next) next = end, name = used->name[i];
-        }
-        if (!name) break;
-        text_add(&declared, src + from, next - from);
-        text_puts(&declared, "\nuniform int pocketfoundry_half_");
-        text_puts(&declared, name);
-        text_puts(&declared, ";");
-        from = next;
-    }
-    text_add(&declared, src + from, length - from);
-    names_free(&samplers);
-    find_samplers(declared.s, &samplers);
-    struct names again = {0};
-    out.length = 0;
-    rewrite(declared.s, 0, declared.length, &samplers, &again, &out);
-    names_free(&samplers);
-    names_free(&again);
-    free(declared.s);
-    return out.s;
-}
-
-#ifndef LOW_TEST_ONLY
 
 static void* gl_library;
 static void* egl_library;
@@ -624,8 +182,9 @@ static GLint (*gl_GetUniformLocation)(GLuint, const GLchar*);
 static void (*gl_GetUniformiv)(GLuint, GLint, GLint*);
 static void (*gl_BufferSubData)(GLenum, GLintptr, GLsizeiptr, const void*);
 
-static void load_own(void) {
-    if (gl_GetIntegerv) return;
+static pthread_once_t own_loaded = PTHREAD_ONCE_INIT;
+
+static void resolve_own(void) {
     gl_GetIntegerv = real_gl("glGetIntegerv");
     gl_BindBuffer = real_gl("glBindBuffer");
     gl_MapBufferRange = real_gl("glMapBufferRange");
@@ -638,6 +197,8 @@ static void load_own(void) {
     if (!real_glCompressedTexSubImage2D) real_glCompressedTexSubImage2D = real_gl("glCompressedTexSubImage2D");
     if (!real_glBindTexture) real_glBindTexture = real_gl("glBindTexture");
 }
+
+static void load_own(void) { pthread_once(&own_loaded, resolve_own); }
 
 #define HALF_FROM 1024
 #define MAX_LEVELS 16
@@ -661,20 +222,24 @@ static struct texture* texture_of(GLuint id, int make) {
         if (!make) return NULL;
         GLuint room = texture_room ? texture_room : 1024;
         while (room <= id) room *= 2;
-        textures = realloc(textures, sizeof *textures * room);
+        struct texture* grown = realloc(textures, sizeof *textures * room);
+        if (!grown) return NULL;
+        textures = grown;
         memset(textures + texture_room, 0, sizeof *textures * (room - texture_room));
         texture_room = room;
     }
     return &textures[id];
 }
 
-static int is_half(GLuint id) {
+static struct texture texture_copy(GLuint id) {
     pthread_mutex_lock(&lock);
-    const struct texture* t = texture_of(id, 0);
-    const int half = t && t->half;
+    const struct texture* found = texture_of(id, 0);
+    const struct texture t = found ? *found : (struct texture){0};
     pthread_mutex_unlock(&lock);
-    return half;
+    return t;
 }
+
+static int is_half(GLuint id) { return texture_copy(id).half; }
 
 static GLsizei level_size(GLsizei size, int level) { return size >> level ? size >> level : 1; }
 static GLsizei blocks(GLsizei size) { return (size + 3) / 4; }
@@ -763,6 +328,10 @@ static int start_texture(GLuint id, GLenum format, GLsizei width, GLsizei height
     const int half = id && codec_of(format, &codec) && width >= HALF_FROM && height >= 8;
     pthread_mutex_lock(&lock);
     struct texture* t = texture_of(id, 1);
+    if (!t) {
+        pthread_mutex_unlock(&lock);
+        return 0;
+    }
     if (t->half) forget_groups(id);
     memset(t, 0, sizeof *t);
     if (half) {
@@ -805,9 +374,9 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-static void upload_half(GLuint id, const struct texture* t, int level, int sx, int sy, int sw, int sh,
-                        const uint8_t* src) {
-    if (level >= t->levels) return;
+static int upload_half(GLuint id, const struct texture* t, int level, int sx, int sy, int sw, int sh,
+                       const uint8_t* src) {
+    if (level >= t->levels) return 1;
     const double started = now();
     const int size = block_bytes(t->codec);
     const int game_w = blocks(level_size(t->width, level)), game_h = blocks(level_size(t->height, level));
@@ -815,9 +384,10 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
     int gx0 = sx / 2, gy0 = sy / 2, gx1 = (sx + sw + 1) / 2, gy1 = (sy + sh + 1) / 2;
     if (gx1 > half_w) gx1 = half_w;
     if (gy1 > half_h) gy1 = half_h;
-    if (gx1 <= gx0 || gy1 <= gy0) return;
+    if (gx1 <= gx0 || gy1 <= gy0) return 1;
     const int w = gx1 - gx0, h = gy1 - gy0;
     uint8_t* out = malloc((size_t)w * h * size);
+    if (!out) return 0;
     static const uint8_t clear[16] = {0};
     for (int gy = gy0; gy < gy1; gy++)
         for (int gx = gx0; gx < gx1; gx++) {
@@ -840,6 +410,11 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
                 struct group* g = *link;
                 if (!g) {
                     g = calloc(1, sizeof *g);
+                    if (!g) {
+                        pthread_mutex_unlock(&lock);
+                        free(out);
+                        return 0;
+                    }
                     g->texture = id, g->level = level, g->x = gx, g->y = gy;
                     g->next = groups[hash];
                     groups[hash] = g;
@@ -876,21 +451,23 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
     halved_blocks += (long)w * h;
     halving_seconds += now() - started;
     pthread_mutex_unlock(&lock);
+    return 1;
 }
 
 static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format,
                      GLsizei size, const void* data) {
-    pthread_mutex_lock(&lock);
-    struct texture* found = texture_of(id, 0);
-    struct texture t = found ? *found : (struct texture){0};
-    pthread_mutex_unlock(&lock);
+    const struct texture t = texture_copy(id);
     if (!t.half) return 0;
     if (format != t.format || (x & 3) || (y & 3)) {
         say("an upload to atlas %u at %d,%d in format 0x%x left out", id, x, y, format);
         return 1;
     }
     const int sw = blocks(width), sh = blocks(height);
-    if (size < sw * sh * block_bytes(t.codec)) return 1;
+    if (size < sw * sh * block_bytes(t.codec)) {
+        static int told;
+        if (!told++) say("an upload to atlas %u at %d,%d left out: %d bytes for %dx%d", id, x, y, size, width, height);
+        return 1;
+    }
     load_own();
     GLint unpack = 0;
     gl_GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
@@ -904,6 +481,10 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
         }
         // The layer's own uploads read client memory, not the unpack buffer.
         uint8_t* copy = malloc(size);
+        if (!copy) {
+            gl_UnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+            return 0;
+        }
         memcpy(copy, src, size);
         gl_UnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
         gl_BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
@@ -911,12 +492,12 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
         buffer_uploads++;
         buffer_seconds += now() - started;
         pthread_mutex_unlock(&lock);
-        upload_half(id, &t, level, x / 4, y / 4, sw, sh, copy);
+        const int done = upload_half(id, &t, level, x / 4, y / 4, sw, sh, copy);
         gl_BindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
         free(copy);
-    } else
-        upload_half(id, &t, level, x / 4, y / 4, sw, sh, src);
-    return 1;
+        return done;
+    }
+    return upload_half(id, &t, level, x / 4, y / 4, sw, sh, src);
 }
 
 static __thread GLenum active_unit;
@@ -978,12 +559,14 @@ static void hook_glTexImage2D(GLenum target, GLint level, GLint format, GLsizei 
                 real_glTexImage2D(target, 0, format, width / 2, height / 2, border, data_format, type, NULL);
                 return;
             }
-        } else if (is_half(id)) {
-            const struct texture* t = texture_of(id, 0);
-            if (level < t->levels)
-                real_glTexImage2D(target, level, format, level_size(t->width / 2, level),
-                                  level_size(t->height / 2, level), border, data_format, type, NULL);
-            return;
+        } else {
+            const struct texture t = texture_copy(id);
+            if (t.half) {
+                if (level < t.levels)
+                    real_glTexImage2D(target, level, format, level_size(t.width / 2, level),
+                                      level_size(t.height / 2, level), border, data_format, type, NULL);
+                return;
+            }
         }
     }
     real_glTexImage2D(target, level, format, width, height, border, data_format, type, data);
@@ -994,10 +577,7 @@ static void hook_glCompressedTexImage2D(GLenum target, GLint level, GLenum forma
     if (target == GL_TEXTURE_2D) {
         const GLuint id = bound_2d();
         if (level == 0) start_texture(id, format, width, height, MAX_LEVELS);
-        pthread_mutex_lock(&lock);
-        const struct texture* found = texture_of(id, 0);
-        const struct texture t = found ? *found : (struct texture){0};
-        pthread_mutex_unlock(&lock);
+        const struct texture t = texture_copy(id);
         if (t.half) {
             if (level >= t.levels) return;
             const GLsizei w = level_size(t.width / 2, level), h = level_size(t.height / 2, level);
@@ -1024,18 +604,15 @@ static void hook_glCompressedTextureSubImage2D(GLuint id, GLint level, GLint x, 
     if (is_half(id)) {
         const GLuint was = bound_2d();
         real_glBindTexture(GL_TEXTURE_2D, id);
-        sub_image(id, level, x, y, width, height, format, size, data);
+        const int done = sub_image(id, level, x, y, width, height, format, size, data);
         real_glBindTexture(GL_TEXTURE_2D, was);
-        return;
+        if (done) return;
     }
     real_glCompressedTextureSubImage2D(id, level, x, y, width, height, format, size, data);
 }
 
 static int game_size(GLuint id, GLint level, GLenum name, GLint* out) {
-    pthread_mutex_lock(&lock);
-    const struct texture* found = texture_of(id, 0);
-    const struct texture t = found ? *found : (struct texture){0};
-    pthread_mutex_unlock(&lock);
+    const struct texture t = texture_copy(id);
     if (!t.half) return 0;
     const GLsizei w = level_size(t.width, level), h = level_size(t.height, level);
     switch (name) {
@@ -1088,10 +665,7 @@ static void hook_glCopyImageSubData(GLuint src, GLenum src_target, GLint src_lev
 
 // Factorio's fast start keeps the atlases on disk.
 static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
-    pthread_mutex_lock(&lock);
-    const struct texture* found = texture_of(id, 0);
-    const struct texture t = found ? *found : (struct texture){0};
-    pthread_mutex_unlock(&lock);
+    const struct texture t = texture_copy(id);
     if (!t.half) return 0;
     load_own();
     const int size = block_bytes(t.codec);
@@ -1102,8 +676,13 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     if (room >= 0 && (size_t)room < want) return 1;
     GLint pack = 0;
     gl_GetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
-    if (pack) gl_BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     uint8_t* half = malloc((size_t)half_w * half_h * size);
+    uint8_t* full = pack && half ? malloc(want) : out;
+    if (!half || (pack && !full)) {
+        free(half);
+        return 0;
+    }
+    if (pack) gl_BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     // MobileGlues has no DSA one, and the app's driver check finds this call right.
     if (real_glGetCompressedTexImage) {
         const GLuint was = bound_2d();
@@ -1112,7 +691,6 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
         if (was != id) real_glBindTexture(GL_TEXTURE_2D, was);
     } else
         real_glGetCompressedTextureImage(id, kept, half_w * half_h * size, half);
-    uint8_t* full = pack ? malloc(want) : out;
     for (int by = 0; by < game_h; by++)
         for (int bx = 0; bx < game_w; bx++) {
             int hx = bx / 2, hy = by / 2;
@@ -1162,10 +740,11 @@ static void* grow(void* array, GLuint* room, GLuint id, size_t size) {
     if (id < *room) return array;
     GLuint next = *room ? *room : 256;
     while (next <= id) next *= 2;
-    array = realloc(array, size * next);
-    memset((char*)array + size * *room, 0, size * (next - *room));
+    void* grown = realloc(array, size * next);
+    if (!grown) return NULL;
+    memset((char*)grown + size * *room, 0, size * (next - *room));
     *room = next;
-    return array;
+    return grown;
 }
 
 static void hook_glShaderSource(GLuint shader, GLsizei count, const GLchar* const* strings, const GLint* lengths) {
@@ -1173,11 +752,18 @@ static void hook_glShaderSource(GLuint shader, GLsizei count, const GLchar* cons
     for (GLsizei i = 0; i < count; i++)
         text_add(&src, strings[i], lengths && lengths[i] >= 0 ? (size_t)lengths[i] : strlen(strings[i]));
     struct names used = {0};
-    char* changed = src.s ? rewrite_shader(src.s, &used) : NULL;
+    char* changed = src.s && !src.failed ? rewrite_shader(src.s, &used) : NULL;
     pthread_mutex_lock(&lock);
-    shader_samplers = grow(shader_samplers, &shader_room, shader, sizeof *shader_samplers);
-    names_free(&shader_samplers[shader]);
-    shader_samplers[shader] = used;
+    struct names* grown = grow(shader_samplers, &shader_room, shader, sizeof *shader_samplers);
+    if (grown) {
+        shader_samplers = grown;
+        names_free(&shader_samplers[shader]);
+        shader_samplers[shader] = used;
+    } else {
+        names_free(&used);
+        free(changed);
+        changed = NULL;
+    }
     pthread_mutex_unlock(&lock);
     if (changed) {
         const GLchar* one[1] = {changed};
@@ -1190,8 +776,9 @@ static void hook_glShaderSource(GLuint shader, GLsizei count, const GLchar* cons
 
 static void hook_glAttachShader(GLuint program, GLuint shader) {
     pthread_mutex_lock(&lock);
-    programs = grow(programs, &program_room, program, sizeof *programs);
-    if (shader < shader_room)
+    struct program* grown = grow(programs, &program_room, program, sizeof *programs);
+    if (grown) programs = grown;
+    if (grown && shader < shader_room)
         for (int i = 0; i < shader_samplers[shader].count; i++)
             names_add(&programs[program].samplers, shader_samplers[shader].name[i],
                       strlen(shader_samplers[shader].name[i]));
@@ -1208,9 +795,9 @@ static void hook_glLinkProgram(GLuint program) {
         free(p->uniforms);
         p->uniforms = calloc(p->samplers.count, sizeof *p->uniforms);
         p->count = 0;
-        for (int i = 0; i < p->samplers.count; i++) {
+        for (int i = 0; p->uniforms && i < p->samplers.count; i++) {
             char shift[160];
-            snprintf(shift, sizeof shift, "pocketfoundry_half_%s", p->samplers.name[i]);
+            snprintf(shift, sizeof shift, HALF_PREFIX "%s", p->samplers.name[i]);
             const GLint sampler = gl_GetUniformLocation(program, p->samplers.name[i]);
             const GLint location = gl_GetUniformLocation(program, shift);
             if (sampler >= 0 && location >= 0) p->uniforms[p->count++] = (struct uniform){sampler, location, -1, -1};
@@ -1335,5 +922,3 @@ void* glXGetProcAddressARB(const char* name) {
 }
 
 void* glXGetProcAddress(const char* name) { return glXGetProcAddressARB(name); }
-
-#endif

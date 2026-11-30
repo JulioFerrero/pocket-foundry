@@ -15,12 +15,11 @@
 #include <unistd.h>
 
 #include "crash.h"
+#include "gl-common.h"
 
 #define CELL 32
 #define WIDTH (5 * CELL)
 #define HEIGHT (3 * CELL)
-
-typedef GLXContext (*CreateContextAttribs)(Display *, GLXFBConfig, GLXContext, Bool, const int *);
 
 typedef unsigned char Rgb[3];
 typedef Rgb Texels[16];
@@ -59,27 +58,6 @@ static const char *FRAGMENT_SHADER =
     "void main() { fragment = mix(color, texture(sprite, uv), textured); }\n";
 
 static unsigned char picture[HEIGHT][WIDTH][4];
-
-/*
- * Xlib's own handler exits with 1, which reads as a wrong picture, and a driver without OpenGL 3.3 refuses the context
- * that way (GLXBadFBConfig).
- */
-static int x_error(Display *display, XErrorEvent *event)
-{
-    printf("drivercheck: X error %d on request %d.%d\n", event->error_code, event->request_code, event->minor_code);
-    return 0;
-}
-
-
-static GLuint shader(GLenum type, const char *source)
-{
-    GLuint s = glCreateShader(type);
-    GLint ok = 0;
-    glShaderSource(s, 1, &source, NULL);
-    glCompileShader(s);
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    return ok ? s : 0;
-}
 
 static GLuint square(const float *corners, int count, int stride)
 {
@@ -187,33 +165,30 @@ static void viewport(int column, int row)
     glViewport(column * CELL, row * CELL, CELL, CELL);
 }
 
+#define CLOSE_ENOUGH 8
+
+static int wrong_texel(const unsigned char *const got[16], const Texels want)
+{
+    for (int t = 0; t < 16; t++)
+        for (int c = 0; c < 3; c++)
+            if (abs(got[t][c] - want[t][c]) > CLOSE_ENOUGH) return t;
+    return -1;
+}
+
 static int expect(const char *name, int x, int y, int size, Rgb *want)
 {
-    for (int t = 0; t < 16; t++) {
-        const unsigned char *got = picture[y + t / 4 * size + size / 2][x + t % 4 * size + size / 2];
-        for (int c = 0; c < 3; c++) {
-            if (abs(got[c] - want[t][c]) > 8) {
-                printf("drivercheck: %s square is %d,%d,%d instead of %d,%d,%d at texel %d,%d\n", name,
-                       got[0], got[1], got[2], want[t][0], want[t][1], want[t][2], t % 4, t / 4);
-                return 0;
-            }
-        }
-    }
-    return 1;
+    const unsigned char *got[16];
+    for (int t = 0; t < 16; t++) got[t] = picture[y + t / 4 * size + size / 2][x + t % 4 * size + size / 2];
+    const int t = wrong_texel(got, want);
+    if (t < 0) return 1;
+    printf("drivercheck: %s square is %d,%d,%d instead of %d,%d,%d at texel %d,%d\n", name, got[t][0], got[t][1],
+           got[t][2], want[t][0], want[t][1], want[t][2], t % 4, t / 4);
+    return 0;
 }
 
 static int expect_cell(const char *name, int column, int row, Rgb *want)
 {
     return expect(name, column * CELL, row * CELL, CELL / 4, want);
-}
-
-static int has_extension(const char *name)
-{
-    GLint count = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-    for (GLint i = 0; i < count; i++)
-        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), name)) return 1;
-    return 0;
 }
 
 #define GPU_MEMORY_TOTAL 0x9048
@@ -295,7 +270,7 @@ static GLuint atlas(GLenum format, int bytes, int size, int levels, long *made, 
     glFinish();
     *made = taken_mb(before, available_kb());
     int piece = PIECE < size ? PIECE : size;
-    unsigned char *data = malloc((size_t)(piece / 4) * (piece / 4) * bytes);
+    unsigned char *data = must_alloc((size_t)(piece / 4) * (piece / 4) * bytes);
     for (int level = 0; level < levels; level++) {
         int edge = size >> level, part = piece < edge ? piece : edge;
         for (int py = 0; py < edge; py += part)
@@ -327,19 +302,16 @@ static const int SPOTS[][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1023, 1023 }, { 
                                 { 2047, 2047 }, { 512, 1536 }, { 1789, 333 } };
 #define SPOT_COUNT (int)(sizeof(SPOTS) / sizeof(SPOTS[0]))
 
-static int same(const char *name, const char *how, const unsigned char *got, int stride, Texels want, int bx, int by,
-                int level)
+static int same(const char *name, const char *how, const unsigned char *texels, int stride, Texels want, int bx,
+                int by, int level)
 {
-    for (int t = 0; t < 16; t++) {
-        const unsigned char *texel = got + t * stride;
-        for (int c = 0; c < 3; c++)
-            if (abs(texel[c] - want[t][c]) > 8) {
-                printf("drivercheck: the %s atlas %s %d,%d,%d instead of %d,%d,%d at block %d,%d of level %d\n", name,
-                       how, texel[0], texel[1], texel[2], want[t][0], want[t][1], want[t][2], bx, by, level);
-                return 0;
-            }
-    }
-    return 1;
+    const unsigned char *got[16];
+    for (int t = 0; t < 16; t++) got[t] = texels + t * stride;
+    const int t = wrong_texel(got, want);
+    if (t < 0) return 1;
+    printf("drivercheck: the %s atlas %s %d,%d,%d instead of %d,%d,%d at block %d,%d of level %d\n", name, how,
+           got[t][0], got[t][1], got[t][2], want[t][0], want[t][1], want[t][2], bx, by, level);
+    return 0;
 }
 
 static int read_block(GLint at, GLint level_uniform, const char *name, int bx, int by, int level)
@@ -381,7 +353,7 @@ static int read_back(const char *name, int bytes, int size, int level)
         printf("drivercheck: the %s atlas comes back as %d bytes, not %d\n", name, length, blocks * blocks * bytes);
         return 0;
     }
-    unsigned char *data = malloc(length);
+    unsigned char *data = must_alloc(length);
     glGetCompressedTexImage(GL_TEXTURE_2D, level, data);
     int right = glGetError() == GL_NO_ERROR;
     if (!right) printf("drivercheck: the %s atlas couldn't be read back\n", name);
@@ -414,6 +386,18 @@ typedef void (*DestroyInstance)(void *, const void *);
 #define VULKAN_APPLICATION_INFO 0
 #define VULKAN_INSTANCE_CREATE_INFO 1
 #define VULKAN_SAMPLED_IMAGE 0x1
+#define VULKAN_INCOMPLETE 5
+#define VULKAN_VERSION(major, minor) ((uint32_t)(major) << 22 | (uint32_t)(minor) << 12)
+#define VULKAN_MAJOR(version) ((version) >> 22 & 0x7f)
+#define VULKAN_MINOR(version) ((version) >> 12 & 0x3ff)
+#define VULKAN_BC1_RGBA_UNORM 133
+#define VULKAN_BC3_UNORM 137
+#define VULKAN_BC4_UNORM 139
+#define VULKAN_BC5_UNORM 141
+#define VULKAN_ETC2_RGBA8_UNORM 151
+#define VULKAN_EAC_R11_UNORM 153
+#define VULKAN_EAC_RG11_UNORM 155
+#define VULKAN_ASTC_4X4_UNORM 157
 #define DEVICE_NAME_OFFSET 20
 
 #define FORMATS "drivercheck: formats Vulkan %u.%u (%s): BC %s, ETC2 %s, EAC %s, ASTC %s\n"
@@ -435,7 +419,7 @@ static void formats(void)
     GetInstanceProcAddr proc = loader ? (GetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr") : NULL;
     CreateInstance create = proc ? (CreateInstance)proc(NULL, "vkCreateInstance") : NULL;
     VulkanApplication application = { VULKAN_APPLICATION_INFO, NULL, "pocketfoundry-drivercheck", 1, NULL, 0,
-                                       (1u << 22) | (1u << 12) };
+                                       VULKAN_VERSION(1, 1) };
     VulkanInstanceInfo info = { VULKAN_INSTANCE_CREATE_INFO, NULL, 0, &application, 0, NULL, 0, NULL };
     void *instance = NULL, *physical = NULL;
     uint32_t count = 1;
@@ -448,27 +432,21 @@ static void formats(void)
     GetFormatProperties format = (GetFormatProperties)proc(instance, "vkGetPhysicalDeviceFormatProperties");
     DestroyInstance destroy = (DestroyInstance)proc(instance, "vkDestroyInstance");
     int result = enumerate ? enumerate(instance, &count, &physical) : -1;
-    if ((result != 0 && result != 5) || !physical || !properties || !format) {
+    if ((result != 0 && result != VULKAN_INCOMPLETE) || !physical || !properties || !format) {
         printf("drivercheck: formats unknown: no Vulkan device\n");
     } else {
         static unsigned char device[4096];
         properties(physical, device);
         uint32_t version;
         memcpy(&version, device, sizeof(version));
-        static const int bc[] = { 133, 137, 139, 141 }, etc2[] = { 151 }, eac[] = { 153, 155 }, astc[] = { 157 };
-        printf(FORMATS, version >> 22 & 0x7f, version >> 12 & 0x3ff, (const char *)device + DEVICE_NAME_OFFSET,
+        static const int bc[] = { VULKAN_BC1_RGBA_UNORM, VULKAN_BC3_UNORM, VULKAN_BC4_UNORM, VULKAN_BC5_UNORM },
+                         etc2[] = { VULKAN_ETC2_RGBA8_UNORM }, eac[] = { VULKAN_EAC_R11_UNORM, VULKAN_EAC_RG11_UNORM },
+                         astc[] = { VULKAN_ASTC_4X4_UNORM };
+        printf(FORMATS, VULKAN_MAJOR(version), VULKAN_MINOR(version), (const char *)device + DEVICE_NAME_OFFSET,
                samples(format, physical, bc, 4), samples(format, physical, etc2, 1), samples(format, physical, eac, 2),
                samples(format, physical, astc, 1));
     }
     if (destroy) destroy(instance, NULL);
-}
-
-static void finish(Display *display, GLXContext context, Window window)
-{
-    glXMakeCurrent(display, None, NULL);
-    glXDestroyContext(display, context);
-    XDestroyWindow(display, window);
-    XCloseDisplay(display);
 }
 
 /*
@@ -513,21 +491,13 @@ static int textures(void)
         printf("drivercheck: no S3TC: the game's atlases can't be made\n");
         return 1;
     }
-    GLuint program = glCreateProgram();
-    GLuint vertex = shader(GL_VERTEX_SHADER, VERTEX_SHADER), fragment = shader(GL_FRAGMENT_SHADER, FETCH_SHADER);
-    GLint linked = 0;
-    if (vertex && fragment) {
-        glAttachShader(program, vertex);
-        glAttachShader(program, fragment);
-        glLinkProgram(program);
-        glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    }
-    if (!linked) {
+    GLuint fetch = program(VERTEX_SHADER, FETCH_SHADER);
+    if (!fetch) {
         printf("drivercheck: the shaders didn't compile\n");
         return 2;
     }
-    glUseProgram(program);
-    GLint at = glGetUniformLocation(program, "at"), level = glGetUniformLocation(program, "level");
+    glUseProgram(fetch);
+    GLint at = glGetUniformLocation(fetch, "at"), level = glGetUniformLocation(fetch, "level");
     static const float strip[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
     glBindVertexArray(square(strip, 4, 2));
 
@@ -567,46 +537,8 @@ static int textures(void)
     return 0;
 }
 
-int main(int argc, char **argv)
+static int make_target(void)
 {
-    // A driver may crash partway through.
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    on_crash("drivercheck");
-    Display *display = XOpenDisplay(NULL);
-    if (!display) {
-        printf("drivercheck: no X display\n");
-        return 2;
-    }
-    static const int config_attributes[] = {
-        GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT,
-        GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_DOUBLEBUFFER, True, None,
-    };
-    int configs = 0;
-    GLXFBConfig *config = glXChooseFBConfig(display, DefaultScreen(display), config_attributes, &configs);
-    CreateContextAttribs create = (CreateContextAttribs)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
-    if (!config || !configs || !create) {
-        printf("drivercheck: no OpenGL configuration\n");
-        return 2;
-    }
-    // The game makes its window this way.
-    XVisualInfo *visual = glXGetVisualFromFBConfig(display, config[0]);
-    Window root = RootWindow(display, visual->screen);
-    XSetWindowAttributes window_attributes = { .colormap = XCreateColormap(display, root, visual->visual, AllocNone) };
-    Window window = XCreateWindow(display, root, 0, 0, WIDTH, HEIGHT, 0, visual->depth, InputOutput, visual->visual,
-                                  CWColormap, &window_attributes);
-    static const int context_attributes[] = {
-        GLX_CONTEXT_MAJOR_VERSION_ARB, 3, GLX_CONTEXT_MINOR_VERSION_ARB, 3,
-        GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB, None,
-    };
-    XSetErrorHandler(x_error);
-    GLXContext context = create(display, config[0], NULL, True, context_attributes);
-    XSync(display, False);
-    if (!context || !glXMakeCurrent(display, window, context)) {
-        printf("drivercheck: no OpenGL 3.3 context\n");
-        return 2;
-    }
-    printf("drivercheck: %s\n", (const char *)glGetString(GL_RENDERER));
-
     GLuint target = texture(), depth, framebuffer;
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WIDTH, HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glGenRenderbuffers(1, &depth);
@@ -616,33 +548,38 @@ int main(int argc, char **argv)
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        printf("drivercheck: the offscreen picture couldn't be made\n");
-        return 2;
-    }
-    memory();
-    if (argc > 1 && !strcmp(argv[1], "textures")) {
-        int result = textures();
-        finish(display, context, window);
-        formats();
-        return result;
-    }
+    return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
 
-    GLuint program = glCreateProgram();
-    GLuint vertex = shader(GL_VERTEX_SHADER, VERTEX_SHADER), fragment = shader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
-    GLint linked = 0;
-    if (vertex && fragment) {
-        glAttachShader(program, vertex);
-        glAttachShader(program, fragment);
-        glLinkProgram(program);
-        glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    }
-    if (!linked) {
-        printf("drivercheck: the shaders didn't compile\n");
-        return 2;
-    }
-    glUseProgram(program);
-    GLint color = glGetUniformLocation(program, "color"), textured = glGetUniformLocation(program, "textured");
+typedef struct { int s3tc, instanced; } Drawn;
+
+static int draw_instanced(GLuint packed)
+{
+    GLuint instanced = program(INSTANCED_VERTEX_SHADER, INSTANCED_FRAGMENT_SHADER);
+    if (!instanced) return 0;
+    static const float per_instance[] = { -0.5f, 1, 1, 0, 0.5f, 0, 1, 1 };
+    glUseProgram(instanced);
+    glBindVertexArray(packed);
+    GLuint instances;
+    glGenBuffers(1, &instances);
+    glBindBuffer(GL_ARRAY_BUFFER, instances);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(per_instance), per_instance, GL_STATIC_DRAW);
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float), NULL);
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)sizeof(float));
+    glVertexAttribDivisor(1, 1);
+    glVertexAttribDivisor(2, 1);
+    glEnableVertexAttribArray(1);
+    glEnableVertexAttribArray(2);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, 2);
+    return 1;
+}
+
+static int draw_cells(Drawn *drawn)
+{
+    GLuint cells = program(VERTEX_SHADER, FRAGMENT_SHADER);
+    if (!cells) return 0;
+    glUseProgram(cells);
+    GLint color = glGetUniformLocation(cells, "color"), textured = glGetUniformLocation(cells, "textured");
 
     static const float strip[] = { -1, -1, 0, 0, 1, -1, 0, 0, -1, 1, 0, 0, 1, 1, 0, 0 };
     static const float triangles[] = { -1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1 };
@@ -744,33 +681,12 @@ int main(int argc, char **argv)
     glDisable(GL_BLEND);
 
     viewport(4, 0);
-    GLuint instanced = glCreateProgram();
-    GLuint instanced_vertex = shader(GL_VERTEX_SHADER, INSTANCED_VERTEX_SHADER),
-           instanced_fragment = shader(GL_FRAGMENT_SHADER, INSTANCED_FRAGMENT_SHADER);
-    GLint instanced_linked = 0;
-    if (instanced_vertex && instanced_fragment) {
-        glAttachShader(instanced, instanced_vertex);
-        glAttachShader(instanced, instanced_fragment);
-        glLinkProgram(instanced);
-        glGetProgramiv(instanced, GL_LINK_STATUS, &instanced_linked);
-    }
-    if (instanced_linked) {
-        static const float per_instance[] = { -0.5f, 1, 1, 0, 0.5f, 0, 1, 1 };
-        glUseProgram(instanced);
-        glBindVertexArray(packed);
-        GLuint instances;
-        glGenBuffers(1, &instances);
-        glBindBuffer(GL_ARRAY_BUFFER, instances);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(per_instance), per_instance, GL_STATIC_DRAW);
-        glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float), NULL);
-        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)sizeof(float));
-        glVertexAttribDivisor(1, 1);
-        glVertexAttribDivisor(2, 1);
-        glEnableVertexAttribArray(1);
-        glEnableVertexAttribArray(2);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, 2);
-    }
+    *drawn = (Drawn){ .s3tc = s3tc, .instanced = draw_instanced(packed) };
+    return 1;
+}
 
+static int check_cells(const Drawn *drawn)
+{
     glReadPixels(0, 0, WIDTH, HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, picture);
     static const Rgb grey = { GREY, GREY, GREY }, kept = { 191, 0, 0 }, multiplied = { 128, 64, 255 };
     Texels want;
@@ -780,14 +696,14 @@ int main(int argc, char **argv)
     right &= expect_cell("the cleared", 1, 1, plain(want, grey));
     right &= expect_cell("the darkened", 0, 2, plain(want, kept));
     right &= expect_cell("the multiplied", 1, 2, plain(want, multiplied));
-    if (instanced_linked) {
+    if (drawn->instanced) {
         for (int t = 0; t < 16; t++) memcpy(want[t], t % 4 < 2 ? YELLOW : CYAN, 3);
         right &= expect_cell("the instanced", 4, 0, want);
     } else {
         printf("drivercheck: the instanced square's shaders didn't compile\n");
         right = 0;
     }
-    if (s3tc) {
+    if (drawn->s3tc) {
         right &= expect_cell("the BC1", 2, 0, bc1_texels(want, YELLOW, BLUE, pattern));
         bc1_texels(want, MAGENTA, GREEN, pattern);
         for (int t = 0; t < 16; t++) {
@@ -805,8 +721,41 @@ int main(int argc, char **argv)
     right &= expect_cell("the BC4", 2, 1, want);
     channel(want, 1, 64, 192, 5, reversed);
     right &= expect_cell("the BC5", 3, 1, want);
+    return right;
+}
+
+int main(int argc, char **argv)
+{
+    // A driver may crash partway through.
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    on_crash("drivercheck");
+    Display *display = XOpenDisplay(NULL);
+    if (!display) {
+        printf("drivercheck: no X display\n");
+        return 2;
+    }
+    Glx glx;
+    if (!glx_open(&glx, "drivercheck", display, WIDTH, HEIGHT, 0)) return 2;
+    printf("drivercheck: %s\n", (const char *)glGetString(GL_RENDERER));
+    if (!make_target()) {
+        printf("drivercheck: the offscreen picture couldn't be made\n");
+        return 2;
+    }
+    memory();
+    if (argc > 1 && !strcmp(argv[1], "textures")) {
+        int result = textures();
+        glx_close(&glx);
+        formats();
+        return result;
+    }
+    Drawn drawn;
+    if (!draw_cells(&drawn)) {
+        printf("drivercheck: the shaders didn't compile\n");
+        return 2;
+    }
+    int right = check_cells(&drawn);
     printf("drivercheck: %s\n", right ? "the picture is right" : "the picture is wrong");
 
-    finish(display, context, window);
+    glx_close(&glx);
     return right ? 0 : 1;
 }

@@ -3,47 +3,141 @@
 #endif
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <fcntl.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <ucontext.h>
 #include <unistd.h>
 
+#define CRASH_GIVE_UP_S 5
+#define CRASH_PATH_MOST 399
+
 static const char *crash_program = "crash";
+
+static void *must_alloc(size_t size)
+{
+    void *memory = malloc(size);
+    if (!memory) {
+        printf("%s: out of memory\n", crash_program);
+        exit(2);
+    }
+    return memory;
+}
+
+/* A crash inside malloc or stdio leaves their locks held, and printf and fopen would wait on them forever. */
+static char crash_text[512];
+static size_t crash_used;
+static char crash_maps[1 << 20];
+static size_t crash_maps_length;
+static char crash_stack[64 * 1024];
+
+__attribute__((format(printf, 1, 2))) static void crash_print(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    const int length = vsnprintf(crash_text + crash_used, sizeof(crash_text) - crash_used, format, args);
+    va_end(args);
+    if (length > 0) crash_used += (size_t)length;
+    if (crash_used > sizeof(crash_text) - 1) crash_used = sizeof(crash_text) - 1;
+    if (crash_used < sizeof(crash_text) - 1 && (!crash_used || crash_text[crash_used - 1] != '\n')) return;
+    for (const char *at = crash_text; crash_used > 0;) {
+        const ssize_t written = write(STDOUT_FILENO, at, crash_used);
+        if (written <= 0) break;
+        at += written;
+        crash_used -= (size_t)written;
+    }
+    crash_used = 0;
+}
+
+static void crash_read_maps(void)
+{
+    const int maps = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (maps < 0) return;
+    ssize_t got;
+    while (crash_maps_length < sizeof(crash_maps) &&
+           (got = read(maps, crash_maps + crash_maps_length, sizeof(crash_maps) - crash_maps_length)) > 0)
+        crash_maps_length += (size_t)got;
+    close(maps);
+    if (crash_maps_length == sizeof(crash_maps))
+        while (crash_maps_length && crash_maps[crash_maps_length - 1] != '\n') crash_maps_length--;
+}
+
+typedef struct {
+    uintptr_t start, end, offset;
+    char readable;
+    const char *path;
+    int path_length;
+} CrashMapping;
+
+static uintptr_t crash_hex(const char **at, const char *stop)
+{
+    uintptr_t value = 0;
+    for (; *at < stop; (*at)++) {
+        const char c = **at;
+        const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (digit < 0) break;
+        value = value << 4 | (uintptr_t)digit;
+    }
+    return value;
+}
+
+static const char *crash_next_field(const char *at, const char *stop)
+{
+    while (at < stop && *at != ' ') at++;
+    while (at < stop && *at == ' ') at++;
+    return at;
+}
+
+static int crash_mapping_of(uintptr_t address, CrashMapping *region)
+{
+    const char *line = crash_maps, *maps_end = crash_maps + crash_maps_length;
+    while (line < maps_end) {
+        const char *stop = memchr(line, '\n', (size_t)(maps_end - line));
+        if (!stop) stop = maps_end;
+        const char *at = line;
+        region->start = crash_hex(&at, stop);
+        if (at < stop && *at == '-') at++;
+        region->end = crash_hex(&at, stop);
+        if (address >= region->start && address < region->end) {
+            at = crash_next_field(at, stop);
+            region->readable = at < stop && *at == 'r';
+            at = crash_next_field(at, stop);
+            region->offset = crash_hex(&at, stop);
+            at = crash_next_field(crash_next_field(crash_next_field(at, stop), stop), stop);
+            region->path = at;
+            while (at < stop && *at != ' ' && at - region->path < CRASH_PATH_MOST) at++;
+            region->path_length = (int)(at - region->path);
+            return 1;
+        }
+        line = stop + 1;
+    }
+    return 0;
+}
 
 /* glibc can't name Android's libraries, which libhybris loads. */
 static void where(const char *what, uintptr_t address)
 {
-    FILE *maps = fopen("/proc/self/maps", "r");
-    char line[512], path[400];
-    unsigned long start, end, offset;
-    while (maps && fgets(line, sizeof(line), maps)) {
-        path[0] = 0;
-        if (sscanf(line, "%lx-%lx %*s %lx %*s %*s %399s", &start, &end, &offset, path) >= 3 &&
-            address >= start && address < end) {
-            printf("%s: %s %s+0x%lx\n", crash_program, what, path[0] ? path : "(anonymous)", address - start + offset);
-            fclose(maps);
-            return;
-        }
+    CrashMapping region;
+    if (!crash_mapping_of(address, &region)) {
+        crash_print("%s: %s 0x%lx, mapped nowhere\n", crash_program, what, (unsigned long)address);
+        return;
     }
-    printf("%s: %s 0x%lx, mapped nowhere\n", crash_program, what, (unsigned long)address);
-    if (maps) fclose(maps);
+    static const char anonymous[] = "(anonymous)";
+    if (!region.path_length) region.path = anonymous, region.path_length = sizeof(anonymous) - 1;
+    crash_print("%s: %s %.*s+0x%lx\n", crash_program, what, region.path_length, region.path,
+                (unsigned long)(address - region.start + region.offset));
 }
 
 #if defined(__aarch64__)
 /* A crashed driver's registers may hold anything. */
 static int readable(uintptr_t address)
 {
-    FILE *maps = fopen("/proc/self/maps", "r");
-    char line[512], perms[8];
-    unsigned long start, end;
-    int found = 0;
-    while (!found && maps && fgets(line, sizeof(line), maps))
-        found = sscanf(line, "%lx-%lx %7s", &start, &end, perms) == 3 && address >= start && address + 8 <= end &&
-                perms[0] == 'r';
-    if (maps) fclose(maps);
-    return found;
+    CrashMapping region;
+    return crash_mapping_of(address, &region) && region.readable && region.end - address >= 8;
 }
 
 /* libhybris knows the Android libraries it loaded, glibc the rest. */
@@ -55,7 +149,8 @@ static void name(const char *what, uintptr_t address)
         hybris ? (int (*)(const void *, void *))dlsym(hybris, "android_dladdr") : NULL;
     if ((android_dladdr && android_dladdr((const void *)address, &info) && info.dli_sname) ||
         (dladdr((const void *)address, &info) && info.dli_sname))
-        printf("%s: %s %s+0x%lx\n", crash_program, what, info.dli_sname, (unsigned long)(address - (uintptr_t)info.dli_saddr));
+        crash_print("%s: %s %s+0x%lx\n", crash_program, what, info.dli_sname,
+                    (unsigned long)(address - (uintptr_t)info.dli_saddr));
 }
 
 static void last_call(const mcontext_t *state)
@@ -83,23 +178,32 @@ static void last_call(const mcontext_t *state)
 static void registers_and_code(const mcontext_t *state)
 {
     for (int first = 0; first < 31; first += 4) {
-        printf("%s:", crash_program);
-        for (int r = first; r < first + 4 && r < 31; r++) printf(" x%d=%lx", r, (unsigned long)state->regs[r]);
-        printf("\n");
+        crash_print("%s:", crash_program);
+        for (int r = first; r < first + 4 && r < 31; r++) crash_print(" x%d=%lx", r, (unsigned long)state->regs[r]);
+        crash_print("\n");
     }
-    printf("%s: sp=%lx\n", crash_program, (unsigned long)state->sp);
+    crash_print("%s: sp=%lx\n", crash_program, (unsigned long)state->sp);
     uintptr_t from = state->pc - 0x40;
     if (!readable(from) || !readable(state->pc)) return;
     where("code from", from);
-    printf("%s: code", crash_program);
-    for (uintptr_t at = from; at <= state->pc + 4; at += 4) printf(" %08x", *(const uint32_t *)at);
-    printf("\n");
+    crash_print("%s: code", crash_program);
+    for (uintptr_t at = from; at <= state->pc + 4; at += 4) crash_print(" %08x", *(const uint32_t *)at);
+    crash_print("\n");
 }
 #endif
 
 static void crashed(int signal, siginfo_t *info, void *context)
 {
-    printf("%s: crashed with signal %d, touching 0x%lx\n", crash_program, signal, (unsigned long)info->si_addr);
+    // dladdr and backtrace take the loader's lock, which the crashed thread may hold.
+    struct sigaction ending = { .sa_handler = SIG_DFL };
+    sigaction(SIGALRM, &ending, NULL);
+    sigset_t alarm_only;
+    sigemptyset(&alarm_only);
+    sigaddset(&alarm_only, SIGALRM);
+    pthread_sigmask(SIG_UNBLOCK, &alarm_only, NULL);
+    alarm(CRASH_GIVE_UP_S);
+    crash_print("%s: crashed with signal %d, touching 0x%lx\n", crash_program, signal, (unsigned long)info->si_addr);
+    crash_read_maps();
 #if defined(__aarch64__)
     const ucontext_t *state = context;
     where("in", state->uc_mcontext.pc);
@@ -107,8 +211,9 @@ static void crashed(int signal, siginfo_t *info, void *context)
     where("called from", state->uc_mcontext.regs[30]);
     last_call(&state->uc_mcontext);
     registers_and_code(&state->uc_mcontext);
+#else
+    (void)context;
 #endif
-    fflush(stdout);
     void *frames[32];
     backtrace_symbols_fd(frames, backtrace(frames, 32), STDOUT_FILENO);
     _exit(128 + signal);
@@ -120,7 +225,11 @@ static void on_crash(const char *program)
     // backtrace() loads its unwinder on first use.
     void *first[1];
     backtrace(first, 1);
+    // A stack overflow leaves no stack to report it on.
+    stack_t stack = { .ss_sp = crash_stack, .ss_size = sizeof(crash_stack) };
+    sigaltstack(&stack, NULL);
     static const int fatal[] = { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE };
-    struct sigaction handler = { .sa_sigaction = crashed, .sa_flags = SA_SIGINFO };
+    struct sigaction handler = { .sa_sigaction = crashed, .sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK };
+    sigfillset(&handler.sa_mask);
     for (size_t i = 0; i < sizeof(fatal) / sizeof(fatal[0]); i++) sigaction(fatal[i], &handler, NULL);
 }
