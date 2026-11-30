@@ -11,7 +11,7 @@ import android.os.IBinder
 import com.termux.x11.MainActivity
 import app.pocketfoundry.R
 
-/** In the foreground while a game runs, so Android doesn't reclaim a paused game. */
+/** Without a foreground service Android reclaims a paused game. */
 class GameService : Service() {
     private val update: () -> Unit = { refresh() }
 
@@ -30,7 +30,6 @@ class GameService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the game away in Recents quits it.
         if (rootIntent?.component?.className == MainActivity::class.java.name) Session.quitBySwipe(this)
     }
 

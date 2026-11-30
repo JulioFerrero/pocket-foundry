@@ -1,16 +1,11 @@
 #!/bin/sh
-# Releases, beta or not. You tag; GitHub builds the tag and publishes it (.github/workflows/release.yml):
-#   tools/release.sh 0.8.17-beta.1           a beta, from dev: a pre-release, which Obtainium skips by default
-#   tools/release.sh 0.8.17                  a release, from main, once dev's betas work and dev is merged into it
-#   tools/release.sh check|publish 0.8.17    GitHub's side, after its build: the checks, then the release
-# Versions before 0.8.18 have their own update check (Updates.kt, since removed), which reads what this writes: the
-# version, the assets' names and the notes' "Since" list. Its format stays, so those find their way to a newer one.
+# Versions before 0.8.18 have their own update check (Updates.kt, since removed), which reads the version, the assets'
+# names and the notes' "Since" list.
 set -e
 cd "$(dirname "$0")/.."
 fail() { echo "$*" >&2; exit 1; }
 VERSION='^[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[0-9]+)?$'
 beta() { case $1 in *-beta.*) return 0 ;; *) return 1 ;; esac; }
-# The commit that sets a version.
 bump() { echo "Pocket Foundry $1"; }
 
 case $1 in check|publish) mode=$1; version=$2 ;; *) mode=tag; version=$1 ;; esac
@@ -19,11 +14,9 @@ echo "$version" | grep -Eq "$VERSION" ||
 tag=v$version
 name=pocket-foundry-$version.apk
 out=build/release
-# The signed APK: release.yml's, built as F-Droid builds it, or a local Gradle build.
 apk=${APK:-app/build/outputs/apk/release/app-release.apk}
 prop() { sed -n "s/^$1=//p" "$POCKETFOUNDRY_SIGNING"; }
 
-# The key's certificate, as Android shows it: the notes print it so a download can be checked against it.
 certificate() {
     PF_STOREPASS=$(prop storePassword) keytool -exportcert -keystore "$(prop storeFile)" -alias "$(prop keyAlias)" \
         -storepass:env PF_STOREPASS | sha256sum | cut -d' ' -f1
@@ -48,7 +41,6 @@ tag)
         [ "$(wc -m < "$news")" -le 500 ] || fail "$news is over F-Droid's 500 characters."
     fi
 
-    # So every beta installs over the one before.
     if ! grep -qxF "versionName=$version" gradle.properties; then
         code=$(sed -n 's/^versionCode=//p' gradle.properties)
         sed -i '' -e "s/^versionCode=.*/versionCode=$((code + 1))/" -e "s/^versionName=.*/versionName=$version/" \
@@ -69,25 +61,23 @@ check)
     apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
     "$apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $(certificate)" ||
         fail "The APK isn't signed with Pocket Foundry's key."
-    game='(^|/)(data/(base|core)/|bin/(arm64|x64)/|factorio$)|level\.dat0$'   # Factorio's data, binary or a save
+    game='(^|/)(data/(base|core)/|bin/(arm64|x64)/|factorio$)|level\.dat0$'
     ! unzip -Z1 "$apk" | grep -Eq "$game" || fail "The APK holds game files."
     ! unzip -p "$apk" assets/runtime.tar.xz | xz -dc | tar -t | grep -Eq "$game" || fail "The runtime holds game files."
     rm -rf "$out" && mkdir -p "$out"
     cp "$apk" "$out/$name"
-    # SHA256SUMS, not $name.sha256: the in-app updater of 0.8.17 and older only offers a release with that file, and
-    # can't install this app (dev.pocketfoundry since 0.9), so those copies get 0.8.18, which says where to go.
+    # The in-app updater of 0.8.17 and older only offers a release with a $name.sha256, and can't install this app
+    # (dev.pocketfoundry since 0.9).
     (cd "$out" && sha256sum "$name" > SHA256SUMS)
     ;;
 publish)
     beta "$version" && prerelease=1 || prerelease=
-    # A beta's changes since the last tag, a release's since the last release: the commits that change the app, so
-    # the phones list, the website, F-Droid's recipe, tooling and version bumps stay out.
     if [ -n "$prerelease" ]; then previous=$(git describe --tags --abbrev=0 "$tag^")
     else previous=$(git describe --tags --abbrev=0 --exclude='*-*' "$tag^"); fi
     repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
     run=$repo/actions/runs/$GITHUB_RUN_ID
     notes=$out/notes.md
-    # One line per paragraph: GitHub keeps a release's line breaks.
+    # GitHub keeps a release's line breaks.
     {
         if [ -n "$prerelease" ]; then
             echo "**Beta, for testing.** Install it by hand, or turn on Include prereleases for Pocket Foundry in Obtainium. It updates to the release once that's out."

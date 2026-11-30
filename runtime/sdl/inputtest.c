@@ -1,6 +1,3 @@
-// Prints the mouse, keys and gamepad SDL sees in a window, without the game or a GPU.
-// Debug builds run it in the game's place with `test.program=pocketfoundry-inputtest` in
-// files/debug.env; it prints to logs/game.log.
 #include <SDL3/SDL.h>
 #include <stdio.h>
 

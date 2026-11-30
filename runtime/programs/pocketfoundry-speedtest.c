@@ -1,24 +1,6 @@
 /*
- * The speed test: frames like the game's, through its own OpenGL, into a window the size of the game's screen, as
- * fast as the driver goes. A frame is a ground of opaque tiles, thousands of blended sprites from one big mipmapped
- * texture, sent anew every frame in batches whose blending changes between them, and a light map multiplied over it
- * all. The texture is compressed the way the game compresses its sprites, where the driver takes that format. The
- * scene is the same at every size, as the game's view is at every resolution: only the pixels change.
- *
- *   pocketfoundry-speedtest 1624x770 812x385
- *   speedtest: 1624x770 63 frames in 1508 ms
- *
- * Built twice (build-programs.sh). pocketfoundry-speedtest draws straight on GLX, into the runtime's Mesa: the drivers
- * DriverCheck checks, and the build SpeedTest.kt's factors were measured with. pocketfoundry-speedtest-sdl gets its
- * window and OpenGL through SDL, as the game does, which reaches the EGL and OpenGL that SDL_EGL_LIBRARY and
- * SDL_OPENGL_LIBRARY name: MobileGlues, which has no GLX. On a Xiaomi 12T it drew the phone's Vulkan at half the GLX
- * build's speed (9.7 ms a frame against 5.0): its numbers go only against each other's and as a lower bound.
- * Through SDL, a window of its own for each size, which an EGL that keeps a window's first size can't get wrong.
- *
- * Without sizes it tests the X screen's, and half of it each way: debug.env's test.program runs it that way.
- *
- * Exits 0 when it measured every size, 1 on a size it can't read, 2 when OpenGL didn't start (SpeedTest.kt reads
- * these).
+ * MobileGlues has no GLX. On a Xiaomi 12T the SDL build drew the phone's Vulkan at half the GLX build's speed (9.7 ms a
+ * frame against 5.0). An EGL may keep a window's first size.
  */
 #define _GNU_SOURCE
 #define GL_GLEXT_PROTOTYPES
@@ -41,7 +23,7 @@
 #include "crash.h"
 
 #ifdef SPEEDTEST_SDL
-/* Every OpenGL call it makes, from the driver SDL loaded: none from libGL, which may not be that driver. */
+/* libGL may not be the driver SDL loaded. */
 #define GL_FUNCTIONS(X) \
     X(glGetString) X(glGetStringi) X(glGetIntegerv) X(glCreateShader) X(glShaderSource) X(glCompileShader) \
     X(glGetShaderiv) X(glCreateProgram) X(glAttachShader) X(glLinkProgram) X(glGetProgramiv) X(glUseProgram) \
@@ -88,7 +70,6 @@ GL_FUNCTIONS(DECLARE)
 #endif
 
 #define ATLAS 4096
-/* Each sprite's square in the atlas. */
 #define CELL 64
 #define CELLS (ATLAS / CELL)
 #define TILES_X 40
@@ -96,7 +77,6 @@ GL_FUNCTIONS(DECLARE)
 #define TILES (TILES_X * TILES_Y)
 #define SPRITES 3000
 #define BATCH 100
-/* The sprites cover the screen this many times over: with the ground and the light map, six layers. */
 #define COVERAGE 4.0f
 #define QUADS (TILES + SPRITES + 1)
 #define WARM_UP_FRAMES 5
@@ -135,7 +115,6 @@ static double now_ms(void)
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
 
-/* Repeatable noise. */
 static unsigned hash(unsigned x)
 {
     x ^= x >> 16;
@@ -167,7 +146,6 @@ static int has_extension(const char *name)
     return 0;
 }
 
-/* Round sprites with soft edges, like the game's: their corners blend away. */
 static const int INNER = (CELL / 2 - 4) * (CELL / 2 - 4), OUTER = (CELL / 2) * (CELL / 2);
 
 static int distance(int x, int y)
@@ -179,9 +157,8 @@ static int distance(int x, int y)
 static unsigned rgb565(int r, int g, int b) { return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; }
 
 /*
- * As the game sends its sprites where the driver takes S3TC: DXT5 ("DXT: low-quality" in its log), made here level
- * by level. PanVK has no hardware for it and unpacks each texel it reads, which is much of what a frame costs there.
- * Each block runs between two colours of its sprite; its alpha is 255 (index 0), 0 (index 1) or about half (index 4).
+ * The game sends its sprites as DXT5 where the driver takes S3TC ("DXT: low-quality" in its log). PanVK has no hardware
+ * for it and unpacks each texel it reads, which is much of what a frame costs there.
  */
 static void compressed_atlas(void)
 {
@@ -219,7 +196,6 @@ static void compressed_atlas(void)
     free(blocks);
 }
 
-/* Where the game's sprites stay uncompressed too. */
 static void plain_atlas(void)
 {
     unsigned char *pixels = malloc((size_t)ATLAS * ATLAS * 4);
@@ -266,7 +242,6 @@ static void quad(int index, float x, float y, float w, float h, unsigned cell, u
     }
 }
 
-/* Frame [frame]'s scene, in the window's 0 to 1 on both sides: the sprites move, so it's sent anew each frame. */
 static void scene(int frame)
 {
     int index = 0;
@@ -286,14 +261,14 @@ static void scene(int frame)
 static void draw(int frame)
 {
     scene(frame);
-    // Orphaned, then filled: a new buffer each frame, as the game streams its sprites.
+    // The game streams its sprites, a new buffer each frame.
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), NULL, GL_STREAM_DRAW);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
     glDisable(GL_BLEND);
     glDrawElements(GL_TRIANGLES, TILES * 6, GL_UNSIGNED_INT, NULL);
     glEnable(GL_BLEND);
     for (int first = 0; first < SPRITES; first += BATCH) {
-        // Straight and premultiplied alpha by turns, as the game's sprites and its effects.
+        // The game's sprites and its effects mix straight and premultiplied alpha.
         if (first / BATCH % 2) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDrawElements(GL_TRIANGLES, BATCH * 6, GL_UNSIGNED_INT, (void *)((TILES + first) * 6 * sizeof(GLuint)));
@@ -303,7 +278,6 @@ static void draw(int frame)
 }
 
 #ifdef SPEEDTEST_SDL
-/* Every function GL_FUNCTIONS names, or 0 and the first it lacks. */
 static int load_gl(void)
 {
 #define LOAD(name) \
@@ -316,7 +290,7 @@ static int load_gl(void)
     return 1;
 }
 
-/* Shown, so frames go all the way to the X server as the game's do; the window manager leaves it be. */
+/* The game's frames go all the way to the X server. */
 static SDL_Window *open_window(int width, int height)
 {
     return SDL_CreateWindow("speedtest", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
@@ -334,7 +308,7 @@ int main(int argc, char **argv)
         }
     }
     SDL_SetHint(SDL_HINT_X11_FORCE_OVERRIDE_REDIRECT, "1");
-    // A window of the size asked, in pixels: SDL would scale it by the X screen's DPI.
+    // SDL would scale a window by the X screen's DPI.
     SDL_SetHint(SDL_HINT_VIDEO_X11_SCALING_FACTOR, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         printf("speedtest: no X display: %s\n", SDL_GetError());
@@ -356,8 +330,7 @@ int main(int argc, char **argv)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    // Colour only, as before it came through SDL (GLX's RGB888 double-buffered): SpeedTest.kt's factors were measured
-    // that way, and SDL would add a depth buffer.
+    // SpeedTest.kt's factors were measured with GLX's RGB888 double-buffered, and SDL would add a depth buffer.
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
@@ -421,7 +394,6 @@ int main(int argc, char **argv)
         SDL_GetWindowSizeInPixels(window, &pixels_w, &pixels_h);
         if (pixels_w != widths[s] || pixels_h != heights[s])
             printf("speedtest: the window is %dx%d pixels, not %dx%d\n", pixels_w, pixels_h, widths[s], heights[s]);
-        // Frames as fast as the driver takes them: the display's refresh doesn't hold them back.
         SDL_GL_SetSwapInterval(0);
         glViewport(0, 0, widths[s], heights[s]);
         // The first frames at a size make its swapchain and the driver's pipelines.
@@ -453,7 +425,6 @@ typedef GLXContext (*CreateContextAttribs)(Display *, GLXFBConfig, GLXContext, B
 typedef void (*SwapIntervalExt)(Display *, GLXDrawable, int);
 typedef int (*SwapIntervalMesa)(unsigned);
 
-/* Frames as fast as the driver takes them: the display's refresh doesn't hold them back. */
 static void no_vsync(Display *display, Window window)
 {
     const char *extensions = glXQueryExtensionsString(display, DefaultScreen(display));
@@ -501,7 +472,7 @@ int main(int argc, char **argv)
         printf("speedtest: no OpenGL configuration\n");
         return 2;
     }
-    // Shown, so frames go all the way to the X server as the game's do; the window manager leaves it be.
+    // The game's frames go all the way to the X server.
     XVisualInfo *visual = glXGetVisualFromFBConfig(display, config[0]);
     Window root = RootWindow(display, visual->screen);
     XSetWindowAttributes window_attributes = {

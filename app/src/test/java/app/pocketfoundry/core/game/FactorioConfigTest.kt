@@ -15,7 +15,6 @@ class FactorioConfigTest {
         FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, "normal", compression, textures, effects,
                               atlasCache, noGpuMemory, lowVram)
 
-    /** [key]'s value in [section], or null. */
     private fun value(ini: String, section: String, key: String) = ini.lines()
         .dropWhile { it != "[$section]" }.drop(1).takeWhile { !it.startsWith("[") }
         .firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
@@ -170,7 +169,6 @@ class FactorioConfigTest {
     }
 
     @Test fun `an effects choice sets every effect setting`() {
-        // Some of Factorio's own names for them, as its graphics settings save them.
         val effects = listOf("show-smoke", "show-clouds", "show-decoratives", "high-quality-terrain")
         val off = update("; version=13\n[graphics]\nshow-smoke=true\n", effects = false)
         for (key in effects) assertEquals(key, "false", value(off, "graphics", key))

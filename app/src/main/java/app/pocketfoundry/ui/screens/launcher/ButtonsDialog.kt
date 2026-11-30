@@ -16,16 +16,11 @@ import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.stack
 
-/**
- * Settings -> Controls -> Controller buttons: what [device]'s buttons do (ButtonMap). Each of the game's buttons shows
- * the controller's that do it; tapping it waits for one to be pressed, which then does it. Usable with the controller
- * alone: a button is chosen on its release, and the wait takes only the next press.
- */
 class ButtonsDialog(private val launcher: LauncherActivity, private val device: InputDevice) {
     private val buttons = ButtonMap(launcher)
     private val cells = HashMap<PadTarget, FButton>()
     private var waiting: PadTarget? = null
-    /** The press that was just set: its release is the dialog's too, not the launcher's. */
+    /** The release of the press just set would reach the launcher. */
     private var setKey = KeyEvent.KEYCODE_UNKNOWN
 
     fun show() {
@@ -40,7 +35,6 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
                 for (targets in PadTarget.entries.chunked(COLUMNS)) {
                     add(row(launcher) {
                         for (target in targets) add(cell(target), width = 0, weight = 1f, end = 8)
-                        // The last row's cells as wide as the others.
                         repeat(COLUMNS - targets.size) { add(LinearLayout(launcher), width = 0, weight = 1f, end = 8) }
                     })
                 }
@@ -69,7 +63,6 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
         refresh()
     }
 
-    /** The next press of this controller's, while waiting; its release after. Closed, the dialog lets go. */
     private fun capture(event: KeyEvent): Boolean {
         if (!launcher.host.isOpen) {
             launcher.keyCapture = null

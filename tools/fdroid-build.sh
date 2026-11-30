@@ -1,12 +1,8 @@
 #!/bin/bash
-# Builds this checkout's commit as F-Droid's build server does: run as root in F-Droid's image
-# (registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie), with the recipe from tools/fdroid-recipe.sh, F-Droid's
-# own tools and its paths, the way fdroiddata's CI job runs it. The unsigned APK lands in build/fdroid/;
-# .github/workflows/release.yml signs it, and F-Droid's own build of the same commit has to come out the same.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=$PWD
-source /etc/profile.d/bsenv.sh   # the image's home_vagrant, fdroidserver and ANDROID_HOME
+source /etc/profile.d/bsenv.sh
 export ANDROID_HOME=/opt/android-sdk serverwebroot=/tmp
 appid=dev.pocketfoundry
 code=$(sed -n 's/^versionCode=//p' gradle.properties)
@@ -15,7 +11,7 @@ code=$(sed -n 's/^versionCode=//p' gradle.properties)
 git config --system --add safe.directory '*'
 git submodule update -q --init third_party/termux-x11
 mkdir -p "$home_vagrant/metadata" "$home_vagrant/tmp" "$home_vagrant/.android"
-# Without Binaries and AllowedAPKSigningKeys: with them fdroid build compares its APK with our release, not out yet.
+# With Binaries and AllowedAPKSigningKeys, fdroid build compares its APK with our release, not out yet.
 tools/fdroid-recipe.sh HEAD "$SRC" | grep -v -e '^Binaries:' -e '^AllowedAPKSigningKeys:' \
     > "$home_vagrant/metadata/$appid.yml"
 

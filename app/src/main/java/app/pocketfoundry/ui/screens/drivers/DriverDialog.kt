@@ -62,12 +62,6 @@ import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.withNote
 import java.util.Locale
 
-/**
- * Every driver for this phone, each with its version and state, and the one looked at: Running (what runs with it: the
- * driver list's fixes for this GPU, the driver check, the resolution, how the textures are compressed, its settings),
- * About (who made it, where it was tested) and Settings (the catalog's checkboxes for it, Options). The bar below acts
- * on that one. A short screen scrolls the panes.
- */
 class DriverDialog(private val launcher: LauncherActivity) {
     private val host = launcher.host
     private val paths = Paths(launcher)
@@ -148,10 +142,9 @@ class DriverDialog(private val launcher: LauncherActivity) {
         tabs.selected = 0
         showTab(0)
         listDrivers()
-        options.clearFocus()   // the dialog would otherwise open typing in it
+        options.clearFocus()   // the dialog opens typing in it
     }
 
-    /** The driver looked at, under the tabs: its name and version, then the open tab. */
     private fun details() = stack(launcher, Frame.DEEP, padding = 10) {
         add(row(launcher, Gravity.CENTER_VERTICAL) {
             add(name)
@@ -169,7 +162,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         (settings.parent as View).shown = tab == 2
     }
 
-    // The scroll bar beside what scrolls, as in Settings, not over the checkboxes at its right.
     private fun pane(content: View) = ScrollView(launcher).apply {
         isFillViewport = true
         keepScrollBar()
@@ -187,8 +179,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         background = null
         pad(horizontal = 8, vertical = 6)
         isSingleLine = true
-        // No suggestions, without the password-field trick: some phones type those on a secure keyboard that can't
-        // paste. NO_EXTRACT_UI: the dialog moves above the keyboard instead.
+        // Some phones type password fields on a secure keyboard that can't paste.
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         addTextChangedListener(object : TextWatcher {
@@ -221,7 +212,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         rows = buildMap {
             for ((section, members) in sections) {
                 list.add(label(launcher, section, 14f, Factorio.MUTED, 600), start = 4, top = 4)
-                // The catalog's own order, which is the order a game tries them in.
                 for (driver in members.sortedBy { it.entry?.priority ?: 0 }) {
                     put(driver.id, list.add(driverRow(driver, chosen)))
                 }
@@ -230,7 +220,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         view(viewing)
     }
 
-    /** With downloads off (Settings.driverDownloads): what turning them on brings, and the button. */
     private fun downloadsOff() = row(launcher) {
         val text = withNote("Downloads are off", "More drivers from GitHub, outside F-Droid's checks", NOTE, 12,
             gap = "\n")
@@ -251,7 +240,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         pad(ROW_SIDE, ROW_PAD)
     }
 
-    /** One button: the name and version, and the driver's state at the end. */
     private fun driverRow(driver: Driver, chosen: String) = row(launcher) {
         add(label(launcher, nameAndVersion(driver), 15f, Color.BLACK, 600).apply {
             capped(2)
@@ -266,7 +254,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         setOnClickListener { view(driver.id) }
     }
 
-    /** One text, so the two lines sit close together and centre as one. */
     private fun nameAndVersion(driver: Driver): CharSequence =
         SpannableStringBuilder(withNote(driver.name, Drivers.version(launcher, driver), NOTE, 12, gap = "\n")).apply {
             setSpan(TypefaceSpan(Factorio.font(launcher, 400)), driver.name.length + 1, length,
@@ -299,7 +286,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
     private fun size(entry: Catalog.Entry?) =
         entry?.size?.takeIf { it > 0 }?.let { "%.1f MB".format(Locale.ROOT, it / 1e6) }
 
-    /** Doesn't rebuild the list, so focus stays where it is. */
+    /** Rebuilding the list loses focus. */
     private fun view(id: String) {
         viewing = id
         rows.forEach { (row, view) ->
@@ -330,16 +317,14 @@ class DriverDialog(private val launcher: LauncherActivity) {
         }
         useButton.isEnabled = !inUse && Drivers.fits(driver)
         removeButton.shown = driver.origin != Drivers.Origin.APP && downloaded
-        // MobileGlues only times: nothing for the check's program to try (DriverCheck).
+        // The check's program has nothing to try on MobileGlues, only to time.
         checkButton.shown = downloaded && Route.of(paths, id).let { it.checked || it == Route.MOBILEGLUES }
         checkButton.isEnabled = !Session.inGame
     }
 
-    /** What runs with [driver] on top of it, a row each; what doesn't apply has no row. */
     private fun showRunning(driver: Driver, inUse: Boolean) {
         facts.removeAllViews()
         val id = driver.id
-        // Fixes are for a GPU: none comes with the CPU.
         if (driver.origin == Drivers.Origin.CATALOG && !Route.of(driver).anyGpu) {
             val fixes = Catalog.fixesFor(Catalog.get(launcher), id, Gpu.name, Catalog.android)
             fact("Fix", fixes.joinToString(", ") { it.name }.ifEmpty { "None needed" })
@@ -368,7 +353,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         add(label(launcher, value, 15f), 0, WRAP, weight = 1f)
     })
 
-    /** The game's resolution now, and where it came from. */
     private fun resolution(id: String): CharSequence {
         val x11 = X11Prefs(launcher)
         val settings = Settings(launcher)
@@ -393,7 +377,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
                 "Not tried on your ${Gpu.name} yet: it was made for ${entry?.forGpus}. " + driver.about
             else -> driver.about.ifEmpty { "A driver you imported." }
         }
-        // A phone tested on several versions is one tag.
         val phones = entry?.tested.orEmpty().filter { it.result == "plays" || it.result == "menu" }
             .distinctBy { it.phone }
         tested.shown = phones.isNotEmpty()
@@ -436,7 +419,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
             Drivers.Outcome.FAILED -> "lost the GPU or crashed"
             null -> "not tried yet"
         }
-        // A size not downloaded yet is in the state next to the name.
         return listOfNotNull(size(entry)?.takeIf { downloaded }, "Last game: $lastGame").joinToString(" · ")
     }
 
@@ -465,10 +447,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         view(id)
     }
 
-    /**
-     * A driver is downloaded, if it has to be, and checked before it's chosen (Session.checkDriver): one that can't
-     * play here isn't, unless Settings shows test drivers.
-     */
     private fun use(id: String) {
         val entry = Drivers.pending(launcher, id).takeIf { DriverImport.downloaded(paths, id) == null }
         if (entry != null && !Drivers.downloads(launcher)) {
@@ -517,7 +495,6 @@ class DriverDialog(private val launcher: LauncherActivity) {
         listDrivers()
     }
 
-    /** Checks [id] again now, without the game. */
     private fun checkDriver(id: String) {
         checkButton.isEnabled = false
         useButton.isEnabled = false
@@ -531,12 +508,11 @@ class DriverDialog(private val launcher: LauncherActivity) {
             say(result.fold({ "${DriverCheck.brief(it)}. Logs has the details." },
                             { it.message ?: "The check didn't run. See Logs." }),
                 error = result.isFailure || result.getOrNull()?.let(DriverCheck::passed) == false)
-            // A check can unpack a new runtime, under which past games don't count: the automatic choice may move.
+            // A check can unpack a new runtime, under which past games don't count.
             listDrivers()
         }
     }
 
-    /** The catalog's drivers not ready for players, listed or not: for testers, not shown anywhere else. */
     private fun toggleTestDrivers() {
         val settings = Settings(launcher)
         settings.testDrivers = !settings.testDrivers
@@ -573,12 +549,11 @@ class DriverDialog(private val launcher: LauncherActivity) {
         const val UPDATE_INK = 0xFF10303D.toInt()
         const val MAX_TAGS = 2
         const val WIDTH = 880
-        const val MARGIN = 32           // beside the dialog on a narrow screen
+        const val MARGIN = 32
         const val LIST_WIDTH = 340
         const val PANES_HEIGHT = 330
         const val ROW_GAP = 3
         const val ROW_SIDE = 12
-        /** Above and below a row's text: the row is as tall as its text needs, plus this. */
         const val ROW_PAD = 11
         const val LIST_PADDING = 6
         const val FACT_LABEL = 118

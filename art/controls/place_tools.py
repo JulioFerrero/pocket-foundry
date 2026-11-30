@@ -1,14 +1,3 @@
-"""
-Shows the toolbar and the FPS counter of the eighth pass, and packs their sprites.
-
-  python3 place_tools.py [DIR]
-Reads DIR/sprites.json (DIR is ./sprites unless given) and writes, next to this file:
-  toolbar-preview.png   the three-key row and the editor's seven-key row over the busy ground, one key of each pressed
-  fps-preview.png       the counter with a made-up number and graph drawn in as the app would, under its glass
-  toolbar-press.mp4     the keys pressed in turn: at real speed, then 4x slower
-and DIR/webp/: the toolbar's and the counter's sprites as lossy WebP; it prints what all of DIR/webp weighs.
-Needs Pillow, ffmpeg and cwebp.
-"""
 import glob
 import json
 import math
@@ -35,7 +24,6 @@ def frame(name, index):
 
 
 def row(canvas, tools, centre_x, top, state):
-    """Draws a toolbar: its panel joined from the three pieces, [top] its panel's top, then each key's cap."""
     left, middle, right = (images[bar[k]] for k in ('left', 'middle', 'right'))
     x = round(centre_x - len(tools) * bar['keyPitch'] / 2 - bar['panelEnd'] - bar['panelLeft'])
     y = round(top - bar['panelTop'])
@@ -52,13 +40,11 @@ def row(canvas, tools, centre_x, top, state):
 ground = Image.open(f'{OUT}/ground-busy.png').convert('RGBA').resize(SCREEN, Image.LANCZOS)
 held = info['tool-add']['held']
 
-# The preview: the top of the phone's screen, the two rows one under the other.
 canvas = ground.crop((784, 0, 784 + 1600, 400))
 row(canvas, PLAY, 800, 36, {'keyboard': held})
 row(canvas, EDIT, 800, 220, {'add': held})
 canvas.convert('RGB').save(f'{HERE}/toolbar-preview.png')
 
-# The film: the same view, every key pressed in turn.
 size = (1600, 400)
 shots = []
 for slow in (1, 4):
@@ -83,7 +69,6 @@ for tool, i, slow in shots:
 encoder.stdin.close()
 encoder.wait()
 
-# The counter: what the app draws, drawn here the same way, between the panel and its glass.
 c = info['fps-panel']
 panel = images['fps-panel'].copy()
 pen = ImageDraw.Draw(panel)
@@ -100,9 +85,9 @@ both = Image.new('RGBA', (panel.width * 2 + 120, panel.height + 80))
 tile = ground.crop((300, 500, 300 + both.width, 500 + both.height))
 bare = panel.copy()
 panel.alpha_composite(images['fps-glass'])
-tile.alpha_composite(bare, (40, 40))               # without the glass, and with it
+tile.alpha_composite(bare, (40, 40))
 tile.alpha_composite(panel, (80 + panel.width, 40))
-small = panel.resize((panel.width // 2, panel.height // 2), Image.LANCZOS)   # and as large as on the phone
+small = panel.resize((panel.width // 2, panel.height // 2), Image.LANCZOS)
 out = Image.new('RGBA', (tile.width, tile.height + small.height + 40))
 out.paste(tile, (0, 0))
 under = ground.crop((300, 500 + tile.height, 300 + tile.width, 500 + out.height))

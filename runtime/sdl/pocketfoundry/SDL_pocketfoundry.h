@@ -11,4 +11,4 @@ extern void SDL_POCKETFOUNDRY_FrameWorked(void);
 extern void SDL_POCKETFOUNDRY_FrameSwapping(void);
 extern void SDL_POCKETFOUNDRY_FrameSwapped(void);
 
-#endif // SDL_pocketfoundry_h_
+#endif

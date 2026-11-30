@@ -13,9 +13,7 @@ import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Tone
 import kotlin.math.ceil
 
-/** The overlay's paints and sizes at its scale, shared by its styles. */
 internal class OverlayPaints(context: Context) {
-    /** A dp at the overlay's size. */
     var unit = 1f
         private set
     val number = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Factorio.font(context, 700) }
@@ -23,7 +21,6 @@ internal class OverlayPaints(context: Context) {
         color = Factorio.MUTED
         typeface = Factorio.font(context, 600)
     }
-    /** The phone's memory left, after RAM's label: fainter. */
     val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Factorio.FAINT
         typeface = Factorio.font(context, 600)
@@ -34,7 +31,6 @@ internal class OverlayPaints(context: Context) {
         strokeJoin = Paint.Join.ROUND
     }
     val bar = Paint(Paint.ANTI_ALIAS_FLAG)
-    /** CLOCK's speeds under its bars, each cluster's "now/highest". */
     val speed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Factorio.MUTED
         typeface = Factorio.font(context, 600)
@@ -52,39 +48,29 @@ internal class OverlayPaints(context: Context) {
         speed.textSize = SPEED_SP * unit
     }
 
-    /** The room CLOCK's speeds take under its bars: a block a cluster, each as wide as "0.0/0.0" and a gap. */
     fun speedsWidth(row: Row): Float {
         if (row.stat != Stat.CLOCK) return 0f
         val clusters = (row.groups?.maxOrNull() ?: return 0f) + 1
         return clusters * (speed.measureText("0.0/0.0") + 6 * unit)
     }
 
-    /** Amber for a number that points to trouble, the usual colours otherwise. */
     fun tint(worrying: Boolean) {
         number.color = if (worrying) Tone.ORANGE.light else Factorio.TEXT
         line.color = if (worrying) Tone.ORANGE.face else Tone.GREEN.light
         bar.color = line.color
     }
 
-    /** A soft shadow under the text, for the style without a box; none for the rest. */
     fun shadow(on: Boolean) {
         for (paint in listOf(number, label, detail)) {
             if (on) paint.setShadowLayer(2.5f * unit, 0f, unit, SHADOW) else paint.clearShadowLayer()
         }
     }
 
-    /**
-     * As wide as [stat]'s number can get, whatever it is now: nothing moves as its digits change (99% to 100%) or as it
-     * comes in after "—". [text] is what's shown, left in for the call sites' sake.
-     */
     fun numberWidth(stat: Stat, @Suppress("UNUSED_PARAMETER") text: String) =
         WIDEST.getValue(stat).maxOf { number.measureText(it) }
 
-    /** As wide as [row]'s detail can get ("0.0G free"), 0 for a stat that has none: there before it comes in. */
     fun detailWidth(row: Row) = if (row.stat == Stat.RAM) DETAILS.maxOf { detail.measureText(it) } else 0f
 
-    /** A row of bars, [each] wide, a cluster's apart from the next. */
-    /** A bar a core, as many as [row]'s groups say before its first reading. */
     fun barsWidth(row: Row, each: Float): Float {
         val count = row.bars?.size ?: row.groups?.size ?: return 0f
         return count * each + (count - 1) * unit + clusters(row) * CLUSTER_GAP_DP * unit
@@ -100,10 +86,8 @@ internal class OverlayPaints(context: Context) {
         const val GUIDE = 0x40FFFFFF
         const val SHADOW = 0xE0000000.toInt()
         const val CLUSTER_GAP_DP = 3f
-        /** CLOCK's speeds line: its text, and the height it adds under the bars. */
         const val SPEED_SP = 8f
         const val SPEEDS_DP = 10f
-        /** The widest each number can get. */
         private val WIDEST = mapOf(Stat.FPS to listOf("000"), Stat.FRAME to listOf("000"), Stat.CPU to listOf("100%"),
                                    Stat.CORES to listOf("100%"), Stat.CLOCK to listOf("0.0"),
                                    Stat.RAM to listOf("0.0G", "000M"), Stat.GPU to listOf("100%"), Stat.TEMP to listOf("00"))
@@ -111,13 +95,8 @@ internal class OverlayPaints(context: Context) {
     }
 }
 
-/** A row's number as it's written: "—" before it has one. */
 internal fun Row.text() = value?.let(stat::number) ?: "—"
 
-/**
- * [row]'s picture between [left] and [right]: a bar a core for CORES and CLOCK, else its last ten seconds from 0 to its
- * top, newest at the right, over a baseline.
- */
 internal fun OverlayPaints.drawGraph(canvas: Canvas, row: Row, left: Float, top: Float, right: Float, bottom: Float) {
     canvas.drawLine(left, bottom, right, bottom, guide)
     val bars = row.bars
@@ -137,7 +116,7 @@ internal fun OverlayPaints.drawGraph(canvas: Canvas, row: Row, left: Float, top:
     val history = row.history
     if (history.size < 2) return
     val step = (right - left) / (FrameRate.SAMPLES - 1)
-    val start = right - step * (history.size - 1)   // a graph that hasn't filled yet starts partway
+    val start = right - step * (history.size - 1)
     path.rewind()
     history.forEachIndexed { i, value ->
         val x = start + i * step
@@ -147,11 +126,6 @@ internal fun OverlayPaints.drawGraph(canvas: Canvas, row: Row, left: Float, top:
     canvas.drawPath(path, line)
 }
 
-/**
- * CLOCK: a block a cluster, equally wide, its cores' bars in it (each its clock against its highest), and under it, where
- * there's room ([speedsBaseline]), the cluster's speed now and its highest: which cores run how fast, and how fast they
- * could.
- */
 private fun OverlayPaints.drawClusters(canvas: Canvas, row: Row, groups: IntArray, left: Float, top: Float, right: Float,
                                        bottom: Float, speedsBaseline: Float? = null) {
     val clusters = groups.maxOrNull()?.plus(1) ?: return
@@ -174,7 +148,6 @@ private fun OverlayPaints.drawClusters(canvas: Canvas, row: Row, groups: IntArra
     }
 }
 
-/** CLOCK's speeds and bars for a row with room for both: the bars from [top] to [bottom], the speeds under them. */
 internal fun OverlayPaints.drawClock(canvas: Canvas, row: Row, left: Float, top: Float, right: Float, bottom: Float) {
     val groups = row.groups ?: return
     canvas.drawLine(left, bottom, right, bottom, guide)
@@ -183,10 +156,6 @@ internal fun OverlayPaints.drawClock(canvas: Canvas, row: Row, left: Float, top:
 
 private fun ghz(value: Float) = String.format(java.util.Locale.ROOT, "%.1f", value)
 
-/**
- * One stat in a line, as the Strip and Minimal styles write it: its number, its name, then what's left (RAM) or a
- * small bar a core (CORES, CLOCK). [x] is where it starts; the width it took is returned.
- */
 private fun OverlayPaints.drawInline(canvas: Canvas, row: Row, x: Float, baseline: Float, height: Float): Float {
     val u = unit
     tint(row.worrying)
@@ -202,7 +171,6 @@ private fun OverlayPaints.drawInline(canvas: Canvas, row: Row, x: Float, baselin
     return inlineWidth(row)
 }
 
-/** What [drawInline] takes. */
 private fun OverlayPaints.inlineWidth(row: Row): Float {
     val u = unit
     var width = numberWidth(row.stat, row.text()) + 3 * u + label.measureText(row.stat.label)
@@ -213,12 +181,7 @@ private fun OverlayPaints.inlineWidth(row: Row): Float {
 
 private const val INLINE_BAR_DP = 3.5f
 
-/**
- * How the overlay draws (Settings -> Interface -> Overlay): each style sizes its box for the rows shown and draws them
- * in it, at the paints' size. The rendered Panel, over the controls' sprites, is OverlayView's.
- */
 internal enum class OverlayStyle {
-    /** A dark box, a row per stat: its number, its name, what's left, its graph. One row is the FPS counter as it was. */
     PANEL {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             if (rows.size <= 1 && rows.none { it.stat == Stat.CLOCK }) return (WIDTH_DP * p.unit).toInt()
@@ -232,7 +195,6 @@ internal enum class OverlayStyle {
             if (rows.size <= 1 && rows.none { it.stat == Stat.CLOCK }) (HEIGHT_DP * p.unit).toInt()
             else ceil((PAD_DP * 2 + rows.sumOf { rowHeight(it).toDouble() }) * p.unit).toInt()
 
-        /** A row's height in dp: CLOCK's has its speeds under its bars. */
         private fun rowHeight(row: Row) = ROW_DP + if (row.stat == Stat.CLOCK) OverlayPaints.SPEEDS_DP else 0f
 
         override fun draw(canvas: Canvas, rows: List<Row>, w: Float, h: Float, p: OverlayPaints) {
@@ -265,7 +227,6 @@ internal enum class OverlayStyle {
             p.number.textAlign = Paint.Align.RIGHT
         }
 
-        /** The numbers' right edge and the graphs' left: past the widest number, name and what's left. */
         private fun columns(rows: List<Row>, p: OverlayPaints): Pair<Float, Float> {
             val u = p.unit
             val numberRight = 6 * u + rows.maxOf { p.numberWidth(it.stat, it.text()) }
@@ -274,7 +235,6 @@ internal enum class OverlayStyle {
             return numberRight to numberRight + 4 * u + labels + details + 6 * u
         }
 
-        /** The FPS counter's look: the number over its name, the graph beside them, what's left over the graph. */
         private fun drawOne(canvas: Canvas, row: Row, w: Float, h: Float, p: OverlayPaints) {
             val u = p.unit
             val pad = 6 * u
@@ -298,7 +258,6 @@ internal enum class OverlayStyle {
         }
     },
 
-    /** One slim line: 60 FPS │ 34% CPU │ 2.1G RAM 2.4G free. */
     STRIP {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             sizeText(p)
@@ -333,7 +292,6 @@ internal enum class OverlayStyle {
         }
     },
 
-    /** Just the text, two stats a line, with a soft shadow: nothing else over the game. */
     MINIMAL {
         override fun width(rows: List<Row>, p: OverlayPaints): Int {
             sizeText(p)
@@ -365,14 +323,12 @@ internal enum class OverlayStyle {
             p.label.textAlign = Paint.Align.LEFT
         }
 
-        /** Each column as wide as its widest stat. */
         private fun columns(rows: List<Row>, p: OverlayPaints): List<Float> =
             (0 until minOf(2, rows.size)).map { column ->
                 rows.filterIndexed { i, _ -> i % 2 == column }.maxOf { p.inlineWidth(it) }
             }
     },
 
-    /** A card per stat, two across, each with its name, its number, what's left and a bigger graph. */
     GRAPHS {
         override fun width(rows: List<Row>, p: OverlayPaints) =
             ceil((CARD_W_DP * minOf(2, rows.size) + if (rows.size > 1) GAP_DP / 2 else 0f) * p.unit).toInt()
@@ -408,15 +364,12 @@ internal enum class OverlayStyle {
         }
     };
 
-    /** The box's width and height for [rows], in pixels at the paints' size. */
     abstract fun width(rows: List<Row>, p: OverlayPaints): Int
     abstract fun height(rows: List<Row>, p: OverlayPaints): Int
 
-    /** [rows] in a [w] by [h] box from the canvas's origin. */
     abstract fun draw(canvas: Canvas, rows: List<Row>, w: Float, h: Float, p: OverlayPaints)
 
     companion object {
-        /** The style for Settings.overlayStyle; the Panel for anything else. */
         fun of(id: String) = when (id) {
             Settings.STRIP -> STRIP
             Settings.MINIMAL -> MINIMAL

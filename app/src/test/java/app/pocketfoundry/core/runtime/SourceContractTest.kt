@@ -19,10 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * The values the app shares with our C code and patches, which no compiler ties together: each side read from the
- * repository, so a rename on one side fails here instead of leaving a game without sound, pad or frame cap.
- */
 class SourceContractTest {
     private val sdl = File("../runtime/sdl/pocketfoundry/SDL_pocketfoundry.c").readText()
     private val environment = Sdl.environment(Paths(File("/files"), File("/lib")))

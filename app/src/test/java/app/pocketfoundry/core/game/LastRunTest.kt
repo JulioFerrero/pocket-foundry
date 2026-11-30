@@ -26,7 +26,6 @@ class LastRunTest {
         assertEquals("The app crashed in the game.", LastRun.sentence(exit(REASON_CRASH_NATIVE, 11), 36, Stage.PLAYING))
         assertEquals("The app was killed (SIGKILL) while starting.",
                      LastRun.sentence(exit(REASON_SIGNALED, 9), 36, Stage.STARTING))
-        // Died during the driver check, before Factorio had a log of its own.
         assertEquals("The phone ran out of memory before the game started: Android closed the app.",
                      LastRun.sentence(exit(REASON_LOW_MEMORY), 36, null))
     }
@@ -57,7 +56,6 @@ class LastRunTest {
     @Test fun `a plain kill on a phone that doesn't report memory kills says so`() {
         val line = LastRun.line(exit(REASON_SIGNALED, 9, reported = false), 36, null)
         assertTrue(line, line.endsWith("; this phone doesn't report low-memory kills)"))
-        // A low-memory kill reported as one needs no such note.
         assertTrue(!LastRun.line(exit(REASON_LOW_MEMORY, reported = false), 36, null).contains("doesn't report"))
     }
 

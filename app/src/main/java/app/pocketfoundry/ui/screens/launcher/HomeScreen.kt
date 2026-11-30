@@ -47,7 +47,6 @@ import app.pocketfoundry.ui.screens.saves.whenSaved
 import app.pocketfoundry.ui.screens.saves.whenSavedShort
 import java.io.File
 
-/** The main menu, and the newest save's card. While a game runs, it's the pause menu. */
 class HomeScreen(private val launcher: LauncherActivity) {
     private val paths = Paths(launcher)
     private val title = heading(launcher, "Pocket Foundry")
@@ -60,11 +59,9 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val groove = groove(launcher)
     private val footerLeft = label(launcher, "", 15f, weight = 700).capped(2)
     private val footerRight = label(launcher, "", 15f, weight = 700)
-    /** After a game the driver failed: the Logs, copied into a report (LogActivity). */
     private val report = button(launcher, "Report it") {
         launcher.startActivity(Intent(launcher, LogActivity::class.java).putExtra(LogActivity.REPORT, true))
     }
-    /** Only when it has something to say: why the last game failed, or when this one last saved. */
     private val footer = stack(launcher, Frame.SHALLOW) {
         add(row(launcher) {
             pad(horizontal = 8, vertical = 6)
@@ -73,11 +70,10 @@ class HomeScreen(private val launcher: LauncherActivity) {
         })
     }
     private val card = SaveCard(launcher)
-    /** The saves after Continue's, as many as the menu has room for, and the way to all of them. */
     private val recentSaves = Fitting(launcher)
     private val recentTitle = label(launcher, "Recent", 13f, Factorio.MUTED, 600)
     private val recent = column(launcher, gap = 2) {
-        // The whole row opens them: a word alone was too small to hit.
+        // A word alone was too small to hit.
         add(row(launcher) {
             add(recentTitle, width = 0, weight = 1f)
             add(label(launcher, "All saves ›", 13f, Factorio.LINK, 600))
@@ -106,7 +102,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         add(card.view, 256, WRAP, Gravity.END or Gravity.BOTTOM, end = 24, bottom = 16)
     }
 
-    /** [busy] stands in for the title while a game starts. [error] is why the last start or import failed. */
     fun update(busy: String?, error: String?) {
         val inGame = Session.inGame
         val save = Saves.newest(paths)
@@ -151,10 +146,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         footerRight.text = right
     }
 
-    /**
-     * What the driver did and when, and what's next: the app's own choice has moved on (Drivers.recommended), a
-     * player's own stays theirs to change.
-     */
     private fun driverFailed(ending: Session.Ending): String {
         val failure = ending.failure ?: return "The graphics driver failed. See Logs."
         val what = GameEnding.sentence(Drivers.find(launcher, ending.driver)?.name ?: "The graphics driver",
@@ -166,7 +157,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         return if (gles != null) "$what Try ${gles.name}: Settings -> Driver." else "$what See Logs."
     }
 
-    /** Which driver didn't start, and the one the next game moves on to when the choice is the app's. */
     private fun driverDidntStart(driver: String): String {
         val next = Drivers.chosen(launcher).takeIf { it != driver } ?: return "The graphics driver didn't start. See Logs."
         return "${Drivers.find(launcher, driver)?.name} didn't start. Next game: ${Drivers.find(launcher, next)?.name}."
@@ -181,7 +171,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         for (save in saves.take(RECENT_MOST)) recentSaves.addView(recentRow(save, idle))
     }
 
-    /** A save to load with one tap: its name, and when. */
     private fun recentRow(save: File, idle: Boolean) = row(launcher) {
         add(label(launcher, save.nameWithoutExtension, 14f).apply {
             maxLines = 1
@@ -196,7 +185,6 @@ class HomeScreen(private val launcher: LauncherActivity) {
         setOnClickListener { launcher.play(save) }
     }
 
-    /** Lights up while pressed, as Home's buttons do. */
     private fun pressable() = RippleDrawable(ColorStateList.valueOf(Factorio.INSET_LIGHT), null, ColorDrawable(Color.WHITE))
 
     private fun confirmQuit() {
@@ -217,13 +205,11 @@ class HomeScreen(private val launcher: LauncherActivity) {
 
 private const val RECENT_MOST = 6
 
-/** Home's card for the newest save, with the picture the game took. */
 private class SaveCard(private val context: Context) {
     private val name = heading(context, "", 17f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val time = label(context, "", 13f, Factorio.MUTED)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val frame = stack(context, Frame.SHALLOW) { add(image, height = 118) }
-    /** The save and its date: a preview shown is still this save's while they match. */
     private var previewOf: String? = null
 
     val view: View = stack(context, Frame.PANEL, padding = 4, gap = 6) {
@@ -254,7 +240,6 @@ private class SaveCard(private val context: Context) {
     }
 }
 
-/** "5 minutes ago", or with [short] "5 min. ago". */
 private fun savedAgo(save: File, short: Boolean = false): CharSequence {
     val now = System.currentTimeMillis()
     return if (short) DateUtils.getRelativeTimeSpanString(save.lastModified(), now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)

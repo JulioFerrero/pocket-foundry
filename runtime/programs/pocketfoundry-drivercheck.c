@@ -1,18 +1,3 @@
-/*
- * The driver check: draws thirteen squares the way the game draws (shaders, textures, blending, state that changes
- * between draws, instances, and textures compressed in the formats the game uses, filled in pieces and mipmapped) into
- * an offscreen picture through the game's own OpenGL, then reads the picture back. Exits 0 when every square came out
- * right, 1 when the picture is wrong, 2 when OpenGL didn't start, and 128 + the signal when one kills it, after
- * saying where (DriverCheck.kt reads these).
- *
- * With "textures", the game's atlases at their real size instead: 8192 x 8192 in BC3 and BC1 and a mipmapped one,
- * filled in pieces and read in places through a shader; how much GPU memory one takes, which tells whether it stays
- * compressed; whether they come back right compressed, the way fast start saves them; and whether blocks copied in
- * from integer textures read right, the way Factorio's GPU compressor makes them. It ends with one line of results
- * (ATLASES) and exits 0, or 1 without S3TC, 2 without OpenGL. Either way it first says how much memory the driver has.
- * Last, it asks the Vulkan driver beneath which compressed formats it samples (FORMATS): through the compat layer, BC
- * among them means the layer is converting it.
- */
 #define _GNU_SOURCE
 #define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
@@ -38,7 +23,6 @@
 typedef GLXContext (*CreateContextAttribs)(Display *, GLXFBConfig, GLXContext, Bool, const int *);
 
 typedef unsigned char Rgb[3];
-/* What a square should be at the middle of each of its 4 x 4 texels, row by row from the bottom. */
 typedef Rgb Texels[16];
 
 static const Rgb RED = { 255, 0, 0 }, GREEN = { 0, 255, 0 }, BLUE = { 0, 0, 255 }, YELLOW = { 255, 255, 0 },
@@ -51,7 +35,6 @@ static const char *VERTEX_SHADER =
     "out vec2 uv;\n"
     "void main() { uv = position * 0.5 + 0.5; gl_Position = vec4(position, 0.0, 1.0); }\n";
 
-/* Two instances side by side, each with its own place and colour: attributes that step once per instance. */
 static const char *INSTANCED_VERTEX_SHADER =
     "#version 330 core\n"
     "layout(location = 0) in vec2 position;\n"
@@ -75,12 +58,11 @@ static const char *FRAGMENT_SHADER =
     "out vec4 fragment;\n"
     "void main() { fragment = mix(color, texture(sprite, uv), textured); }\n";
 
-/* Rows from the bottom, as glReadPixels returns them. */
 static unsigned char picture[HEIGHT][WIDTH][4];
 
 /*
- * Xlib's own handler exits with 1, which reads as a wrong picture: a driver without OpenGL 3.3 refuses the context
- * that way (GLXBadFBConfig), and the check never asked for 3.3 anyway (DriverCheck.kt). Said, and left to the caller.
+ * Xlib's own handler exits with 1, which reads as a wrong picture, and a driver without OpenGL 3.3 refuses the context
+ * that way (GLXBadFBConfig).
  */
 static int x_error(Display *display, XErrorEvent *event)
 {
@@ -122,23 +104,17 @@ static GLuint texture(void)
     return t;
 }
 
-/*
- * The index of texel (x, y) in every compressed block: index 0 is the block's first end, 1 its second, 2 and 3 lie
- * between. No two rows alike and nothing symmetric, so texels read swapped, mirrored or shifted show.
- */
 static int pattern(int x, int y) { return (x + 3 * y) % 4; }
 static int reversed(int x, int y) { return 3 - pattern(x, y); }
-/* Only the two ends, for what the transcoder can't keep exactly between them (BC3's alpha). */
+/* The transcoder can't keep values between the two ends exactly (BC3's alpha). */
 static int checkered(int x, int y) { return (x + y) % 2; }
 
-/* Entry [index] of a block's palette, [parts] steps from end [a] (index 0) to end [b] (index 1). */
 static int on_line(int a, int b, int index, int parts)
 {
     int part = index == 0 ? 0 : index == 1 ? parts : index - 1;
     return (a * (parts - part) + b * part + parts / 2) / parts;
 }
 
-/* 16 indices of [bits] bits each, texel by texel from the lowest bit up, the way BC stores them. */
 static void indices(unsigned char *out, int bits, int (*index)(int, int))
 {
     uint64_t packed = 0;
@@ -148,8 +124,7 @@ static void indices(unsigned char *out, int bits, int (*index)(int, int))
 
 static unsigned rgb565(const Rgb c) { return (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3; }
 
-/* A BC1 block (and BC3's colour half) from [a] to [b]: pure colours, which 565 keeps, and [a] the greater, so the
- * block has four colours. */
+/* 565 keeps pure colours, and a BC1 block has four colours only with its greater end first. */
 static void bc1_block(unsigned char *block, const Rgb a, const Rgb b, int (*index)(int, int))
 {
     unsigned first = rgb565(a), second = rgb565(b);
@@ -160,8 +135,6 @@ static void bc1_block(unsigned char *block, const Rgb a, const Rgb b, int (*inde
     indices(block + 4, 2, index);
 }
 
-/* A BC4 block (and BC3's alpha half, and each half of BC5) from [a] to [b]: eight values when [a] is the greater,
- * six and 0 and 255 otherwise. */
 static void bc4_block(unsigned char *block, int a, int b, int (*index)(int, int))
 {
     block[0] = a;
@@ -186,7 +159,7 @@ static Rgb *bc1_texels(Texels out, const Rgb a, const Rgb b, int (*index)(int, i
     return out;
 }
 
-/* A compressed texture made the way the game makes its atlases: empty first, then filled in. */
+/* The game makes its atlases empty first, then fills them in. */
 static GLuint compressed(GLenum format, const unsigned char *block, GLsizei size)
 {
     GLuint t = texture();
@@ -243,14 +216,9 @@ static int has_extension(const char *name)
     return 0;
 }
 
-/*
- * NVX_gpu_memory_info, in KB: Zink's from the driver's VK_EXT_memory_budget, the same numbers our Mesa patch 0004 logs
- * while the game runs. llvmpipe's mean nothing.
- */
 #define GPU_MEMORY_TOTAL 0x9048
 #define GPU_MEMORY_AVAILABLE 0x9049
 
-/* What the driver has free now, in KB, as it says it: -1 where it doesn't. */
 static long available_kb(void)
 {
     if (!has_extension("GL_NVX_gpu_memory_info")) return -1;
@@ -276,19 +244,12 @@ static void memory(void)
         printf("drivercheck: memory unknown: %d KB, %d KB available\n", total, available);
 }
 
-/* ── textures ── */
-
 #define ATLAS 8192
 #define PIECE 1024
-/* The mipmapped atlas, smaller: its second level holds blocks of its own. */
 #define MIPMAPPED 2048
 
 static const Rgb *const PALETTE[] = { &RED, &GREEN, &BLUE, &YELLOW, &MAGENTA, &CYAN, &WHITE, &BLACK };
 
-/*
- * Block (bx, by) of [level]: two ends unlike its neighbours', so a block read from the wrong place shows, the greater
- * first (BC1's four colours), and one of two index patterns.
- */
 typedef struct { const Rgb *a, *b; int (*index)(int, int); } Block;
 
 static Block atlas_block(int bx, int by, int level)
@@ -303,7 +264,6 @@ static Block atlas_block(int bx, int by, int level)
     return block;
 }
 
-/* BC3's alpha half, partial on every other texel, then the colour half; BC1 is the colour half alone. */
 static void encode(unsigned char *out, int bytes, int bx, int by, int level)
 {
     Block block = atlas_block(bx, by, level);
@@ -317,16 +277,12 @@ static Rgb *atlas_texels(Texels out, int bx, int by, int level)
     return bc1_texels(out, *block.a, *block.b, block.index);
 }
 
-/* The GPU memory that went between two readings of available_kb(), in MB: -1 where it can't be told. */
 static long taken_mb(long before, long after)
 {
     return before > 0 && after > 0 && before > after ? (before - after) / 1024 : -1;
 }
 
-/*
- * An atlas the game's way: empty, then filled piece by piece. [made] and [filled]: the GPU memory it took once made and
- * once filled, in MB, or -1. Filling can leave the driver's upload buffers behind, so made says more where it's known.
- */
+/* The game makes an atlas empty, then fills it piece by piece, which can leave the driver's upload buffers behind. */
 static GLuint atlas(GLenum format, int bytes, int size, int levels, long *made, long *filled)
 {
     glFinish();
@@ -365,11 +321,8 @@ static const char *FETCH_SHADER =
     "out vec4 fragment;\n"
     "void main() { fragment = vec4(texelFetch(sprite, at + ivec2(gl_FragCoord.xy), level).rgb, 1.0); }\n";
 
-/* The textures run's last line (DriverCheck.kt reads it): 1 or 0 for each, then what the BC3 atlas takes and would
- * take compressed, in MB, -1 where the driver doesn't say. */
 #define ATLASES "drivercheck: atlases draws=%d comesBack=%d copies=%d takes=%ld of=%ld\n"
 
-/* Where the atlases are read, in blocks: corners, middle and a few between. */
 static const int SPOTS[][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1023, 1023 }, { 2047, 0 }, { 0, 2047 },
                                 { 2047, 2047 }, { 512, 1536 }, { 1789, 333 } };
 #define SPOT_COUNT (int)(sizeof(SPOTS) / sizeof(SPOTS[0]))
@@ -389,7 +342,6 @@ static int same(const char *name, const char *how, const unsigned char *got, int
     return 1;
 }
 
-/* Block (bx, by) of [level] through the shader, onto 4 x 4 pixels. */
 static int read_block(GLint at, GLint level_uniform, const char *name, int bx, int by, int level)
 {
     unsigned char got[16][4];
@@ -402,7 +354,6 @@ static int read_block(GLint at, GLint level_uniform, const char *name, int bx, i
     return same(name, "reads", got[0], 4, atlas_texels(want, bx, by, level), bx, by, level);
 }
 
-/* BC1's four colours, from a block's colour half. */
 static void decode_bc1(const unsigned char *block, Texels out)
 {
     unsigned ends[2] = { block[0] | block[1] << 8, block[2] | block[3] << 8 };
@@ -421,7 +372,6 @@ static void decode_bc1(const unsigned char *block, Texels out)
         for (int c = 0; c < 3; c++) out[t][c] = colour[indices >> (2 * t) & 3][c];
 }
 
-/* [level] read back compressed, as fast start saves it: the blocks at SPOTS have to decode to what was put in. */
 static int read_back(const char *name, int bytes, int size, int level)
 {
     int edge = size >> level, blocks = edge / 4;
@@ -445,7 +395,7 @@ static int read_back(const char *name, int bytes, int size, int level)
     return right;
 }
 
-/* ── Vulkan's own word on formats: the few declarations it takes, from vulkan_core.h, which our build lacks ── */
+/* The build lacks vulkan_core.h. */
 
 typedef struct { int type; const void *next; const char *name; uint32_t version; const char *engine;
                  uint32_t engine_version, api_version; } VulkanApplication;
@@ -464,10 +414,8 @@ typedef void (*DestroyInstance)(void *, const void *);
 #define VULKAN_APPLICATION_INFO 0
 #define VULKAN_INSTANCE_CREATE_INFO 1
 #define VULKAN_SAMPLED_IMAGE 0x1
-/* VkPhysicalDeviceProperties: apiVersion first, deviceName after four more 32-bit fields. */
 #define DEVICE_NAME_OFFSET 20
 
-/* The textures run's last line (DriverCheck.kt reads it): Vulkan's version, the device, then what it samples. */
 #define FORMATS "drivercheck: formats Vulkan %u.%u (%s): BC %s, ETC2 %s, EAC %s, ASTC %s\n"
 
 static const char *samples(GetFormatProperties get, void *physical, const int *formats, int count)
@@ -500,15 +448,13 @@ static void formats(void)
     GetFormatProperties format = (GetFormatProperties)proc(instance, "vkGetPhysicalDeviceFormatProperties");
     DestroyInstance destroy = (DestroyInstance)proc(instance, "vkDestroyInstance");
     int result = enumerate ? enumerate(instance, &count, &physical) : -1;
-    if ((result != 0 && result != 5 /* VK_INCOMPLETE */) || !physical || !properties || !format) {
+    if ((result != 0 && result != 5) || !physical || !properties || !format) {
         printf("drivercheck: formats unknown: no Vulkan device\n");
     } else {
-        // The whole VkPhysicalDeviceProperties is about 800 bytes.
         static unsigned char device[4096];
         properties(physical, device);
         uint32_t version;
         memcpy(&version, device, sizeof(version));
-        // VkFormat: BC1 RGBA, BC3, BC4, BC5; ETC2 RGBA8; EAC R11, R11G11; ASTC 4x4, all UNORM.
         static const int bc[] = { 133, 137, 139, 141 }, etc2[] = { 151 }, eac[] = { 153, 155 }, astc[] = { 157 };
         printf(FORMATS, version >> 22 & 0x7f, version >> 12 & 0x3ff, (const char *)device + DEVICE_NAME_OFFSET,
                samples(format, physical, bc, 4), samples(format, physical, etc2, 1), samples(format, physical, eac, 2),
@@ -527,7 +473,7 @@ static void finish(Display *display, GLXContext context, Window window)
 
 /*
  * Factorio's GPU compressor writes its blocks as integers, then copies them into the atlas: BC3's 16 bytes are one
- * RGBA32UI texel, BC1's 8 one RG32UI texel. Whether 4 x 4 blocks copied in that way read right.
+ * RGBA32UI texel, BC1's 8 one RG32UI texel.
  */
 static int copies(GLint at, GLint level)
 {
@@ -561,7 +507,6 @@ static int copies(GLint at, GLint level)
     return right;
 }
 
-/* Exits as the header says. */
 static int textures(void)
 {
     if (!has_extension("GL_EXT_texture_compression_s3tc")) {
@@ -624,7 +569,7 @@ static int textures(void)
 
 int main(int argc, char **argv)
 {
-    // Line by line, so a driver that crashes still leaves what it got to.
+    // A driver may crash partway through.
     setvbuf(stdout, NULL, _IOLBF, 0);
     on_crash("drivercheck");
     Display *display = XOpenDisplay(NULL);
@@ -643,7 +588,7 @@ int main(int argc, char **argv)
         printf("drivercheck: no OpenGL configuration\n");
         return 2;
     }
-    // A window the game's way, never mapped: the squares are drawn into a texture of their own.
+    // The game makes its window this way.
     XVisualInfo *visual = glXGetVisualFromFBConfig(display, config[0]);
     Window root = RootWindow(display, visual->screen);
     XSetWindowAttributes window_attributes = { .colormap = XCreateColormap(display, root, visual->visual, AllocNone) };
@@ -699,8 +644,6 @@ int main(int argc, char **argv)
     glUseProgram(program);
     GLint color = glGetUniformLocation(program, "color"), textured = glGetUniformLocation(program, "textured");
 
-    // The same square as a strip with padding between corners, and as two triangles packed tight: the vertex
-    // layout and the primitive both change between draws.
     static const float strip[] = { -1, -1, 0, 0, 1, -1, 0, 0, -1, 1, 0, 0, 1, 1, 0, 0 };
     static const float triangles[] = { -1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1 };
     GLuint padded = square(strip, 4, 4), packed = square(triangles, 6, 2);
@@ -709,10 +652,7 @@ int main(int argc, char **argv)
     GLuint sprite = texture();
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, blue_texels);
 
-    // The game's compressed formats: BC1 and BC3 when OpenGL offers them (S3TC), BC4 and BC5 always (RGTC, core).
-    // Each block runs between two ends, its texels mixing them and what lies between, and BC3's alpha is partial on
-    // every other texel. The values are ones the compat layer's transcoder keeps within rounding: it turns BC4 and
-    // BC5 into EAC, which can't keep every value between two ends exactly.
+    // The compat layer's transcoder turns BC4 and BC5 into EAC, which can't keep every value between two ends exactly.
     unsigned char bc1[8], bc3[16], bc4[8], bc5[16], corner[8], opposite[8], small[8];
     bc1_block(bc1, YELLOW, BLUE, pattern);
     bc4_block(bc3, 255, 96, checkered);
@@ -724,8 +664,7 @@ int main(int argc, char **argv)
     bc1_block(opposite, RED, CYAN, reversed);
     bc1_block(small, RED, GREEN, pattern);
     int s3tc = has_extension("GL_EXT_texture_compression_s3tc");
-    // The mipmapped texture first: after the transcoder fills part of a texture, Adreno's own driver garbles the next
-    // copy. Made last, that would be reading the picture back, and the check would judge the copy, not the drawing.
+    // After the transcoder fills part of a texture, Adreno's own driver garbles the next copy.
     GLuint mipmapped_texture = s3tc ? mipmapped(corner, opposite, small) : 0;
     GLuint bc1_texture = s3tc ? compressed(GL_COMPRESSED_RGB_S3TC_DXT1_EXT, bc1, sizeof(bc1)) : 0;
     GLuint bc3_texture = s3tc ? compressed(GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, bc3, sizeof(bc3)) : 0;
@@ -766,7 +705,6 @@ int main(int argc, char **argv)
     glUniform1f(textured, 1);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glDisable(GL_SCISSOR_TEST);
-    // Middle row, second: keeps the clear colour.
 
     viewport(0, 2);
     glDisable(GL_BLEND);
@@ -778,7 +716,6 @@ int main(int argc, char **argv)
     glUniform4f(color, 0, 1, 0, 0.25f);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-    // The game's light map darkens the picture this way.
     viewport(1, 2);
     glDisable(GL_BLEND);
     glUniform4f(color, 1, 0.5f, 1, 1);
@@ -788,7 +725,6 @@ int main(int argc, char **argv)
     glUniform4f(color, 0.5f, 0.5f, 1, 1);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-    // Blended like the game's sprites. Shrunk onto 4 x 4 pixels, the mipmapped texture shows its second level.
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glUniform1f(textured, 1);
     const GLuint compressed_squares[] = { bc1_texture, bc3_texture, bc4_texture, bc5_texture };
@@ -807,7 +743,6 @@ int main(int argc, char **argv)
     }
     glDisable(GL_BLEND);
 
-    // Last, with its own program: the game draws many sprites in one call this way.
     viewport(4, 0);
     GLuint instanced = glCreateProgram();
     GLuint instanced_vertex = shader(GL_VERTEX_SHADER, INSTANCED_VERTEX_SHADER),
@@ -820,7 +755,6 @@ int main(int argc, char **argv)
         glGetProgramiv(instanced, GL_LINK_STATUS, &instanced_linked);
     }
     if (instanced_linked) {
-        // Offset, then colour, for each instance: yellow on the left half, cyan on the right.
         static const float per_instance[] = { -0.5f, 1, 1, 0, 0.5f, 0, 1, 1 };
         glUseProgram(instanced);
         glBindVertexArray(packed);
@@ -840,7 +774,6 @@ int main(int argc, char **argv)
     glReadPixels(0, 0, WIDTH, HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, picture);
     static const Rgb grey = { GREY, GREY, GREY }, kept = { 191, 0, 0 }, multiplied = { 128, 64, 255 };
     Texels want;
-    // One square at a time, every wrong one getting its line.
     int right = expect_cell("the red", 0, 0, plain(want, RED));
     right &= expect_cell("the green", 1, 0, plain(want, GREEN));
     right &= expect_cell("the textured", 0, 1, plain(want, BLUE));

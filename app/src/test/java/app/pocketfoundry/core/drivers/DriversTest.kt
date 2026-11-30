@@ -107,11 +107,9 @@ class DriversTest {
         assertEquals("freedreno", turnipOut.id)
         assertEquals(listOf("turnip"), turnipOut.ahead)
         assertEquals(emptyList<String>(), Drivers.pick(emptyList(), vulkan = true, gles) { false }.ahead)
-        // The speed test put MobileGlues first: nothing was passed by.
         val faster = Drivers.pick(emptyList(), vulkan = true, gles, glesFaster = true) { false }
         assertEquals("mobileglues", faster.id)
         assertEquals(emptyList<String>(), faster.ahead)
-        // The CPU, last: every one of them.
         val none = Drivers.pick(listOf("turnip"), vulkan = true, gles) { true }
         assertEquals("cpu", none.id)
         assertEquals(listOf("turnip", "phone", "mobileglues"), none.ahead)
@@ -123,7 +121,6 @@ class DriversTest {
                      Drivers.recommend(listOf("panvk"), vulkan = true, gles, failedInGame = { it == "panvk" }) { false })
         assertEquals("cpu", Drivers.recommend(listOf("panvk"), vulkan = true, gles,
                                               failedInGame = { it == "panvk" || it == "mobileglues" }) { false })
-        // MobileGlues failing alone leaves the others as they were.
         assertEquals("panvk",
                      Drivers.recommend(listOf("panvk"), vulkan = true, gles, failedInGame = { it == "mobileglues" }) { false })
     }
@@ -271,7 +268,7 @@ class DriversTest {
     @Test fun `High sprites need room for what the textures really cost`() {
         assertTrue(Drivers.highSpritesFit(15247, 1.0))
         assertFalse(Drivers.highSpritesFit(2322, 1.0))
-        // A Redmi Note 14 Pro 5G's PanVK had 5564 MB free: enough at 1, and at twice that too.
+        // A Redmi Note 14 Pro 5G's PanVK had 5564 MB free.
         assertTrue(Drivers.highSpritesFit(5564, 2.0))
         assertFalse(Drivers.highSpritesFit(3500, 2.0))
         assertFalse(Drivers.highSpritesFit(null, 1.0))

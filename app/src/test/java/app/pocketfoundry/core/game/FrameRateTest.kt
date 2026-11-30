@@ -8,10 +8,6 @@ import org.junit.Test
 class FrameRateTest {
     private val frameNs = 1_000_000_000L / 60
 
-    /**
-     * A game drawing every [everyNs] from frame [from] at [startNs], looked at every tick that runs [lateNs] late, for
-     * [ticks] ticks. Returns the frame count and the time where it stopped.
-     */
     private fun FrameRate.play(ticks: Int, everyNs: Long = frameNs, lateNs: Long = 0, from: Long = 0,
                                startNs: Long = 0): Pair<Long, Long> {
         var now = startNs

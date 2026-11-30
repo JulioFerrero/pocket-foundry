@@ -1,9 +1,7 @@
 #!/bin/bash
-# A piece (build.sh): glibc with Termux's Android patches, mirroring termux-patches/build.sh for aarch64.
 set -euo pipefail
 . "$RUNTIME/toolchain.sh"
 
-# The source: the submodule src, at tag glibc-2.44 (the same files as the release tarball).
 VERSION=2.44
 PATCHES=$RUNTIME/glibc/termux-patches
 SRC=$WORK/glibc-$VERSION
@@ -12,7 +10,7 @@ grep -q "^#define VERSION \"$VERSION\"" "$RUNTIME/glibc/src/version.h" || { echo
 unpack "$RUNTIME/glibc/src" "$SRC"
 cd "$SRC"
 
-# system()/popen() get Android's shell: an app can't exec files from its data dir.
+# An app can't exec files from its data dir.
 for p in "$PATCHES"/*.patch; do
     sed -e "s#@TERMUX_PREFIX@/bin/sh#/system/bin/sh#g" \
         -e "s#@TERMUX_PREFIX_CLASSICAL@#$PREFIX#g" \
@@ -32,8 +30,7 @@ bash "$PATCHES"/gen-android-ids.sh "${PREFIX%/usr}" nss/android_ids.h \
 cp "$PATCHES"/syslog.c misc/
 cp "$PATCHES"/shmem-android.* sysvipc/
 
-# Syscalls Android's seccomp filter traps go to fake implementations.
-# Copied from termux-patches/build.sh (the fakesyscall block): keep in step on updates.
+# Android's seccomp filter traps some syscalls. Copied from termux-patches/build.sh (the fakesyscall block).
 A=sysdeps/unix/sysv/linux/aarch64
 J="$PATCHES"/fakesyscall.json
 mv $A/syscall.S $A/syscallS.S

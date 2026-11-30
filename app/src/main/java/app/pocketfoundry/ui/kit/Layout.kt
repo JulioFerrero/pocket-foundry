@@ -33,7 +33,6 @@ import kotlin.math.roundToInt
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-/** A button bar's height, in dp. */
 const val BUTTON_HEIGHT = 44
 
 var View.shown: Boolean
@@ -47,14 +46,12 @@ abstract class PlainDrawable : Drawable() {
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
-/** The game's frames: a panel, and the dark and light insets that sit in one. */
 enum class Frame(val fill: Int, val sprites: (GuiSheet) -> NineSlice) {
     PANEL(Factorio.PANEL, GuiSheet::frame),
     DEEP(Factorio.INSET_DARK, GuiSheet::deepFrame),
     SHALLOW(Factorio.INSET_LIGHT, GuiSheet::shallowFrame),
 }
 
-/** A frame's border, in dp. */
 const val FRAME_BORDER = 4
 
 private class FramedDrawable(context: Context, private val frame: Frame) : PlainDrawable() {
@@ -94,10 +91,7 @@ private class FramedDrawable(context: Context, private val frame: Frame) : Plain
 
 private fun Context.px(dp: Int) = if (dp > 0) dpi(dp) else dp
 
-/**
- * Size and margins in dp. It takes every argument FrameLayout.add does, so in a row inside a frame a call never falls
- * through to the frame.
- */
+// In a row inside a frame, a call with an argument this lacks would fall through to the frame's FrameLayout.add.
 fun <V : View> LinearLayout.add(view: V, width: Int = if (orientation == LinearLayout.VERTICAL) MATCH else WRAP, height: Int = WRAP,
                                 gravity: Int = -1, weight: Float = 0f, start: Int = 0, top: Int = 0, end: Int = 0, bottom: Int = 0): V {
     val params = LinearLayout.LayoutParams(context.px(width), context.px(height), weight)
@@ -106,7 +100,6 @@ fun <V : View> LinearLayout.add(view: V, width: Int = if (orientation == LinearL
     return view.also { addView(it, params) }
 }
 
-/** Size and margins in dp. */
 fun <V : View> FrameLayout.add(view: V, width: Int = MATCH, height: Int = MATCH, gravity: Int = -1,
                                start: Int = 0, top: Int = 0, end: Int = 0, bottom: Int = 0): V {
     val params = FrameLayout.LayoutParams(context.px(width), context.px(height), gravity)
@@ -116,7 +109,6 @@ fun <V : View> FrameLayout.add(view: V, width: Int = MATCH, height: Int = MATCH,
 
 fun LinearLayout.spacer() = add(View(context), 0, 0, weight = 1f)
 
-/** Its children top to bottom, [gap] dp apart, as many as fit whole in the height it's given: the rest wait for room. */
 class Fitting(context: Context, gap: Int = 0) : ViewGroup(context) {
     private val gapPx = context.dpi(gap)
 
@@ -141,7 +133,6 @@ class Fitting(context: Context, gap: Int = 0) : ViewGroup(context) {
     }
 }
 
-/** Takes the width it's given up to [max] dp, centred: a window over the screen rather than the whole of it. */
 class Window(context: Context, max: Int) : FrameLayout(context) {
     private val maxPx = context.dpi(max)
 
@@ -157,7 +148,6 @@ fun row(context: Context, gravity: Int = Gravity.CENTER_VERTICAL, build: LinearL
     build()
 }
 
-/** [gap] in dp. */
 fun column(context: Context, gap: Int = 0, build: LinearLayout.() -> Unit = {}) = LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
@@ -165,11 +155,9 @@ fun column(context: Context, gap: Int = 0, build: LinearLayout.() -> Unit = {}) 
     build()
 }
 
-/** Padding in dp. */
 fun View.pad(horizontal: Int, vertical: Int = horizontal) =
     setPadding(context.dpi(horizontal), context.dpi(vertical), context.dpi(horizontal), context.dpi(vertical))
 
-/** [padding] and [gap] in dp; [padding] is inside the frame's border. */
 fun stack(context: Context, frame: Frame, padding: Int = 0, gap: Int = 0, build: LinearLayout.() -> Unit = {}) = column(context, gap) {
     background = FramedDrawable(context, frame)
     val inset = context.dpi(FRAME_BORDER) + context.dpi(padding)
@@ -184,7 +172,6 @@ fun panel(context: Context, title: View, build: LinearLayout.() -> Unit = {}) = 
 
 fun panel(context: Context, title: CharSequence, build: LinearLayout.() -> Unit = {}) = panel(context, heading(context, title), build)
 
-/** A bar spaced otherwise adds its own actions, as Settings' does. */
 fun buttonBar(context: Context, back: CharSequence, onBack: () -> Unit, vararg actions: View) = row(context) {
     add(button(context, back, Tone.RED, Arrow.LEFT, onClick = onBack), height = BUTTON_HEIGHT)
     spacer()
@@ -221,7 +208,6 @@ class BarView(context: Context) : View(context) {
     }
 }
 
-/** What's going on and how far it got, over the game's loading bar: the import, the start, a driver's download. */
 class Progress(context: Context) {
     val text = label(context, "", 15f).apply {
         maxLines = 1
@@ -238,7 +224,6 @@ class Progress(context: Context) {
         add(bar, height = 14)
     }
 
-    /** [done]: 0 to 1. */
     fun show(text: CharSequence, done: Float) {
         this.text.text = text
         percent.text = "${(done * 100).roundToInt()}%"
@@ -257,7 +242,6 @@ fun label(context: Context, text: CharSequence = "", size: Float = 15f, color: I
 
 fun heading(context: Context, text: CharSequence, size: Float = 22f) = label(context, text, size, Factorio.HEADING, 600)
 
-/** A long error can't push a panel's buttons off the screen. */
 fun TextView.capped(lines: Int) = apply {
     maxLines = lines
     ellipsize = TextUtils.TruncateAt.END
@@ -269,7 +253,6 @@ fun link(context: Context, text: CharSequence, url: String, size: Float = 14f) =
     setOnClickListener { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 }
 
-/** E.g. a resolution's "Default", a driver's version. */
 fun withNote(text: CharSequence, note: CharSequence, color: Int = 0xFF3A3A3A.toInt(), sizeSp: Int = 13, gap: String = "  "): CharSequence =
     SpannableStringBuilder(text).apply {
         val start = length

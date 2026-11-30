@@ -24,11 +24,6 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * A Linux (glibc) build of a Mesa Vulkan driver (Turnip, PanVK…), as a .tar.gz, .tar.xz or .zip, or the library
- * alone. Other libraries in the package stay beside it, for what it needs and the runtime lacks. The catalog's
- * drivers are kept the same way once downloaded, with the catalog's entry for them.
- */
 object DriverImport {
     private val SHARED_LIBRARY = Regex("""[^/]+\.so(\.\d+)*""")
     private val KIND_PATTERN = Regex("""libvulkan_([a-z0-9]+)""")
@@ -39,10 +34,6 @@ object DriverImport {
     private val ZIP = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     private val ZSTD = byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte())
 
-    /**
-     * Each driver's folder holds its libraries, a Vulkan driver's ICD manifest naming its own, and what the list
-     * shows: an imported one's name and the file it came from, a downloaded one's catalog entry.
-     */
     private const val ICD = "icd.json"
     private const val INFO = "driver.json"
     private const val MOBILEGLUES = "libmobileglues.so"
@@ -57,7 +48,6 @@ object DriverImport {
 
     fun remove(paths: Paths, id: String) = folder(paths, id).deleteRecursively()
 
-    /** The imported ones, newest first. */
     fun all(paths: Paths): List<Drivers.Driver> = infos(paths).mapNotNull { (folder, info) ->
         if (info.has(CATALOG)) return@mapNotNull null
         // "detail" is "Imported · <file>" in drivers imported before 0.8.18.
@@ -65,7 +55,6 @@ object DriverImport {
                        info.optString("file").ifEmpty { info.optString("detail").substringAfter(" · ") })
     }
 
-    /** The catalog's, as downloaded. */
     fun downloaded(paths: Paths): List<Catalog.Entry> = infos(paths).mapNotNull { (_, info) ->
         info.optJSONObject(CATALOG)?.let { runCatching { Catalog.Entry(it) }.getOrNull() }
     }
@@ -84,7 +73,6 @@ object DriverImport {
             }
         }
 
-    /** Off the main thread: [entry]'s package from the catalog, checked against its SHA-256, then kept. */
     fun download(context: Context, entry: Catalog.Entry, onPercent: (Int) -> Unit) {
         val archive = File(context.cacheDir, "driver-${entry.id}")
         try {
@@ -95,7 +83,6 @@ object DriverImport {
         }
     }
 
-    /** Off the main thread: [entry]'s package in [archive], downloaded or the app's own, checked, then kept. */
     fun install(context: Context, entry: Catalog.Entry, archive: File) {
         val paths = Paths(context)
         val staging = paths.driverStaging.apply { deleteRecursively(); mkdirs() }
@@ -145,10 +132,6 @@ object DriverImport {
         }
     }
 
-    /**
-     * A package of pocket-foundry-drivers' gles kind (MobileGlues and its shim), to try a build before it's in the
-     * catalog: kept as a downloaded one, which the catalog has no newer build of.
-     */
     private fun keepMobileGlues(paths: Paths, libraries: List<File>, fileName: String?): Drivers.Driver {
         val id = "mobileglues-" + libraries.first { it.name == MOBILEGLUES }.sha256().take(8)
         val entry = JSONObject().put("id", id).put("name", "MobileGlues (imported)").put("kind", "gles")
@@ -198,14 +181,10 @@ object DriverImport {
         }
     }
 
-    /**
-     * Different builds often share a Mesa version (PanVK forks are all 26.3.0-devel): the library's hash keeps them
-     * apart, and the same file imported again still replaces itself.
-     */
+    /** Different builds often share a Mesa version (PanVK forks are all 26.3.0-devel). */
     internal fun driverId(kind: String, version: String, hash: String) =
         kind.lowercase() + "-" + version.lowercase().replace(Regex("[^a-z0-9.]+"), "-") + "-" + hash.take(8)
 
-    /** [library]: a Vulkan driver's, which its ICD manifest names; an OpenGL driver has none. */
     private fun keep(id: String, info: JSONObject, libraries: List<File>, library: File?, icd: JSONObject?,
                      paths: Paths) {
         val target = folder(paths, id).apply { deleteRecursively(); mkdirs() }
@@ -236,7 +215,6 @@ object DriverImport {
     }
 }
 
-/** Just enough ELF to tell what a 64-bit little-endian arm64 library needs. */
 object Elf {
     private val MAGIC = byteArrayOf(0x7F, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte())
     private const val ELFCLASS64 = 2

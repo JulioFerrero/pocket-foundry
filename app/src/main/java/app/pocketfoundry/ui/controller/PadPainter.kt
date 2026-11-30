@@ -17,12 +17,7 @@ import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.dp
 import androidx.core.graphics.PathParser
 
-/**
- * Draws the controls in their rendered look ([SpritePainter]); while it loads, in the game's own GUI sprites, or in a
- * drawn look when the game's files can't be read. Also the panel and keys of the toolbar and the add list.
- */
 class PadPainter(private val context: Context, private val layout: PadLayout) {
-    // The toolbar draws its icons with these two too.
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -34,13 +29,11 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         textAlign = Paint.Align.CENTER
         typeface = Factorio.font(context, 700)
     }
-    /** What an add list's key does, beside it. */
     private val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
         typeface = Factorio.font(context, 600)
         color = NOTE
     }
-    /** Mouse & keys' surfaces. */
     val glass = Glass(context)
     private val sprite = Paint(Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
@@ -49,24 +42,19 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     private val cross = Path()
     private val bar = Path()
     private val rect = RectF()
-    // Made once from 0 to 1, then stretched over each shape by [shaded].
     private val matrix = Matrix()
     private val bevelIdle = LinearGradient(0f, 0f, 0f, 1f, BEVEL_IDLE, BEVEL_STOPS, Shader.TileMode.CLAMP)
     private val bevelPressed = LinearGradient(0f, 0f, 0f, 1f, BEVEL_PRESSED, BEVEL_STOPS, Shader.TileMode.CLAMP)
     private val wellShade = LinearGradient(0f, 0f, 0f, 1f, WELL_SHADE, WELL_STOPS, Shader.TileMode.CLAMP)
     private val chipShade = LinearGradient(0f, 0f, 0f, 1f, CHIP_TOP, CHIP_BOTTOM, Shader.TileMode.CLAMP)
 
-    /** The right stick is a trackpad box (Settings.touch BOX). */
     var box = false
 
-    /** The rendered look; until its pictures load, the controls are drawn as before. */
     val sprites = SpritePainter(layout)
 
-    /** Returns whether [c] is still moving, so another frame should follow. */
     fun draw(canvas: Canvas, sheet: GuiSheet?, c: Control, selected: Boolean, now: Long): Boolean =
         drawAt(canvas, sheet, c, layout.cx(c), layout.cy(c), layout.radius(c), selected, now)
 
-    /** The open drawer's panel, its keys and their names under them. */
     fun drawDrawer(canvas: Canvas, sheet: GuiSheet?, selected: Control?, now: Long): Boolean {
         if (layout.openDrawer == null) return false
         val r = layout.drawerKeyRadius()
@@ -75,29 +63,22 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         var moving = false
         for (i in keys.indices) {
             layout.drawerCentre(i, point)
-            // A drawer's cells are one key wide, whatever a key's width on screen.
             if (drawAt(canvas, sheet, keys[i], point.x, point.y, r, keys[i] === selected, now, units = 1f)) moving = true
             caption(canvas, keys[i], point.x, point.y + r * 1.55f, r * 0.42f)
         }
         return moving
     }
 
-    /** What a key in a drawer does, under it, when that says more than the key (PadLayout.captioned): lifted off the glass. */
     private fun caption(canvas: Canvas, c: Control, x: Float, y: Float, size: Float) {
         if (layout.captioned(c)) shadowedLetter(canvas, c.name, x, y, size)
     }
 
-    /** Pale words with a shadow under them: they read on glass or on the game. */
     fun shadowedLetter(canvas: Canvas, label: String, x: Float, y: Float, size: Float) {
         text.setShadowLayer(px(2f), px(2f), px(3f), CAPTION_SHADOW)
         letter(canvas, label, x, y, size, INK_ON_DARK)
         text.clearShadowLayer()
     }
 
-    /**
-     * [c] in the add list: its cap [r] high and [units] wide ([c]'s own, at most 2), its legend on it; a stick or a
-     * trackpad, a dark cap with its sign. Null till the sprites load.
-     */
     fun offer(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, units: Float, now: Long): Boolean? {
         if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) {
             if (sprites.sprites == null) return null
@@ -108,7 +89,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         return false
     }
 
-    /** A set's chip in the editor, [s] high, on the glass: the set shown lit orange, as a held key. */
     fun chip(canvas: Canvas, box: RectF, on: Boolean, s: Float) {
         val radius = s * 0.2f
         if (!on) {
@@ -119,12 +99,11 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         matrix.setScale(1f, box.height())
         matrix.postTranslate(0f, box.top)
         chipShade.setLocalMatrix(matrix)
-        // Opaque: a paint's alpha thins its shader too.
+        // A paint's alpha thins its shader too.
         fill.color = 0xFF000000.toInt()
         fill.shader = chipShade
         canvas.drawRoundRect(box, radius, radius, fill)
         fill.shader = null
-        // Light along its top edge.
         canvas.save()
         canvas.clipRect(box.left, box.top, box.right, box.top + px(2f))
         fill.color = CHIP_LIT
@@ -132,7 +111,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         canvas.restore()
     }
 
-    /** What an add list's key does, from ([left], [y]): beside its cap. */
     fun note(canvas: Canvas, words: String, left: Float, y: Float, size: Float) {
         note.textSize = size
         canvas.drawText(words, left, y - (note.descent() + note.ascent()) / 2, note)
@@ -147,8 +125,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
                        now: Long, units: Float = c.units, held: Boolean = false): Boolean {
         val pressed = held || c.pointers.isNotEmpty() || layout.isLatched(c) || (c.kind is Kind.Drawer && layout.openDrawer === c)
         if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) {
-            // The rendered keycap, its name written on its top, which is smaller than the key: its walls lean in. Or
-            // the drawn one.
             val moving = sprites.draw(canvas, c, x, y, r, box, now, units, held)
             val w: Float
             val h: Float
@@ -187,7 +163,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         return false
     }
 
-    /** The panel behind the toolbar and the add list, round [box] of keys [s] tall. */
     fun panel(canvas: Canvas, sheet: GuiSheet?, box: RectF, s: Float) {
         val pad = s * if (sheet != null) 0.18f else 0.1f
         rect.set(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad)
@@ -199,7 +174,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         canvas.drawRoundRect(rect, pad * 0.6f, pad * 0.6f, stroke)
     }
 
-    /** A toolbar or add-list button, inset in [box]: keys are [s] tall. */
     fun toolKey(canvas: Canvas, sheet: GuiSheet?, box: RectF, held: Boolean, s: Float) {
         rect.set(box)
         rect.inset(s * 0.07f, s * 0.07f)
@@ -218,17 +192,9 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         return text.measureText(label)
     }
 
-    /**
-     * [c] drawn as it is on screen, at ([x], [y]), [r] its radius, [units] wide, [held] or not: the editor's windows show
-     * the key they edit, and the picker its keyboard.
-     */
     fun preview(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, now: Long, units: Float = c.units,
                 held: Boolean = false) = drawAt(canvas, null, c, x, y, r, false, now, units, held)
 
-    /**
-     * A key that stays held has a light, as Caps Lock has, at its top's corner ([right], [top]), its top [h] half high:
-     * dark till the key is held, then lit.
-     */
     private fun led(canvas: Canvas, right: Float, top: Float, h: Float, lit: Boolean) {
         val w = h * 0.5f
         val tall = h * 0.2f
@@ -237,21 +203,15 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         fill.color = if (lit) LED_ON else LED_OFF
         canvas.drawRoundRect(rect, tall / 2, tall / 2, fill)
         if (lit) {
-            // Its window's rim.
             stroke.color = LED_RIM
             stroke.strokeWidth = px(2f)
             canvas.drawRoundRect(rect, tall / 2, tall / 2, stroke)
         } else {
-            // Light catching the hole's lower edge.
             fill.color = LED_EDGE
             canvas.drawRect(rect.left + tall / 2, rect.bottom, rect.right - tall / 2, rect.bottom + px(1f), fill)
         }
     }
 
-    /**
-     * A key that goes down only on a long press has a clock at its top's other corner ([left], [top]), its top [h] half
-     * high, in its legend's [colour].
-     */
     private fun clock(canvas: Canvas, left: Float, top: Float, h: Float, colour: Int) {
         val r = h * 0.17f
         val inset = h * 0.26f
@@ -264,18 +224,12 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         canvas.drawLine(cx, cy, cx + r * 0.45f, cy, icon)
     }
 
-    /** A keyboard key in the drawn look: its cap the control's whole size, its name or sign on it (Keys). */
     fun drawKey(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean, units: Float = c.units) {
         rect.set(x - units * r, y - r, x + units * r, y + r)
         bevelSlot(pressed, rect.top, rect.bottom) { canvas.drawRoundRect(rect, r * 0.25f, r * 0.25f, it) }
         keyLabel(canvas, c, x, y, units * r * 0.85f, r * 0.75f, glyphColour(pressed), units)
     }
 
-    /**
-     * A key's legend on a cap top [w] by [h] from its middle ([x], [y]), as a keyboard prints it: a letter large, a word
-     * (Esc, Shift, F11) smaller, a combination its modifiers small over its key; each smaller only to fit. What isn't a
-     * key shows its sign; a key that only brings a set, the set's name.
-     */
     private fun keyLabel(canvas: Canvas, c: Control, x: Float, y: Float, w: Float, h: Float, colour: Int, units: Float) {
         val sign = c.keyIcon ?: if (c.kind == Kind.Key) KeyNames.sign(c.codes) else null
         if (sign != null) return keyIcon(canvas, sign, x, y, h * 1.2f, colour)
@@ -293,10 +247,9 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
 
     private fun legendSize(text: String, h: Float) = h * if (text.length == 1) LETTER_SIZE else WORD_SIZE
 
-    /** At most [size], or as fits [room]: measured large, as at 1 px Android rounds each letter's width. */
+    /** At 1 px Android rounds each letter's width. */
     private fun fitted(text: String, size: Float, room: Float) = minOf(size, room * 100 / textWidth(text, 100f))
 
-    /** [sign] [size] wide, its middle at ([x], [y]). */
     private fun keyIcon(canvas: Canvas, sign: KeyIcon, x: Float, y: Float, size: Float, colour: Int) {
         val shape = signs.getOrPut(sign) { PathParser.createPathFromPathData(sign.path) }
         icon.color = colour
@@ -320,7 +273,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
             bevelSlot(pressed, knobY - knob, knobY + knob) { canvas.drawCircle(knobX, knobY, knob, it) }
             circled(canvas, c.label, knobX, knobY, knob, glyphColour(pressed))
         } else {
-            // The game's dark inset. The slot sprite's bevel can't be cut round: the knob is its middle and edge.
+            // The slot sprite's bevel can't be cut round.
             edgedCircle(canvas, wellX, wellY, r, Factorio.INSET_DARK)
             edgedCircle(canvas, knobX, knobY, knob, if (pressed) SLOT_PRESSED else SLOT)
             drawGlyph(canvas, sheet, c, pressed, knobX, knobY, knob * 0.62f)
@@ -401,7 +354,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         }
     }
 
-    /** The selection round [box]: the FPS counter's, in the editor. */
     fun drawSelection(canvas: Canvas, box: RectF) {
         rect.set(box)
         rect.inset(-layout.frame * 0.008f, -layout.frame * 0.008f)
@@ -419,7 +371,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         brackets(canvas)
     }
 
-    /** Four corners round [rect], as Factorio marks what the cursor is on: orange, on a dark line that keeps it seen. */
     private fun brackets(canvas: Canvas) {
         val leg = layout.frame * 0.03f
         path.reset()
@@ -452,7 +403,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     private fun spriteSlot(canvas: Canvas, sheet: GuiSheet, pressed: Boolean) =
         sheet.slot[if (pressed) GuiSheet.PRESSED else GuiSheet.IDLE].draw(canvas, rect, minOf(rect.width(), rect.height()) / 2, sprite)
 
-    /** As tall as the stick's well and as wide as the box it touches (Kind.Trackpad.HALF_WIDTH), rounded like a laptop's trackpad. */
     private fun drawTrackpadBox(canvas: Canvas, x: Float, y: Float, r: Float) {
         rect.set(x - r * Kind.Trackpad.HALF_WIDTH, y - r, x + r * Kind.Trackpad.HALF_WIDTH, y + r)
         fill.color = Factorio.INSET_DARK
@@ -489,7 +439,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     private fun edge() = layout.frame * 0.003f
-    /** [n] pixels of a 1440 pixel tall screen, on this one. */
     private fun px(n: Float) = n * layout.frame / 1440f
     private fun corner() = context.dp(GuiSheet.CORNER)
     private fun glyphColour(pressed: Boolean) = if (pressed) INK else GLYPH
@@ -525,46 +474,31 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     companion object {
-        /**
-         * A rendered keycap's top, in the key's radii: half its height, and what its walls take off each half width
-         * (controls.py's keycap, measured on its render).
-         */
+        /** Measured on controls.py's keycap render. */
         private const val CAP_TOP = 0.57f
         private const val CAP_WALLS = 0.43f
-        /** A key's legend, in its top's half heights: a letter, a word, a combination's modifiers. */
         private const val LETTER_SIZE = 1.25f
         private const val WORD_SIZE = 1.05f
         private const val MODIFIER_SIZE = 0.62f
-        /** A pale cap's legend is dark, a dark cap's pale; on the lit orange of a held key, dark. */
         const val INK_ON_LIGHT = 0xFF2A2926.toInt()
         const val INK_ON_DARK = 0xFFEDEBE6.toInt()
-        /** A set's chip: on the glass, a breath of white; the set shown, orange lit along its top. */
         private const val CHIP = 0x10FFFFFF
         private const val CHIP_TOP = 0xFFF3AA42.toInt()
         private const val CHIP_BOTTOM = 0xFFE08C22.toInt()
         private const val CHIP_LIT = 0xFFFFE2AA.toInt()
-        /** A key's light: off, with the edge of its hole; on, with its rim. */
         private const val LED_OFF = 0xFF141312.toInt()
         private const val LED_EDGE = 0x21FFFFFF
         private const val LED_ON = 0xFFFFF4D6.toInt()
         private const val LED_RIM = 0x967A440A.toInt()
         private const val CAPTION_SHADOW = 0x96000000.toInt()
-        /** What an add list's key does: pale, a little through. */
         private const val NOTE = 0xD6EDEBE6.toInt()
-        /** The selection's orange, the held keys', and the dark it's drawn on. */
         private const val BRACKET = 0xFFE9982F.toInt()
         private const val BRACKET_UNDER = 0xAB14100A.toInt()
-        /** A key's name takes at most this part of its face's width. */
         private const val LABEL_WIDTH = 0.82f
-        /** How far a pressed cap's sign goes down with it, in radii. */
         private const val PRESS_DROP = 0.05f
-        /** The blue of the game's controller glyphs (data/core/graphics/icons/controller). */
         const val GLYPH = 0xFF80CEF0.toInt()
-        /** Icons on a pressed button's orange. */
         const val INK = 0xFF1E1E1E.toInt()
-        /** Icons on the toolbar's dark buttons. */
         const val LIGHT = 0xFFE8E6E3.toInt()
-        /** The game's slot button: its darkest edge, and its middle idle and clicked. */
         private const val EDGE = 0xFF090909.toInt()
         private const val SLOT = 0xFF2D2D2D.toInt()
         private const val SLOT_PRESSED = 0xFFDC7B00.toInt()
@@ -575,7 +509,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         private val WELL_SHADE = intArrayOf(0xE0000000.toInt(), 0xA0242324.toInt(), 0xA0242324.toInt())
         private val WELL_STOPS = floatArrayOf(0f, 0.14f, 1f)
         private const val DPAD_HUB = 0x66000000
-        /** A stick knob's radius and a D-pad arm's half width, as parts of the control's radius. */
         private const val KNOB = 0.42f
         private const val ARM = 0.36f
     }

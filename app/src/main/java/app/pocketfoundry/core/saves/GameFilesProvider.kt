@@ -20,13 +20,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/**
- * Factorio's folder (mods, saves, config…) in the Files app and file pickers, so players manage it without a computer.
- * Dot files and player-data.json (the factorio.com login) stay hidden. Document ids are paths under the folder; the
- * folder is "/".
- */
+/** player-data.json holds the factorio.com login. */
 class GameFilesProvider : DocumentsProvider() {
-    /** Made here if the game hasn't started yet: Files can't open a root that isn't a folder. */
+    /** Files can't open a root that isn't a folder. */
     private val base by lazy { Paths(context!!).gameData.apply { mkdirs() }.canonicalFile }
 
     override fun onCreate() = true
@@ -58,7 +54,6 @@ class GameFilesProvider : DocumentsProvider() {
     override fun isChildDocument(parentId: String, documentId: String) =
         file(documentId).path.startsWith(file(parentId).path + "/")
 
-    /** A name already taken gets " (1)", " (2)"… before its extension, as Files expects. */
     override fun createDocument(parentId: String, mimeType: String, displayName: String): String {
         val parent = file(parentId)
         if (!isPlainName(displayName)) throw IOException("Couldn't create $displayName")
@@ -112,7 +107,6 @@ class GameFilesProvider : DocumentsProvider() {
     private fun hidden(file: File) =
         file.name.startsWith(".") || (file.parentFile == base && file.name == "player-data.json")
 
-    /** Factorio's text files as text, so any text editor offers to open them. */
     private fun mime(file: File): String {
         if (file.isDirectory) return Document.MIME_TYPE_DIR
         val extension = file.extension.lowercase()
@@ -124,7 +118,6 @@ class GameFilesProvider : DocumentsProvider() {
         context!!.contentResolver.notifyChange(DocumentsContract.buildChildDocumentsUri(authority(context!!), id(dir)), null)
 
     companion object {
-        /** The manifest's: the app's id, then .files. */
         private fun authority(context: Context) = "${context.packageName}.files"
         private const val ROOT = "factorio"
 
@@ -138,9 +131,6 @@ class GameFilesProvider : DocumentsProvider() {
                 .onFailure { Log.w(TAG, "No Files app for the game's folder", it) }
         }
 
-        /**
-         * A name for a file in its folder: with a '/' or as "..", it would land in another, maybe outside the game's.
-         */
         internal fun isPlainName(name: String) = name.isNotEmpty() && name != "." && name != ".." && '/' !in name
 
         /** Folders have no extension. */

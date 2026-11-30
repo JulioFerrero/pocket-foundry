@@ -1,12 +1,5 @@
-// Low sprites, on any driver: SDL loads this as the game's OpenGL and EGL library (SDL_OPENGL_LIBRARY,
-// SDL_EGL_LIBRARY) in front of the driver's own, named in POCKETFOUNDRY_LOW_GL and POCKETFOUNDRY_LOW_EGL. Everything
-// passes through, except that the game's BC sprite atlases (BC1, BC3, BC4, BC5, from 1024 wide) are kept at half
-// their width and height: each 2x2 of the game's blocks averaged into one, a quarter of the memory. The game still
-// sees its own sizes, in size queries and in the shaders that ask a texture's size (textureSize) or fetch its texels
-// by position (texelFetch): Factorio's trees take a pixel position from textureSize and turn it back into a place in
-// the atlas with the size they know.
-//
-// The game's GPU compressor writes into the atlases itself, so with Low the app has the CPU compress (FactorioConfig).
+// Factorio's trees take a pixel position from textureSize and turn it back into a place in the atlas with the size they
+// know. The game's GPU compressor writes into the atlases itself.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -46,18 +39,15 @@ static void say(const char* format, ...) {
     va_end(args);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// BC blocks: decoded to 16 texels, an 8x8 of them averaged to 4x4, encoded again.
-
 enum codec { BC1, BC3, BC4, BC5 };
 
 static int codec_of(GLenum format, enum codec* out) {
     switch (format) {
-    case 0x83F0: case 0x8C4C: *out = BC1; return 1;   // RGB S3TC DXT1, its sRGB
-    case 0x83F3: case 0x8C4F: *out = BC3; return 1;   // RGBA S3TC DXT5, its sRGB
-    case 0x8DBB: *out = BC4; return 1;                // RED RGTC1
-    case 0x8DBD: *out = BC5; return 1;                // RG RGTC2
-    default: return 0;                                // signed RGTC, DXT1 with alpha, DXT3, BPTC: left as they are
+    case 0x83F0: case 0x8C4C: *out = BC1; return 1;
+    case 0x83F3: case 0x8C4F: *out = BC3; return 1;
+    case 0x8DBB: *out = BC4; return 1;
+    case 0x8DBD: *out = BC5; return 1;
+    default: return 0;
     }
 }
 
@@ -69,7 +59,6 @@ static void color565(uint16_t c, int rgb[3]) {
     rgb[2] = (c & 31) * 255 / 31;
 }
 
-// The 16 texels' RGB of a BC1 color block, 4 colors always (as BC3 reads its own).
 static void decode_color(const uint8_t* b, uint8_t out[16][4]) {
     const uint16_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
     int p[4][3];
@@ -136,7 +125,6 @@ static uint16_t to565(const float c[3]) {
     return (uint16_t)(r << 11 | g << 5 | bl);
 }
 
-// Indices of [in] against ends [c0] and [c1] (4 colors); their total squared error.
 static long color_indices(const uint8_t in[16][4], uint16_t c0, uint16_t c1, uint32_t* bits) {
     int p[4][3];
     color565(c0, p[0]);
@@ -161,7 +149,6 @@ static long color_indices(const uint8_t in[16][4], uint16_t c0, uint16_t c1, uin
     return total;
 }
 
-// A BC1 color block in 4-color mode: ends along the colors' main axis, then refined by least squares.
 static void encode_color(const uint8_t in[16][4], uint8_t* b) {
     float mean[3] = {0, 0, 0};
     for (int t = 0; t < 16; t++)
@@ -194,7 +181,6 @@ static void encode_color(const uint8_t in[16][4], uint8_t* b) {
     uint32_t bits;
     long error = color_indices(in, c0, c1, &bits);
     for (int pass = 0; pass < 2 && error > 0; pass++) {
-        // The ends that fit these indices best: weights 1, 2/3, 1/3, 0 for the first.
         static const float w0[4] = {1.0f, 0.0f, 2.0f / 3.0f, 1.0f / 3.0f};
         float aa = 0, bb = 0, ab = 0, ax[3] = {0, 0, 0}, bx[3] = {0, 0, 0};
         for (int t = 0; t < 16; t++) {
@@ -215,18 +201,17 @@ static void encode_color(const uint8_t in[16][4], uint8_t* b) {
         if (e >= error) break;
         c0 = d0, c1 = d1, bits = next, error = e;
     }
-    if (c0 < c1) {   // 4-color mode needs c0 > c1: swap the ends, and indices 0<->1, 2<->3
+    if (c0 < c1) {   // 4-color mode needs c0 > c1
         const uint16_t c = c0;
         c0 = c1, c1 = c;
         bits ^= 0x55555555u;
     } else if (c0 == c1)
-        bits = 0;   // read as 3 colors then, whose index 0 is still c0
+        bits = 0;   // equal ends read as 3 colors, whose index 0 is still c0
     b[0] = (uint8_t)c0, b[1] = (uint8_t)(c0 >> 8), b[2] = (uint8_t)c1, b[3] = (uint8_t)(c1 >> 8);
     b[4] = (uint8_t)bits, b[5] = (uint8_t)(bits >> 8), b[6] = (uint8_t)(bits >> 16), b[7] = (uint8_t)(bits >> 24);
 }
 
-// One block from 4 (the 2x2 under it: top left, top right, bottom left, bottom right), each texel the plain average
-// of the 2x2 under it: the game's sprites are premultiplied.
+// The game's sprites are premultiplied.
 static void halve_blocks(enum codec c, const uint8_t* const src[4], uint8_t* out) {
     uint8_t texels[4][16][4];
     for (int q = 0; q < 4; q++) {
@@ -282,11 +267,9 @@ static void halve_blocks(enum codec c, const uint8_t* const src[4], uint8_t* out
     }
 }
 
-// The game's block [q] (top left, top right, bottom left, bottom right) of a block twice the size of [src]: the same
-// ends, each index of that quarter of [src] taken for the 2x2 it covers. Exact: what was halved comes back as it was.
 static void index_quarter(const uint8_t* src, uint8_t* out, int q, int bits) {
     uint64_t in = 0, result = 0;
-    const int count = bits == 2 ? 4 : 6;   // the index bytes
+    const int count = bits == 2 ? 4 : 6;
     for (int i = 0; i < count; i++) in |= (uint64_t)src[i] << (8 * i);
     const int qx = (q & 1) * 2, qy = (q >> 1) * 2, mask = (1 << bits) - 1;
     for (int t = 0; t < 16; t++) {
@@ -316,14 +299,10 @@ static void double_block(enum codec c, const uint8_t* src, int q, uint8_t* out) 
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Shaders: textureSize and texelFetch of each sampler2D made to see the game's size; pocketfoundry_half_<name> is 1
-// while the texture bound to it is kept at half (set before each draw), else 0.
-
 struct names {
     int count;
     char** name;
-    size_t* end;   // find_samplers: where its declaration ends, past the ';'
+    size_t* end;
 };
 
 static int names_has(const struct names* n, const char* name, size_t length) {
@@ -377,7 +356,6 @@ static void text_puts(struct text* t, const char* s) { text_add(t, s, strlen(s))
 static int word(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
 static int space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
-// The word before [at], its [length].
 static const char* word_before(const char* src, const char* at, size_t* length) {
     const char* p = at;
     while (p > src && space(p[-1])) p--;
@@ -387,7 +365,6 @@ static const char* word_before(const char* src, const char* at, size_t* length) 
     return p;
 }
 
-// The sampler2D uniforms [src] declares: `uniform [precision] sampler2D name;`
 static void find_samplers(const char* src, struct names* out) {
     for (const char* at = strstr(src, "sampler2D"); at; at = strstr(at + 9, "sampler2D")) {
         if ((at > src && word(at[-1])) || word(at[9])) continue;
@@ -407,7 +384,6 @@ static void find_samplers(const char* src, struct names* out) {
     }
 }
 
-// [src][from, to) with its textureSize and texelFetch calls of [samplers] rewritten; the ones changed go in [used].
 static void rewrite(const char* src, size_t from, size_t to, const struct names* samplers, struct names* used,
                     struct text* out) {
     size_t i = from;
@@ -430,7 +406,6 @@ static void rewrite(const char* src, size_t from, size_t to, const struct names*
             i = name_end;
             continue;
         }
-        // Its arguments, split at the top level.
         size_t starts[8], ends[8];
         int count = 0, depth = 0;
         size_t start = open + 1, close = 0;
@@ -483,19 +458,17 @@ static void rewrite(const char* src, size_t from, size_t to, const struct names*
     }
 }
 
-// [src] rewritten, or NULL when it has nothing to change; the samplers changed go in [used].
 static char* rewrite_shader(const char* src, struct names* used) {
     if (!strstr(src, "textureSize") && !strstr(src, "texelFetch")) return NULL;
     struct names samplers = {0};
     find_samplers(src, &samplers);
     struct text out = {0};
-    if (samplers.count) rewrite(src, 0, strlen(src), &samplers, used, &out);   // which ones it changes
+    if (samplers.count) rewrite(src, 0, strlen(src), &samplers, used, &out);
     if (!used->count) {
         names_free(&samplers);
         free(out.s);
         return NULL;
     }
-    // Each shift declared right after its sampler, then the calls rewritten.
     struct text declared = {0};
     const size_t length = strlen(src);
     size_t from = 0;
@@ -527,14 +500,11 @@ static char* rewrite_shader(const char* src, struct names* used) {
 
 #ifndef LOW_TEST_ONLY
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The real libraries, and what passes straight through to them.
-
 static void* gl_library;
 static void* egl_library;
 static void* (*real_glXGetProcAddressARB)(const char*);
 static void* (*real_eglGetProcAddress)(const char*);
-static int through_egl;   // which one SDL asked first
+static int through_egl;
 
 #define EGL_FORWARDS(X) X(eglChooseConfig) X(eglCopyBuffers) X(eglCreateContext) X(eglCreatePbufferSurface) \
     X(eglCreatePixmapSurface) X(eglCreateWindowSurface) X(eglDestroyContext) X(eglDestroySurface) \
@@ -555,7 +525,6 @@ static int through_egl;   // which one SDL asked first
     X(glXCreatePbuffer) X(glXDestroyPbuffer) X(glXQueryDrawable) X(glXCreateNewContext) X(glXMakeContextCurrent) \
     X(glXGetCurrentReadDrawable) X(glXQueryContext) X(glXSelectEvent) X(glXGetSelectedEvent)
 
-// Each one jumps to the real function, its arguments untouched.
 #define FORWARD(name) \
     __attribute__((visibility("hidden"))) void* forward_##name; \
     __asm__(".text\n.globl " #name "\n.type " #name ", %function\n" #name ":\n" \
@@ -564,8 +533,8 @@ static int through_egl;   // which one SDL asked first
 EGL_FORWARDS(FORWARD)
 GLX_FORWARDS(FORWARD)
 
-// As SDL finds them: through EGL, the OpenGL library's own first (MobileGlues' EGL shim gives Android's stubs for some
-// of its names, which do nothing); through GLX, glXGetProcAddress first.
+// SDL looks in the OpenGL library first through EGL, and asks glXGetProcAddress first through GLX. MobileGlues' EGL
+// shim gives Android's stubs for some of its names, which do nothing.
 static void* real_gl(const char* name) {
     void* found = NULL;
     if (through_egl) {
@@ -594,9 +563,6 @@ __attribute__((constructor)) static void open_real(void) {
     GLX_FORWARDS(RESOLVE_GLX)
     say("in front of %s and %s", gl && *gl ? gl : "libGL.so.1", egl && *egl ? egl : "libEGL.so.1");
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The calls this layer changes, each with its real one.
 
 #define REAL(ret, name, params) static ret(*real_##name) params;
 #define HOOKS(X) \
@@ -650,7 +616,6 @@ __attribute__((constructor)) static void open_real(void) {
     X(void, glMultiDrawElementsIndirect, (GLenum, GLenum, const void*, GLsizei, GLsizei))
 HOOKS(REAL)
 
-// What the layer itself calls.
 static void (*gl_GetIntegerv)(GLenum, GLint*);
 static void (*gl_BindBuffer)(GLenum, GLuint);
 static void* (*gl_MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
@@ -674,9 +639,6 @@ static void load_own(void) {
     if (!real_glBindTexture) real_glBindTexture = real_gl("glBindTexture");
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Textures kept at half, and the blocks of theirs still waiting for the rest of their 2x2.
-
 #define HALF_FROM 1024
 #define MAX_LEVELS 16
 
@@ -684,8 +646,8 @@ struct texture {
     int half;
     enum codec codec;
     GLenum format;
-    GLsizei width, height;   // the game's, of level 0
-    int levels;              // the ones kept: the game's last can be one too many at half
+    GLsizei width, height;
+    int levels;              // the game's last can be one too many at half
 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -724,10 +686,9 @@ static GLuint bound_2d(void) {
     return (GLuint)id;
 }
 
-// A 2x2 of the game's blocks split between uploads: the ones received so far.
 struct group {
     GLuint texture;
-    int level, x, y;   // in blocks of the half level
+    int level, x, y;
     uint8_t mask;
     uint8_t block[4][16];
     struct group* next;
@@ -764,7 +725,6 @@ static void forget(GLuint id) {
     pthread_mutex_unlock(&lock);
 }
 
-// While the atlases load: what the layer did, every 10 s while it changes.
 static void* report(void* unused) {
     (void)unused;
     long last = -1;
@@ -773,7 +733,7 @@ static void* report(void* unused) {
         struct timespec ten = {10, 0};
         nanosleep(&ten, NULL);
         pthread_mutex_lock(&lock);
-        // 30 s without an upload: the atlases are loaded, and the 2x2s still waiting for the rest won't get it.
+        // After 30 s without an upload the atlases are loaded, and 2x2s still waiting for the rest won't get it.
         still = uploads == last ? still + 1 : 0;
         if (still == 3)
             say("%d atlases kept at half: %ld MB of the game's -> %ld MB", halved_count, full_bytes >> 20,
@@ -798,8 +758,6 @@ static void* report(void* unused) {
     return NULL;
 }
 
-// The levels kept of a texture of [format], [width] by [height] at level 0 if it's kept at half, else 0; recorded
-// for [id].
 static int start_texture(GLuint id, GLenum format, GLsizei width, GLsizei height, int levels) {
     enum codec codec;
     const int half = id && codec_of(format, &codec) && width >= HALF_FROM && height >= 8;
@@ -828,7 +786,6 @@ static int start_texture(GLuint id, GLenum format, GLsizei width, GLsizei height
     return kept;
 }
 
-// [width] by [height] blocks of [t]'s half [level] at [x], [y] (blocks), written to the texture bound now.
 static void write_blocks(const struct texture* t, int level, int x, int y, int width, int height, const uint8_t* data) {
     const GLsizei w = level_size(t->width / 2, level), h = level_size(t->height / 2, level);
     const GLsizei px = x * 4, py = y * 4;
@@ -838,7 +795,6 @@ static void write_blocks(const struct texture* t, int level, int x, int y, int w
                                    width * height * block_bytes(t->codec), data);
 }
 
-// The game's block (bx, by), of [src]'s blocks [sw] wide from (sx, sy).
 static const uint8_t* game_block(const uint8_t* src, int sx, int sy, int sw, int bx, int by, int size) {
     return src + ((size_t)(by - sy) * sw + (bx - sx)) * size;
 }
@@ -849,9 +805,6 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-// The game's blocks [sw] by [sh] at (sx, sy) of [level], written at half to [id] (bound now) in one upload: every 2x2
-// they touch. A 2x2 split with another upload is written with what has come of it so far, the rest transparent, and
-// kept until the rest comes: the upload that brings it writes the 2x2 whole.
 static void upload_half(GLuint id, const struct texture* t, int level, int sx, int sy, int sw, int sh,
                         const uint8_t* src) {
     if (level >= t->levels) return;
@@ -868,7 +821,6 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
     static const uint8_t clear[16] = {0};
     for (int gy = gy0; gy < gy1; gy++)
         for (int gx = gx0; gx < gx1; gx++) {
-            // Each of its 4: from this upload, past the level's edge its neighbor, else the one kept from before.
             const uint8_t* four[4];
             uint8_t whole = 0, here = 0;
             for (int q = 0; q < 4; q++) {
@@ -899,7 +851,7 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
                         memcpy(g->block[q], game_block(src, sx, sy, sw, 2 * gx + (q & 1), 2 * gy + (q >> 1), size), size);
                 g->mask |= here;
                 kept = *g;
-                if ((g->mask & whole) == whole) {   // whole now: written so, and forgotten
+                if ((g->mask & whole) == whole) {
                     *link = g->next;
                     free(g);
                     split_groups--;
@@ -907,7 +859,6 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
                 pthread_mutex_unlock(&lock);
             }
             for (int q = 0; q < 4; q++) {
-                // Past the right edge the left one, past the bottom the top one.
                 const int cx = 2 * gx + (q & 1) < game_w ? q & 1 : 0, cy = 2 * gy + (q >> 1) < game_h ? q >> 1 : 0;
                 const int c = cy * 2 + cx, bx = 2 * gx + cx, by = 2 * gy + cy;
                 if (here >> c & 1) four[q] = game_block(src, sx, sy, sw, bx, by, size);
@@ -927,8 +878,6 @@ static void upload_half(GLuint id, const struct texture* t, int level, int sx, i
     pthread_mutex_unlock(&lock);
 }
 
-// The game's upload of [level] at (x, y), [width] by [height] texels, to [id] (bound now): at half if it's kept so.
-// [data] is an offset into the bound unpack buffer, if one is bound.
 static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format,
                      GLsizei size, const void* data) {
     pthread_mutex_lock(&lock);
@@ -953,7 +902,7 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
             say("atlas %u: its unpack buffer can't be read", id);
             return 1;
         }
-        // Copied out, so the buffer can go back before the layer's own uploads, which read client memory.
+        // The layer's own uploads read client memory, not the unpack buffer.
         uint8_t* copy = malloc(size);
         memcpy(copy, src, size);
         gl_UnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
@@ -970,9 +919,6 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
     return 1;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The hooks.
-
 static __thread GLenum active_unit;
 static __thread GLuint bound_units[MAX_UNITS];
 static __thread GLuint current_program;
@@ -988,7 +934,7 @@ static void hook_glBindTexture(GLenum target, GLuint texture) {
 }
 
 static void hook_glBindTextureUnit(GLuint unit, GLuint texture) {
-    if (unit < MAX_UNITS) bound_units[unit] = texture;   // any target: a 2D one is the one asked about
+    if (unit < MAX_UNITS) bound_units[unit] = texture;
     real_glBindTextureUnit(unit, texture);
 }
 
@@ -1026,7 +972,7 @@ static void hook_glTexImage2D(GLenum target, GLint level, GLint format, GLsizei 
         const GLuint id = bound_2d();
         enum codec codec;
         if (level == 0) {
-            // A BC format with no data: an atlas the game fills later. Anything else forgets one made here before.
+            // The game makes an atlas in a BC format with no data and fills it later.
             const int bc = !data && codec_of((GLenum)format, &codec);
             if (start_texture(id, bc ? (GLenum)format : 0, width, height, MAX_LEVELS)) {
                 real_glTexImage2D(target, 0, format, width / 2, height / 2, border, data_format, type, NULL);
@@ -1076,7 +1022,6 @@ static void hook_glCompressedTexSubImage2D(GLenum target, GLint level, GLint x, 
 static void hook_glCompressedTextureSubImage2D(GLuint id, GLint level, GLint x, GLint y, GLsizei width,
                                                GLsizei height, GLenum format, GLsizei size, const void* data) {
     if (is_half(id)) {
-        // Through the 2D binding, which the layer's writes use: put back after.
         const GLuint was = bound_2d();
         real_glBindTexture(GL_TEXTURE_2D, id);
         sub_image(id, level, x, y, width, height, format, size, data);
@@ -1086,7 +1031,6 @@ static void hook_glCompressedTextureSubImage2D(GLuint id, GLint level, GLint x, 
     real_glCompressedTextureSubImage2D(id, level, x, y, width, height, format, size, data);
 }
 
-// The game's own sizes for a texture kept at half.
 static int game_size(GLuint id, GLint level, GLenum name, GLint* out) {
     pthread_mutex_lock(&lock);
     const struct texture* found = texture_of(id, 0);
@@ -1142,8 +1086,7 @@ static void hook_glCopyImageSubData(GLuint src, GLenum src_target, GLint src_lev
                             height, depth);
 }
 
-// The game reading back [level] of [id], kept at half (Factorio's fast start keeps the atlases on disk): its own
-// size, each block doubled from the half one. With a pack buffer bound, [out] is an offset into it.
+// Factorio's fast start keeps the atlases on disk.
 static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     pthread_mutex_lock(&lock);
     const struct texture* found = texture_of(id, 0);
@@ -1161,7 +1104,7 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     gl_GetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
     if (pack) gl_BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     uint8_t* half = malloc((size_t)half_w * half_h * size);
-    // Through the 2D binding: the call the app's driver check finds right (MobileGlues has no DSA one).
+    // MobileGlues has no DSA one, and the app's driver check finds this call right.
     if (real_glGetCompressedTexImage) {
         const GLuint was = bound_2d();
         if (was != id) real_glBindTexture(GL_TEXTURE_2D, id);
@@ -1199,16 +1142,15 @@ static void hook_glGetCompressedTextureImage(GLuint id, GLint level, GLsizei siz
     real_glGetCompressedTextureImage(id, level, size, out);
 }
 
-// Shaders and programs: the samplers rewritten in each, and each program's shifts.
 struct uniform {
     GLint sampler, shift, unit, last;
 };
 
 struct program {
-    struct names samplers;   // from its shaders
+    struct names samplers;
     int count;
     struct uniform* uniforms;
-    int dirty;               // its sampler units may have changed
+    int dirty;
 };
 
 static struct names* shader_samplers;
@@ -1309,7 +1251,6 @@ static void hook_glProgramUniform1iv(GLuint program, GLint location, GLsizei cou
     real_glProgramUniform1iv(program, location, count, values);
 }
 
-// Before each draw: the current program's shifts, 1 for each sampler whose texture is kept at half.
 static void before_draw(void) {
     const GLuint program = current_program;
     pthread_mutex_lock(&lock);
@@ -1361,9 +1302,6 @@ DRAW(glMultiDrawElements, (GLenum m, const GLsizei* c, GLenum t, const void* con
 DRAW(glMultiDrawElementsBaseVertex,
      (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n, const GLint* v), (m, c, t, i, n, v))
 DRAW(glMultiDrawElementsIndirect, (GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s), (m, t, i, n, s))
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Where SDL gets the functions.
 
 struct hook {
     const char* name;

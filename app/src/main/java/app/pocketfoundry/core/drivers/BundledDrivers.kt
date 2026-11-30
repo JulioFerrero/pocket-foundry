@@ -7,12 +7,6 @@ import app.pocketfoundry.core.system.TAG
 import org.json.JSONObject
 import java.io.File
 
-/**
- * The drivers inside the app (runtime/gles, packed by runtime/assemble): Phone's OpenGL ES, MobileGlues, so every
- * phone has it before the CPU, with downloads off or without a connection. Each is a package and its entry as
- * pocket-foundry-drivers' catalog lists it, but without a download: installed like one, a newer build from the catalog
- * takes over as an update does.
- */
 object BundledDrivers {
     private const val FOLDER = "drivers"
     @Volatile private var entries: List<Catalog.Entry>? = null
@@ -27,10 +21,6 @@ object BundledDrivers {
         }
     }.onFailure { Log.w(TAG, "The app's own drivers are unreadable", it) }.getOrDefault(emptyList())
 
-    /**
-     * Off the main thread: each one not installed, or installed from an older app, from the app itself. One
-     * downloaded from the catalog stays.
-     */
     fun installMissing(context: Context) {
         val paths = Paths(context)
         for (entry in entries(context)) {
@@ -42,7 +32,6 @@ object BundledDrivers {
                     archive.outputStream().use { input.copyTo(it) }
                 }
                 DriverImport.install(context, entry, archive)
-                // A new build starts with nothing known about how it played.
                 DriverRecords.forgetGames(context, entry.id)
             } catch (e: Exception) {
                 Log.w(TAG, "${entry.name} from the app didn't install", e)

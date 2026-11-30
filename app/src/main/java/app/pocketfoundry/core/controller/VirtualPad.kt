@@ -3,15 +3,9 @@ package app.pocketfoundry.core.controller
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * The one pad the game sees (InputBridge), pressed by several [Source]s at once. A button is down while any source
- * holds it and an axis goes as far as the source pushing it furthest, so one letting go never releases what another
- * holds. Only changes reach the game. Called on every touch: nothing here allocates.
- */
 object VirtualPad {
     enum class Source { SCREEN, GAMEPAD, GESTURES, DEBUG }
 
-    /** A stick at full tilt, or a trigger fully pulled. */
     const val AXIS_MAX = 32767
 
     private val SOURCES = Source.entries.size
@@ -26,18 +20,15 @@ object VirtualPad {
         sendButton(button.ordinal)
     }
 
-    /** [value] from -AXIS_MAX to AXIS_MAX for a stick, from 0 for a trigger. */
     @Synchronized
     fun axis(source: Source, axis: PadAxis, value: Int) {
         pushed[source.ordinal][axis.ordinal] = value
         sendAxis(axis.ordinal)
     }
 
-    /** [value] from -1 to 1. */
     fun axis(source: Source, axis: PadAxis, value: Float) =
         axis(source, axis, (value.coerceIn(-1f, 1f) * AXIS_MAX).roundToInt())
 
-    /** [old] and [new] are DpadDir bits. Returns whether one went down. */
     fun dpad(source: Source, old: Int, new: Int): Boolean {
         val changed = old xor new
         for (dir in DpadDir.ALL) {
@@ -54,7 +45,7 @@ object VirtualPad {
         for (i in sentAxes.indices) sendAxis(i)
     }
 
-    /** A new connection from the game's SDL starts with its pad at rest: it gets what's held now. */
+    /** A new connection from the game's SDL starts with its pad at rest. */
     @Synchronized
     internal fun connected() {
         sentButtons.fill(false)

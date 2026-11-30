@@ -9,7 +9,6 @@ import org.junit.Test
 class DriverCheckTest {
     private val eds1 = "VK_EXT_extended_dynamic_state"
     private val eds2 = "VK_EXT_extended_dynamic_state2"
-    /** What the check turns off, try by try: Mesa's names, which reach Zink through ZINK_HIDE_EXTENSIONS. */
     private val first = listOf("VK_EXT_extended_dynamic_state3", "VK_EXT_color_write_enable",
                                "VK_EXT_vertex_input_dynamic_state")
     private val everyTry = listOf(emptyList(), first, first + eds2, first + eds2 + eds1)

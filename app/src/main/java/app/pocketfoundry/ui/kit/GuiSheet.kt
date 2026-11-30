@@ -29,7 +29,6 @@ object Factorio {
     const val BAR = 0xFFF1A240.toInt()
     const val BODY = 0xFF201810.toInt()
 
-    /** Titillium Web: the game's Lilittium is Titillium with Cyrillic added. Android caches each font it loads. */
     fun font(context: Context, weight: Int): Typeface = context.resources.getFont(when (weight) {
         700 -> R.font.titillium_web_bold
         600 -> R.font.titillium_web_semibold
@@ -44,7 +43,6 @@ enum class Tone(val face: Int, val light: Int, val dark: Int, val glow: Int) {
     RED(0xFFE8605A.toInt(), 0xFFF5A29E.toInt(), 0xFF4A1514.toInt(), 0xFFFE5A5A.toInt()),
 }
 
-/** The imported game's GUI sheet; null before an import or if the sheet's layout changed. Main thread only. */
 object GuiSprites {
     private var sheet: GuiSheet? = null
     private var read = false
@@ -65,8 +63,8 @@ object GuiSprites {
 }
 
 /**
- * data/core/graphics/gui-new.png cut at the places in data/core/prototypes/style.lua (Factorio 2.x).
- * Each piece is its own bitmap so scaling can't bleed in its neighbours.
+ * gui-new.png's pieces are at the places in data/core/prototypes/style.lua (Factorio 2.x). Scaling part of a bitmap
+ * bleeds in its neighbours.
  */
 class GuiSheet(dir: File) {
     private val png = BitmapFactory.decodeFile(File(dir, "gui-new.png").path) ?: throw FileNotFoundException("gui-new.png")
@@ -75,12 +73,11 @@ class GuiSheet(dir: File) {
         check(png.width == 597 && png.height == 1220) { "gui-new.png is ${png.width}×${png.height}, not the layout read here" }
     }
 
-    // A panel is the style "frame"; insets are inside_deep_frame and inside_shallow_frame (one border, two fills).
     val frame = nine(0, 0)
     val deepFrame = nine(17, 0, centerX = 42)
     val shallowFrame = nine(17, 0, centerX = 76)
 
-    // button, green_button and red_button. Orange is button's selected look.
+    // Orange is button's selected look.
     private val buttons = mapOf(
         Tone.GREY to states(0),
         Tone.GREEN to states(68),
@@ -88,8 +85,6 @@ class GuiSheet(dir: File) {
         Tone.RED to states(136),
     )
 
-    // back_button / confirm_button: the pointed end is a 48 × 64 tile from the arrow rows (left half points left,
-    // right half right; states 96 px apart), the flat end comes from the button's own tile.
     private val arrows = mapOf(
         Tone.GREY to arrowStates(232, 0),
         Tone.GREEN to arrowStates(296, 68),
@@ -102,17 +97,14 @@ class GuiSheet(dir: File) {
 
     val caret = largestMip(File(dir, "icons/mip/dropdown.png"), 32)
 
-    // slot_button, the inventory's and quickbar's dark square: idle, clicked, disabled (idle, as the game has none),
-    // hovered. Its 80-pixel tile is cut 40 | 1 | 39 and drawn with a corner of half the shorter side, so it scales
-    // whole and a wider button stretches only its middle column.
+    // The game has no disabled slot.
     val slot = intArrayOf(0, 160, 0, 80).map { nine(it, 736, near = 40, far = 39) }
 
     private val controller = File(dir, "icons/controller")
     private val glyphs = HashMap<String, Bitmap?>()
 
-    /** One of the game's controller glyphs, e.g. "joycon/color/A"; null if it's missing. */
     fun glyph(path: String): Bitmap? {
-        // Not getOrPut: that would look for a missing glyph again on every draw.
+        // getOrPut would look for a missing glyph again on every draw.
         if (path !in glyphs) glyphs[path] = largestMip(File(controller, "$path.png"), 40)
         return glyphs[path]
     }
@@ -131,7 +123,6 @@ class GuiSheet(dir: File) {
         ArrowSlices(piece(x, row, 24, 64), piece(x + 24, row, 24, 64), piece(x + 24, row, 1, 64), strip(end), strip(end + 9))
     }
 
-    /** An 8-pixel-wide strip of a button's 17-pixel tile: corner, edge, corner. */
     private fun strip(x: Int) = listOf(piece(x, 17, 8, 8), piece(x, 25, 8, 1), piece(x, 26, 8, 8))
 
     private fun nine(x: Int, y: Int, near: Int = 8, far: Int = 8, centerX: Int = x + near): NineSlice {
@@ -143,26 +134,21 @@ class GuiSheet(dir: File) {
         })
     }
 
-    /** A mipmapped icon's largest mip, [size] px; null if the file is missing. */
     private fun largestMip(file: File, size: Int) =
         BitmapFactory.decodeFile(file.path)?.let { Bitmap.createBitmap(it, 0, 0, minOf(size, it.width), minOf(size, it.height)) }
 
-    // Last: every piece above is cut from png.
     init {
         png.recycle()
     }
 
     companion object {
-        // The index into every state list here.
         const val IDLE = 0
         const val PRESSED = 1
         const val DISABLED = 2
         const val HOVERED = 3
-        /** Corner size in dp: one sprite pixel per dp, the game's 100% scale. */
         const val CORNER = 8f
-        /** The arrow end's width, per height of the face. */
         const val ARROW_TIP = 24f / 64
-        /** The sheet column of each state: the sheet lays out idle, disabled, hovered, clicked. */
+        // The sheet lays out idle, disabled, hovered, clicked.
         private val SHEET_ORDER = intArrayOf(0, 3, 1, 2)
     }
 }
@@ -189,14 +175,12 @@ class NineSlice(private val parts: List<Bitmap>) {
     }
 }
 
-/** A back or confirm button's face. */
 class ArrowSlices(private val pointLeft: Bitmap, private val pointRight: Bitmap, private val middle: Bitmap,
                   private val endLeft: List<Bitmap>, private val endRight: List<Bitmap>) {
     private val cell = RectF()
 
     fun draw(canvas: Canvas, face: RectF, left: Boolean, paint: Paint) {
         val tip = face.height() * GuiSheet.ARROW_TIP
-        // The flat end's 8-px corner, scaled like the 64-px-high arrow so their bevels meet.
         val c = face.height() * 8 / 64
         if (left) {
             put(canvas, pointLeft, face.left, face.top, face.left + tip, face.bottom, paint)

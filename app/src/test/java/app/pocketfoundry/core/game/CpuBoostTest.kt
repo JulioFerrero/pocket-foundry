@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CpuBoostTest {
-    /** [seconds] of [fps], and whether it boosted at the end. */
     private fun Need.play(seconds: Int, fps: Double?, allowed: Boolean = true): Boolean {
         var on = false
         repeat(seconds) { on = second(fps, allowed) }
@@ -45,15 +44,12 @@ class CpuBoostTest {
         need.play(3, 18.0)
         assertTrue(need.play(Need.FIRST_WAIT - 1, 60.0))
         assertFalse(need.play(1, 60.0))
-        // One weak second, as the clocks settle, isn't enough.
         assertFalse(need.play(1, 50.0))
         assertFalse(need.play(1, 60.0))
         assertTrue(need.play(2, 20.0))
-        // Needed after all: the next try waits twice as long.
         assertTrue(need.play(2 * Need.FIRST_WAIT - 1, 60.0))
         assertFalse(need.play(1, 60.0))
         assertFalse(need.play(Need.TRIAL, 60.0))
-        // Not needed: the game keeps up, and the next boost tries again after the first wait.
         assertFalse(need.play(600, 60.0))
         need.play(3, 18.0)
         assertFalse(need.play(Need.FIRST_WAIT, 60.0))

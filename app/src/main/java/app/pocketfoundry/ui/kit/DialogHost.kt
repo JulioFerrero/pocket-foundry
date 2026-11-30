@@ -11,21 +11,12 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 
-/**
- * One dialog at a time over the activity's screens. [onClosed] runs after each one closes: what a dialog changed shows
- * on the screens then.
- */
 class DialogHost(private val activity: Activity, private val onClosed: () -> Unit) {
     private var scrim: View? = null
     private var beforeDialog: View? = null
 
     val isOpen get() = scrim != null
 
-    /**
-     * Closed by a tap beside it, Back, or [close]. On a screen too short for it, the parts [build] adds with a weight
-     * shrink to fit. [titleEnd] sits at the title's far end. [titleLongPress]: a hidden action, on a long press on it.
-     * [onBack]: after [back]'s button closes it, not a tap beside it or Back. [gravity]: where on the screen it sits.
-     */
     fun show(title: CharSequence, widthDp: Int, back: CharSequence, vararg actions: View, titleEnd: View? = null,
              titleLongPress: (() -> Unit)? = null, onBack: () -> Unit = {}, gravity: Int = Gravity.CENTER,
              build: LinearLayout.() -> Unit) {
@@ -48,8 +39,8 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
             add(panel.apply { isClickable = true; isFocusable = false }, widthDp, WRAP, gravity,
                 start = SCREEN_MARGIN, top = SCREEN_MARGIN, end = SCREEN_MARGIN, bottom = SCREEN_MARGIN)
         }
-        // Full screen, Android makes no room for the keyboard: the dialog moves up until the field being typed in
-        // clears it. Android 10 doesn't tell full-screen windows where the keyboard is, so there it stays put.
+        // Full screen, Android makes no room for the keyboard. Android 10 doesn't tell full-screen windows where the
+        // keyboard is.
         scrim.setOnApplyWindowInsetsListener { _, insets ->
             val keyboard = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
             val field = activity.currentFocus.takeIf { keyboard > 0 && it is EditText }
@@ -65,8 +56,7 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
     }
 
     fun close() {
-        // A field of the dialog's has the keyboard: it goes with the dialog, not on to what's under it (the game's
-        // screen takes typing too).
+        // The keyboard would go on to what's under the dialog, and the game's screen takes typing too.
         scrim?.findFocus()?.takeIf { it is EditText }?.let {
             activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0)
         }

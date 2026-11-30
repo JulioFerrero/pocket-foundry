@@ -16,7 +16,6 @@ class GameEndingTest {
         assertEquals(Failure.CRASHED, GameEnding.failure(deviceLost = false, signal = null, log = "Factorio crashed."))
         // Stopped by the app once its crash dialog came up.
         assertEquals(Failure.CRASHED, GameEnding.failure(deviceLost = false, signal = "SIGKILL", log = "Factorio crashed."))
-        // A save or a mod Factorio refused.
         assertEquals(null, GameEnding.failure(deviceLost = false, signal = null, log = "Error ModManager.cpp:1560"))
         assertEquals(null, GameEnding.failure(deviceLost = false, signal = "SIGTERM", log = ""))
     }
@@ -33,7 +32,6 @@ class GameEndingTest {
         // #93: stuck at loading sprites 50% on an Adreno 618.
         assertEquals("Quit loading sprites, 95 s after the game started.", GameEnding.quitLoading(Stage.SPRITES, 95))
         assertEquals("Quit while starting, 60 s after the game started.", GameEnding.quitLoading(Stage.STARTING, 60))
-        // Quit straight away, or from the menu: nothing to learn.
         assertEquals(null, GameEnding.quitLoading(Stage.SPRITES, 59))
         assertEquals(null, GameEnding.quitLoading(Stage.PLAYING, 600))
     }

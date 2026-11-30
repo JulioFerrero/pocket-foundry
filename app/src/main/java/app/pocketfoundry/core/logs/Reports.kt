@@ -15,35 +15,20 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
-/**
- * A report to Pocket Foundry's Acrarium (reports.pocketfoundry.dev): what the player wrote and the Logs as a file, in
- * ACRA's format, so Acrarium takes it as any ACRA app's. Sent only when the player taps Send: nothing is collected or
- * sent otherwise, and there's no crash handler. Acrarium groups reports by their first line, here the driver and the
- * GPU, and keeps the Logs as the report's attachment. What's kept and for how long: [PRIVACY].
- */
 object Reports {
-    /** pocketfoundry-site's privacy page: what reports and results hold, where they go, how long they stay. */
     const val PRIVACY = "$WEBSITE/privacy/"
     private const val URL = "https://reports.pocketfoundry.dev/report"
-    /** Acrarium's reporter for this app: it can send reports and nothing else, as every ACRA app ships its own. */
+    /** An Acrarium reporter can send reports and nothing else, and every ACRA app ships its own. */
     private const val REPORTER = "QWzL85yVnZXGkfHa:gwJdaa28uZskYImi"
     private const val TIMEOUT_MS = 20_000
 
-    /**
-     * Off the main thread. [driver] and [gpu] name the report's group; [ending]: how the last game ended, if it
-     * didn't end well. Returns the report's id, which the player can quote in an issue. Throws when it can't send.
-     */
     fun send(context: Context, driver: String, gpu: String, ending: String?, comment: String, contact: String,
              logs: String): String = post(context, REPORTER, installation(context, ID), "$driver: $gpu",
                                           ending.orEmpty(), comment, contact,
                                           JSONObject().put("driver", driver).put("gpu", gpu)
                                               .put("ending", ending.orEmpty()), logs)
 
-    /**
-     * An ACRA report to Acrarium as [reporter] ("login:password"), from the install [installation] names: [group], its
-     * first line, is what Acrarium groups by; [details] follow it. [logs], when there are, go as a file, without the
-     * names of the player's saves. Returns its id; throws when it can't send.
-     */
+    /** Acrarium groups by the report's first line. */
     internal fun post(context: Context, reporter: String, installation: String, group: String, details: String,
                       comment: String, contact: String, custom: JSONObject, logs: String?): String {
         val id = UUID.randomUUID().toString()
@@ -68,15 +53,10 @@ object Reports {
         return id
     }
 
-    /** A save's name can say who plays it: "/saves/Ana's base.zip" goes as "/saves/(save).zip". */
     internal fun withoutSaveNames(logs: String) = SAVE.replace(logs, "\$1(save).zip")
 
     private val SAVE = Regex("""(/saves/)[^"\n/]*?\.zip""")
 
-    /**
-     * Acrarium's two ways in: the report alone as JSON, or a multipart form with the report as ACRA_REPORT and the
-     * Logs as an ACRA_ATTACHMENT file.
-     */
     private fun upload(reporter: String, report: String, logs: String?) {
         val boundary = "PocketFoundry" + UUID.randomUUID().toString().replace("-", "")
         val (type, body) = if (logs == null) "application/json" to report.toByteArray() else
@@ -106,14 +86,10 @@ object Reports {
         }
     }
 
-    /** ACRA's date format, which Acrarium reads. */
     private fun now() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT)
         .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
-    /**
-     * A random id for this install, made the first time [key]'s sender needs it: Acrarium counts an app's reports per
-     * install with it. Reports and results each have their own, so an email left in a report doesn't name the results.
-     */
+    /** An email left in a report would name results sent under its id. */
     internal fun installation(context: Context, key: String): String {
         val prefs = Settings.prefs(context)
         return prefs.getString(key, null) ?: UUID.randomUUID().toString().also { prefs.edit().putString(key, it).apply() }

@@ -1,9 +1,6 @@
-// A stand-in for libwayland-client.so.0. Linux builds of Vulkan drivers (Mesa's PanVK, libhybris's) link Wayland for
-// Wayland windows, which never happen here: the game draws through X11. Debian 13's Wayland (1.23) lacks symbols newer
-// drivers import, so this defines the client API with every call failing.
-//
-// Signatures are left out on purpose: each function ignores its arguments, and on arm64 a caller passes them in
-// registers either way, so one "fails" body fits any of them.
+// Linux builds of Vulkan drivers (Mesa's PanVK, libhybris's) link Wayland, though the game draws through X11, and
+// Debian 13's Wayland (1.23) lacks symbols newer drivers import. On arm64 a caller passes arguments in registers, with
+// or without a signature.
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -46,7 +43,6 @@ NOTHING(wl_log_set_handler_client)
 long wl_proxy_get_id(void) { return 0; }
 long wl_proxy_get_version(void) { return 0; }
 
-// The list and array helpers are real: they touch only the caller's data.
 struct wl_list { struct wl_list *prev, *next; };
 
 void wl_list_init(struct wl_list *list) { list->prev = list->next = list; }

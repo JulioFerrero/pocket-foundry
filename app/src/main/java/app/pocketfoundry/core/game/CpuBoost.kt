@@ -11,26 +11,21 @@ import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /**
- * The phone's fast cores kept busy while the game falls behind its frame rate. Factorio's threads take turns, each
- * waiting on the next (the update on the drawing, the drawing on the driver and the X server), so no core looks busy
- * enough for the phone to raise its clock, and the cores sleep between turns. Loops at the idle priority on the fast
- * cores (BusyCores) keep the clocks up and the cores awake without taking time from the game.
+ * Factorio's threads take turns, each waiting on the next (the update on the drawing, the drawing on the driver and the
+ * X server), so no core looks busy enough for the phone to raise its clock, and the cores sleep between turns.
  *
- * Measured on a Xiaomi 12T (2026-11-21), whose phone ignores Android's performance hints: a heavy map went from 18 to
- * 54 FPS, its fast cores from 1.1 to 2.35 GHz and the CPU's hottest from 47 to 59 °C; a light one zoomed out from 52 to
- * 58. Loops on two of the four fast cores gave 29 FPS; Factorio's threads at a higher priority, or kept on the fast
- * cores, changed nothing.
+ * Measured on a Xiaomi 12T (2026-11-21), which ignores Android's performance hints: a heavy map went from 18 to 54 FPS,
+ * its fast cores from 1.1 to 2.35 GHz and the CPU's hottest from 47 to 59 °C; a light one zoomed out from 52 to 58.
+ * Loops on two of the four fast cores gave 29 FPS; Factorio's threads at a higher priority, or kept on the fast cores,
+ * changed nothing.
  *
- * Only while the game screen is shown and Fast CPU is on, and not while the phone reports heat (thermal status
- * moderate or worse), saves battery or boosts the game itself: on MediaTek phones our SDL tells their booster, FPSGO,
- * about the game's frames, which on the 12T gave 57-59 FPS with the fast cores at 1.9 GHz. [Need] decides from the
- * frame rate.
+ * On MediaTek phones, told about the game's frames by our SDL, their booster FPSGO gave 57-59 FPS on the 12T with the
+ * fast cores at 1.9 GHz.
  */
 object CpuBoost {
     private const val TICKS_A_SECOND = (1000 / FrameRate.TICK_MS).toInt()
     private var watch: Thread? = null
 
-    /** As the game screen shows. */
     @Synchronized
     fun start(context: Context) {
         stop()
@@ -78,7 +73,6 @@ object CpuBoost {
         }
     }
 
-    /** As the game screen hides. */
     @Synchronized
     fun stop() {
         watch?.interrupt()
@@ -86,10 +80,8 @@ object CpuBoost {
     }
 
     /**
-     * Second by second, whether to boost: once the game has been below 90 % of [target] for [SLOW_FOR] seconds. Whether
-     * it still needs it only shows without it, so after [FIRST_WAIT] seconds keeping up it stops for a [TRIAL]: behind
-     * for [TRIAL_SLOW_FOR] seconds then (the first can dip alone while the clocks settle), it's back on and waits twice
-     * as long before the next one (up to [LONGEST_WAIT]).
+     * Whether the game still needs the boost only shows without it, and the first second without it can dip alone
+     * while the clocks settle.
      */
     internal class Need(private val target: Int) {
         private var on = false
@@ -98,7 +90,6 @@ object CpuBoost {
         private var trial = 0
         private var wait = FIRST_WAIT
 
-        /** [fps]: the last second's, null without frames. [allowed]: false while the phone is hot or saves battery. */
         fun second(fps: Double?, allowed: Boolean): Boolean {
             if (fps == null || !allowed) {
                 on = false

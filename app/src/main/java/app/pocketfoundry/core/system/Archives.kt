@@ -43,7 +43,7 @@ internal fun entryTarget(root: File, name: String, strip: Int): File? {
     val parts = name.split('/').filter { it.isNotEmpty() && it != "." }
     if (parts.size <= strip) return null
     val target = File(root, parts.drop(strip).joinToString("/"))
-    // The archive comes from the user; nothing may land outside root.
+    // The archive comes from the user.
     val path = target.canonicalPath
     if (path != root.path && !path.startsWith(root.path + File.separator)) {
         throw IOException("Archive entry escapes its folder: $name")
@@ -51,7 +51,6 @@ internal fun entryTarget(root: File, name: String, strip: Int): File? {
     return target
 }
 
-/** Decodes up to 8 MiB ahead on its own thread, so xz decoding overlaps disk writes. */
 private class PrefetchInputStream(private val source: InputStream) : InputStream() {
     private class Chunk(val bytes: ByteArray, val length: Int, val error: Throwable? = null)
 
@@ -145,7 +144,6 @@ class NativeXzInputStream(private val input: InputStream) : InputStream() {
         input.close()
     }
 
-    /** NativeXz.decode's result: consumed << 32 | produced, with bit 62 set at the end of the data (xz_jni.c). */
     internal companion object {
         private const val END_BIT = 62
 

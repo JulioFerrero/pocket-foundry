@@ -1,27 +1,4 @@
-"""
-The on-screen controls as pre-rendered sprites, eighth pass: the seventh's look (Factorio's own interface as a real
-painted-plastic object, in the app's GUI palette), with presses that read as a cap moving, not as a light changing.
-
-  - Caps are tall and their walls spread towards the foot, so from straight above the walls show all round. Each
-    comes up through a hole in its panel; pressed, it goes 7.5 mm down, to well below the panel's face.
-  - Each control is drawn as an eye 16 cm straight above its own middle sees it (the camera itself looks straight
-    down and is flat; the parts are drawn in perspective about their own control). So circles stay round and centred
-    and nothing leans, yet a cap going down shrinks, and its lit wall gives way to the dark gap of its hole.
-  - The light is the last thing: the cap stops dead at the bottom, then turns orange and the glow comes up.
-    Let go, it springs back a little past its rest and settles: the release has frames of its own.
-  - A, B, X and Y are one size, each in a round bezel of its own: no plate, the game shows between them.
-  - The D-pad is one cross that rocks: the pressed arm goes down, the one across comes up. Eight ways.
-  - Every control is a still base and, over it, a strip of the cap's frames (the cap, its shadow on the base, its glow),
-    rendered at the size the app draws on a 3168x1440 phone (3150 px per metre), not larger.
-
-  - The toolbar (a panel in three pieces that join for any number of keys, and a key strip per tool) and the FPS
-    counter's panel (at twice the size, with a sheet of glass to lay over what the app draws) are made the same way.
-
-  blender -b -P controls.py -- [--out DIR] [--only SCENE,SCENE] [--samples N] [--quick]
-SCENE is a control's name, or tools (the toolbar's keys and panel), toolbar (the panel alone), fps, fps-k (the keys' counter alone).
-Writes DIR/<name>.png (a base, or a cap's strip of frames side by side) and DIR/sprites.json.
-One render at a time (two run out of GPU memory); PF_CPU=1 renders on the processor.
-"""
+# Two renders at a time run out of GPU memory.
 import bpy
 import bmesh
 import json
@@ -32,7 +9,6 @@ import sys
 import zlib
 from mathutils import Quaternion, Vector
 
-# The website's Blender kit (pocket-foundry-site's art/: blender_kit.py, factory.py), beside this repository by default.
 ART = os.environ.get('PF_SITE_ART', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'pocketfoundry-site', 'art'))
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'res', 'font', 'titillium_web_bold.ttf')
 sys.path.insert(0, ART)
@@ -46,19 +22,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(HERE, 'sprites')
 ONLY = set(argv[argv.index('--only') + 1].split(',')) if '--only' in argv else None
 SAMPLES = int(argv[argv.index('--samples') + 1]) if '--samples' in argv else 384
-QUICK = '--quick' in argv     # four frames of each cap, for a look
+QUICK = '--quick' in argv
 FPS = 60
-PPM = 3150           # pixels per metre: a 1440 px tall screen is 0.457 m, and the stick's base (0.28 of it) 0.128 m
-SUN_TILT = 58        # the sun's angle from straight up, degrees: low, so a bevel that faces it is far lighter than a face
-SUN_TURN = -160      # it shines down the screen and a little to the right: light top edges, dark bottom edges
-SKY = 0.26           # the even light from everywhere, as a share of what a flat face gets
-MARGIN_NEAR = 0.008  # room kept left of and above a control
-MARGIN_FAR = 0.030   # and right of and below it, where its shadow falls
+PPM = 3150
+SUN_TILT = 58
+SUN_TURN = -160
+SKY = 0.26
+MARGIN_NEAR = 0.008
+MARGIN_FAR = 0.030
 os.makedirs(OUT, exist_ok=True)
 
 scene = kit.start()
-
-# ---------------------------------------------------------------- the stage
 
 ground = bpy.data.objects.new('ground', bpy.data.meshes.new('ground'))
 link(ground)
@@ -69,7 +43,7 @@ bm.free()
 ground.is_shadow_catcher = True
 
 sun = bpy.data.lights.new('sun', 'SUN')
-sun.energy = (1 - SKY) * math.pi / math.cos(math.radians(SUN_TILT))   # so a flat matte face gets 1 - SKY from it
+sun.energy = (1 - SKY) * math.pi / math.cos(math.radians(SUN_TILT))
 sun.angle = math.radians(12)
 sun_object = link(bpy.data.objects.new('sun', sun))
 sun_object.rotation_euler = (math.radians(SUN_TILT), 0, math.radians(SUN_TURN))
@@ -80,8 +54,6 @@ world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = (1, 1, 1, 1)
 world.node_tree.nodes['Background'].inputs['Strength'].default_value = SKY
 
-# A soft box straight overhead, seen only in reflections: what a flat face mirrors back to the camera. A matte face
-# spreads it to nothing, a polished one shows it: that is how the thumb-worn centres read as shinier.
 SOFTBOX = float(os.environ.get('PF_SOFTBOX', '0.5'))
 softbox = bpy.data.objects.new('softbox', bpy.data.meshes.new('softbox'))
 link(softbox)
@@ -103,7 +75,7 @@ softbox.visible_shadow = False
 
 camera_data = bpy.data.cameras.new('camera')
 camera_data.type = 'ORTHO'
-camera = link(bpy.data.objects.new('camera', camera_data))  # unrotated: it looks straight down
+camera = link(bpy.data.objects.new('camera', camera_data))
 scene.camera = camera
 
 kit.cycles(SAMPLES, 100, 100, 100)
@@ -117,14 +89,11 @@ scene.cycles.filter_width = 1.3
 font = bpy.data.fonts.load(FONT)
 
 
-# ---------------------------------------------------------------- shapes from above
-
 def circle(cx, cy, r):
     return lambda x, y: math.hypot(x - cx, y - cy) - r
 
 
 def rbox(cx, cy, half_w, half_h, r, turn=0.0):
-    """A rounded rectangle's signed distance; [turn] in degrees."""
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
 
     def distance(x, y):
@@ -136,7 +105,6 @@ def rbox(cx, cy, half_w, half_h, r, turn=0.0):
 
 
 def union(*shapes, blend=0.0):
-    """The shapes together; [blend] fillets where they meet."""
     def distance(x, y):
         d = shapes[0](x, y)
         for other in shapes[1:]:
@@ -151,7 +119,6 @@ def union(*shapes, blend=0.0):
 
 
 def outline(sdf, reach=0.2):
-    """A radius function for a shape that holds its own middle: how far out its edge is at an angle, inset or not."""
     def radius(angle, inset=0.0):
         dx, dy = math.cos(angle), math.sin(angle)
         low, high = 0.0, reach
@@ -166,7 +133,6 @@ def outline(sdf, reach=0.2):
 
 
 def letters(text, location, size, material, extrude=0.0006, keyline=None, grow=0.0009, squeeze=1.0):
-    """Raised letters lying flat, centred on [location]; [keyline] is a material for a dark edge round them."""
     made = []
     for offset, mat, depth in ((grow, keyline, extrude * 0.45), (0.0, material, extrude)):
         if mat is None:
@@ -189,8 +155,6 @@ def letters(text, location, size, material, extrude=0.0006, keyline=None, grow=0
     return made
 
 
-# ---------------------------------------------------------------- solids swept from an outline
-
 RND = random.Random(1)
 
 
@@ -204,11 +168,6 @@ def round_(radius):
 
 
 def sweep(rings, location, material, count=256, bottom=True, top=True):
-    """
-    A solid from rings of (outline, inset, height[, wear]), bottom up; an outline is a radius function or a radius.
-    [wear] (0 to 1) is kept on the mesh for the paint to read: how much hands rub that ring. [bottom] and [top]
-    False leave those ends open.
-    """
     mesh = bpy.data.meshes.new('sweep')
     bm = bmesh.new()
     worn = bm.verts.layers.float.new('wear')
@@ -238,13 +197,10 @@ def sweep(rings, location, material, count=256, bottom=True, top=True):
 
 
 def rounded(outline_, top, radius, steps=6):
-    """The rings of a rounded top edge: from the wall, [radius] below [top], over to the flat. This is what hands rub."""
     rings = [(outline_, radius * (1 - math.cos(k / steps * math.pi / 2)), top - radius + radius * math.sin(k / steps * math.pi / 2), 1.0)
              for k in range(1, steps + 1)]
-    return rings + [(outline_, radius + 0.0003, top, 0.25)]   # a narrow ring to end the rounding: the flat stays flat
+    return rings + [(outline_, radius + 0.0003, top, 0.25)]
 
-
-# ---------------------------------------------------------------- painted plastic, in the palette of GuiSheet.kt
 
 def linear(code):
     srgb = [int(code[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -256,11 +212,6 @@ def lerp(a, b, t):
 
 
 def plastic(name, colour, rough=0.55, spec=0.5, worn=None, polish=0.0, reach=0.02, alpha=1.0, coat=0.0, grain=1.0, even=False):
-    """
-    Painted plastic: a fine grain you can feel, smudges in its sheen, a few hairline scratches, edges rubbed
-    towards [worn], and within [reach] of its middle a patch polished by [polish]. Colours are linear RGB.
-    A flat, clean stretch of it still renders in the colour given.
-    """
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -304,13 +255,13 @@ def plastic(name, colour, rough=0.55, spec=0.5, worn=None, polish=0.0, reach=0.0
         n.inputs['Detail'].default_value = detail
         return n.outputs[0]
 
-    smudge = noise(55, 3)                                   # about a thumb across
+    smudge = noise(55, 3)
     stretch = nodes.new('ShaderNodeMapping')
     wire(stretch.inputs['Vector'], coord)
     stretch.inputs['Rotation'].default_value = (0, 0, 0.5)
     stretch.inputs['Scale'].default_value = (2400, 55, 2400)
-    scratch = ramp(noise(1, 0, stretch.outputs[0]), 0.80, 0.83)   # long and hair thin, and few
-    if even:    # no smudges, no scratches: for a panel cut into pieces that must join without a seam
+    scratch = ramp(noise(1, 0, stretch.outputs[0]), 0.80, 0.83)
+    if even:
         smudge, scratch = 0.5, 0.0
     rubbed = nodes.new('ShaderNodeAttribute')
     rubbed.attribute_name = 'wear'
@@ -342,13 +293,12 @@ def plastic(name, colour, rough=0.55, spec=0.5, worn=None, polish=0.0, reach=0.0
         bump = nodes.new('ShaderNodeBump')
         bump.inputs['Strength'].default_value = 0.30 * grain
         bump.inputs['Distance'].default_value = 0.00004
-        wire(bump.inputs['Height'], noise(1500, 2))        # two thirds of a millimetre: two pixels on the phone
+        wire(bump.inputs['Height'], noise(1500, 2))
         links.new(bump.outputs[0], bsdf.inputs['Normal'])
     return material
 
 
 def glow_paint(amount):
-    """The soft light round a pressed button: brightest at the button, fading to nothing; [amount] 0 to 1."""
     material = bpy.data.materials.new('glow')
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -376,36 +326,34 @@ def glow_paint(amount):
 
 
 PANEL = plastic('panel', linear('#313031'), rough=0.60, spec=0.35, worn=linear('#5E5C5D'))
-EDGE = plastic('edge', linear('#141314'), rough=0.6, spec=0.3)        # the dark line round every panel and button
-INSET = plastic('inset', linear('#242324'), rough=0.68, spec=0.3)     # a well's floor
+EDGE = plastic('edge', linear('#141314'), rough=0.6, spec=0.3)
+INSET = plastic('inset', linear('#242324'), rough=0.68, spec=0.3)
 PANEL_EVEN = plastic('panel even', linear('#313031'), rough=0.60, spec=0.35, worn=linear('#5E5C5D'), even=True)
 INSET_EVEN = plastic('inset even', linear('#242324'), rough=0.68, spec=0.3, even=True)
-SCREEN = plastic('screen', linear('#0D0F10'), rough=0.22, spec=0.12, grain=0, even=True)   # a display, switched off: dark and glassy
-GLASS = plastic('smoked', linear('#1C1B1C'), rough=0.30, spec=0.5, alpha=0.70, grain=0)   # the floor of a wide well: smoked, see-through
-LINE = plastic('line', linear('#8A8887'), rough=0.5, grain=0)         # the thin light lines in a well
+SCREEN = plastic('screen', linear('#0D0F10'), rough=0.22, spec=0.12, grain=0, even=True)
+GLASS = plastic('smoked', linear('#1C1B1C'), rough=0.30, spec=0.5, alpha=0.70, grain=0)
+LINE = plastic('line', linear('#8A8887'), rough=0.5, grain=0)
 STUD = plastic('stud', linear('#414040'), rough=0.6, spec=0.35, worn=linear('#6E6C6C'))
-INK = plastic('ink', linear('#050505'), rough=0.38, grain=0)          # printed lettering, a little glossier than the cap
+INK = plastic('ink', linear('#050505'), rough=0.38, grain=0)
 WHITE = plastic('white', linear('#F4F4F4'), rough=0.38, grain=0)
-TONES = {  # a cap's paint, and what its edges rub to (the palette's own light tone of it)
+TONES = {
     'grey': ('#8E8E8E', '#E3E3E3'), 'green': ('#5EB663', '#95DF99'), 'red': ('#E8605A', '#F5A29E'),
     'orange': ('#E39C40', '#F7CC8F'), 'dark': ('#454445', '#8A8889'),
-    # an IBM keyboard's two greys: the letters' pale one and the modifiers' darker one
     'pearl': ('#C4C2BC', '#ECEAE5'), 'slate': ('#555452', '#8C8A86'),
 }
 
-TOP = 0.0050      # a panel's face
-WELL = 0.0018     # the floor of a wide well
-SHELF = 0.0038    # the floor of the shallow well round a cap's hole
-FLOOR_W = 0.0018  # and how wide that floor is
-PROUD = 0.0050    # how far a cap stands above its panel's face at rest
-TRAVEL = 0.0075   # how far it goes down: pressed, it is well below the face
-TAPER = 0.5       # how much a cap's walls spread, per unit of height
-BEVEL = 0.0014    # the radius of a cap's rounded edge
-LINE_W = 0.0008   # the dark line round things
+TOP = 0.0050
+WELL = 0.0018
+SHELF = 0.0038
+FLOOR_W = 0.0018
+PROUD = 0.0050
+TRAVEL = 0.0075
+TAPER = 0.5
+BEVEL = 0.0014
+LINE_W = 0.0008
 
 
 def cap_paint(tone, glow, reach):
-    """A cap's paint: its own tone at rest, the palette's orange when fully lit."""
     face, light = (linear(c) for c in TONES[tone])
     lit_face, lit_light = (linear(c) for c in TONES['orange'])
     return plastic(tone, lerp(face, lit_face, glow), rough=0.50, worn=lerp(light, lit_light, glow), polish=0.24, reach=reach,
@@ -429,17 +377,10 @@ def clear(holder):
         bpy.data.objects.remove(o, do_unlink=True)
 
 
-# ---------------------------------------------------------------- the interface's pieces
-
-LENS = 0.16       # how far above a control's face the eye is: near enough that a cap going down visibly shrinks
+LENS = 0.16
 
 
 class pose:
-    """
-    Parts made within are placed at ([x], [y], [z]), turned by [tilt] (an axis and degrees), and then drawn as an eye
-    [LENS] above that spot sees them: what is nearer than a panel's face is larger, what is deeper is smaller. Every
-    control has its own eye straight above it, so circles stay round and centred, and nothing leans to one side.
-    """
     def __init__(self, x=0.0, y=0.0, z=0.0, tilt=None):
         self.at, self.z, self.tilt = (x, y), z, tilt
 
@@ -465,7 +406,7 @@ class pose:
             mesh.transform(base @ old.matrix_world)
             for v in mesh.vertices:
                 s = (LENS - TOP) / (LENS - v.co.z)
-                v.co.x, v.co.y = (v.co.x - cx) * s, (v.co.y - cy) * s      # and the part's own middle is the spot's
+                v.co.x, v.co.y = (v.co.x - cx) * s, (v.co.y - cy) * s
             new = link(bpy.data.objects.new(old.name, mesh))
             new.parent = self.root
             new.location = (cx, cy, 0)
@@ -476,15 +417,13 @@ class pose:
 
 
 def rim(outer, count):
-    """A panel's outside: its dark border, wall and rounded edge, as rings up to its face."""
     sweep([(outer, -LINE_W, 0), (outer, -LINE_W, TOP - 0.0012), (outer, 0.0004, TOP - 0.0012)], (0, 0, 0), EDGE, count, bottom=False, top=False)
     return [(outer, 0, 0), (outer, 0, TOP - 0.0010, 0.4)] + rounded(outer, TOP, 0.0010, 5)
 
 
 def panel(outer, well, count=512, well_z=WELL):
-    """A panel round a wide well with a floor of smoked glass, see-through: the stick's field, the pad."""
     floor = sweep([(well, -0.0002, well_z)], (0, 0, 0), GLASS, count, bottom=False)
-    floor.visible_shadow = floor.visible_diffuse = floor.visible_glossy = floor.visible_transmission = False   # only the camera sees it
+    floor.visible_shadow = floor.visible_diffuse = floor.visible_glossy = floor.visible_transmission = False
     depth = TOP - well_z
     slope = depth * 0.45
     rings = rim(outer, count) + [(well, -slope - 0.0006, TOP, 0.25), (well, -slope - 0.0002, TOP - 0.00005, 1.0),
@@ -493,11 +432,6 @@ def panel(outer, well, count=512, well_z=WELL):
 
 
 def socket(hole, lead, count=512, face=None, floor=None):
-    """
-    A shallow dark well and, in it, the hole a cap comes up through: its walls go straight down to a dark floor.
-    [lead] is the rings of the panel's face up to the well. From above, the wall nearest the sun is in shadow and
-    the far one is lit.
-    """
     def well(angle, inset=0.0):
         return hole(angle, inset - FLOOR_W)
     depth = TOP - SHELF
@@ -511,21 +445,15 @@ def socket(hole, lead, count=512, face=None, floor=None):
 
 
 def bezel(outer, hole, count=512):
-    """A panel with one cap's well and hole in it."""
     socket(hole, rim(outer, count), count)
 
 
 def hole_of(outline_, clearance=0.0004):
-    """The hole a cap of [outline_] comes up through: the cap's own section where it meets the well, and a little more."""
     grow = TAPER * (TOP + PROUD - SHELF - BEVEL) + clearance
     return lambda angle, inset=0.0: outline_(angle, inset - grow)
 
 
 def body(outline_, tone, glow, depth=0.018, crown=0.0, span=0.0, dish=None, reach=0.02, count=256, bottom=False):
-    """
-    A cap, its top at height nought: a flat face, a rounded edge, and walls that spread as they go down, so that from
-    above they show all round. [crown] domes its top over [span]; [dish] (rim, width, depth) hollows it for a thumb.
-    """
     rings = [(outline_, -TAPER * (depth - BEVEL), -depth, 0.1), (outline_, 0, -BEVEL, 0.55)] + rounded(outline_, 0.0, BEVEL)
     if crown:
         rings += [(outline_, BEVEL + 0.0003 + f * span, crown * (1 - (1 - f) ** 2)) for f in (0.2, 0.4, 0.6, 0.8, 1.0)]
@@ -538,10 +466,6 @@ def body(outline_, tone, glow, depth=0.018, crown=0.0, span=0.0, dish=None, reac
 
 
 def halo(inner, edge, x, y, amount, z=None, count=256):
-    """
-    The light that comes up round a cap once it is down: faint over the gap at the cap, brightest at the hole's
-    edge, fading to nothing over the panel. A flat ring just over the panel, open in the middle where the cap is.
-    """
     z = TOP + 0.0003 if z is None else z
     ring_ = sweep([(inner, 0.0003, z, 0.5), (edge, 0.0006, z, 0.85), (edge, 0, z, 1.0), (edge, -0.0015, z, 0.8), (edge, -0.0030, z, 0.5),
                    (edge, -0.0050, z, 0.2), (edge, -0.0072, z, 0.0)], (x, y, 0), glow_paint(amount), count, bottom=False, top=False)
@@ -554,27 +478,22 @@ def text(body_, x, y, z, size, material=INK):
 
 
 def arrow(x, y, z, turn, size, material=INK):
-    """A solid triangle pointing along [turn], as a scroll bar's arrow."""
     points = [(size * 0.62, 0), (-size * 0.45, size * 0.72), (-size * 0.45, -size * 0.72)]
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     return shape([(px * c - py * s, px * s + py * c) for px, py in points], (x, y, z + 0.0001), material, normal=(0, 0, 1))
 
 
 def button(outline_, p, glow, tone, draw, x=0.0, y=0.0, count=256, **shape_):
-    """A cap in its hole, [p] of the way down, [glow] of the way lit; [draw](z) puts its sign on it."""
     with pose(x, y, TOP + PROUD - TRAVEL * p):
         draw(body(outline_, tone, glow, count=count, **shape_))
     if glow > 0.01:
         halo(outline_, hole_of(outline_), x, y, glow, count=count)
 
 
-# ---------------------------------------------------------------- the controls: each a base, and a cap that presses
-
 KNOB = round_(0.0240)
 
 
 def stick_base():
-    """A round panel with a wide round well of smoked glass: the stick's field. Four marks on its rim, a ring on its floor."""
     with pose():
         panel(round_(0.0640), round_(0.0505))
         lathe([(0.0346, WELL), (0.0346, WELL + 0.0002), (0.0332, WELL + 0.0002), (0.0332, WELL)], (0, 0, 0), LINE, segments=160, caps=False)
@@ -584,7 +503,6 @@ def stick_base():
 
 
 def stick_knob(p, glow, letter='L'):
-    """A round grey cap, hollowed for the thumb, with its letter; it stands high over the well and clicks down (L3)."""
     with pose(0, 0, 0.0125 - 0.0045 * p):
         z = body(KNOB, 'grey', glow, depth=0.0060, dish=(0.0014, 0.0056, 0.0011), reach=0.020, bottom=True)
         if letter:
@@ -598,7 +516,6 @@ PAD = (0.192, 0.110)
 
 
 def trackpad():
-    """A wide inset panel of smoked glass: the right stick as a pad. A cross marks its middle."""
     w, h, margin = PAD[0], PAD[1], 0.0075
     with pose():
         panel(outline(rbox(0, 0, w / 2 - LINE_W, h / 2 - LINE_W, 0.0034)), outline(rbox(0, 0, w / 2 - margin, h / 2 - margin, 0.0020)),
@@ -607,7 +524,7 @@ def trackpad():
             box((bw, bh, 0.0002), (0, 0, 0.0008 + 0.0001), LINE, bevel=0)
 
 
-FACE = 0.0560                                        # A, B, X and Y are one size: each in a round bezel of its own
+FACE = 0.0560
 FACE_CAP = round_(FACE / 2 - 0.0085)
 FACE_TONE = {'a': 'green', 'b': 'red', 'x': 'grey', 'y': 'grey'}
 
@@ -626,17 +543,15 @@ def face_cap(name):
 DPAD = 0.0914
 WAYS = {'right': 0, 'up-right': 45, 'up': 90, 'up-left': 135, 'left': 180, 'down-left': 225, 'down': 270, 'down-right': 315}
 CROSS = outline(union(rbox(0, 0, 0.0112, 0.0335, 0.0022), rbox(0, 0, 0.0335, 0.0112, 0.0022), blend=0.0030))
-ROCK, SINK = 9.0, 0.0022     # the cross tips by this many degrees, and its middle goes down this far
+ROCK, SINK = 9.0, 0.0022
 
 
 def dpad_base():
-    """A round panel, a shallow cross-shaped well, and the hole the cross rocks in."""
     with pose():
         bezel(round_(DPAD / 2), hole_of(CROSS, 0.0016))
 
 
 def dpad_cross(way):
-    """The D-pad's one cross, rocked towards [way]: that arm goes down, the one across from it comes up."""
     def build(p, glow):
         turn = math.radians(WAYS[way])
         with pose(0, 0, TOP + PROUD - SINK * p, tilt=(Vector((-math.sin(turn), math.cos(turn), 0)), ROCK * p)):
@@ -645,13 +560,14 @@ def dpad_cross(way):
                 q = polar(0.0232, a)
                 arrow(q.x, q.y, z, a, 0.0085)
             lathe([(0.0046, z), (0.0046, z + 0.0001), (0.0038, z + 0.0001), (0.0038, z)], (0, 0, 0), INK, segments=48, caps=False)
-        if glow > 0.01:   # the light comes up round the arm that is down: round two, a little less, on a diagonal
+        if glow > 0.01:
             for a in (0, 90, 180, 270):
                 near = math.cos(math.radians(a - WAYS[way]))
                 if near > 0.5:
                     q = polar(0.0215, a)
                     arm = outline(rbox(0, 0, 0.0120, 0.0112, 0.0022, turn=a))
-                    halo(arm, hole_of(arm, 0.0016), q.x, q.y, glow * (1.0 if near > 0.9 else 0.8), z=TOP + 0.0003 + a * 1e-6)   # no two in one plane
+                    # Two halos in one plane speckle in the render.
+                    halo(arm, hole_of(arm, 0.0016), q.x, q.y, glow * (1.0 if near > 0.9 else 0.8), z=TOP + 0.0003 + a * 1e-6)
     return build
 
 
@@ -660,7 +576,6 @@ def wide_key(half_w, half_h):
 
 
 def wide_base(half_w, half_h):
-    """A narrow panel with the hole for a wide cap: a bumper's or a trigger's."""
     with pose():
         bezel(outline(rbox(0, 0, half_w - LINE_W, half_h - LINE_W, 0.0030)), hole_of(wide_key(half_w, half_h)), count=1024)
 
@@ -675,13 +590,11 @@ SMALL_CAP = round_(SMALL / 2 - 0.0080)
 
 
 def small_base():
-    """A small round bezel with the hole for a small dark button."""
     with pose():
         bezel(round_(SMALL / 2), hole_of(SMALL_CAP), count=256)
 
 
 def small_cap(kind):
-    """A small round dark cap with a white sign, as the buttons of a window's title bar are; the sign is dark once it is lit."""
     def build(p, glow):
         sign = plastic('sign', lerp(linear('#F4F4F4'), linear('#141314'), glow), rough=0.38, grain=0)
 
@@ -696,7 +609,6 @@ def small_cap(kind):
                                          (-0.0029, 0, 0.0017, 0.0041)):
                         box((w, h, 0.0002), (cx + dx, cy + dy, z + lift), sign, bevel=0)
                 frame(0.0018, 0.0018, 0.0)
-                # the nearer frame hides the farther one's corner: a patch of the cap's own colour between them
                 box((0.0090, 0.0090, 0.0002), (-0.0018, -0.0018, z + 0.0002),
                     plastic('patch', lerp(linear(TONES['dark'][0]), linear(TONES['orange'][0]), glow), grain=0), bevel=0)
                 frame(-0.0018, -0.0018, 0.0004)
@@ -706,7 +618,7 @@ def small_cap(kind):
     return build
 
 
-LARGE, LESS = (0.0914, 0.0457), (0.0777, 0.0389)   # the app's two sizes of bumper and trigger
+LARGE, LESS = (0.0914, 0.0457), (0.0777, 0.0389)
 
 
 
@@ -721,30 +633,22 @@ def small(name, kind):
     return dict(name=name, size=(SMALL, SMALL), base=('small-base', small_base), caps=[(name, small_cap(kind), (0, 0), (SMALL, SMALL))])
 
 
-# ---------------------------------------------------------------- keycaps: an IBM keyboard's, any width in units
-
-UNIT = 0.0571            # 1u: a letter's key, as wide as it is deep: 180 px, 48 dp on a 1440 px tall phone (Keys.KEY)
-KC_GAP = 0.0026          # between a cap's foot and its cell's edge
-KC_SAG = 0.0013          # the foot sits this much below the top's middle: the wall towards you is the widest, as on a desk
-KC_FOOT_R = 0.0028       # the foot's corners: nearly square
-KC_TOP_R = 0.0052        # the top's corners: rounder, so each corner of the cap is a cone that opens upwards
-KC_FACE = 0.0148         # half the top face's depth, inside its rounded edge: what the legend is fitted to
-KC_EDGE = 0.0013         # the top's rounded edge
-KC_HEIGHT = 0.0125       # from the plate up to the scoop's lowest point
-KC_SUNK = 0.0012         # what of the foot is under the plate at rest, so a cap that springs back shows no gap
-KC_DISH = 0.0030         # the top's scoop, a bowl: its rim is this far above its middle, more at the corners
-KC_FLARE = 0.45          # how much the walls bell out towards the foot (0: straight)
-KC_TRAVEL = 0.0050       # a key's press: the plate takes the lower third of its walls
-KEY_PLASTIC = {'pearl': '#CEC8B6', 'slate': '#2D2C2A', 'held': '#E9982F'}   # IBM's pearl, a dark pebble, and a held key
+UNIT = 0.0571
+KC_GAP = 0.0026
+KC_SAG = 0.0013
+KC_FOOT_R = 0.0028
+KC_TOP_R = 0.0052
+KC_FACE = 0.0148
+KC_EDGE = 0.0013
+KC_HEIGHT = 0.0125
+KC_SUNK = 0.0012         # a cap that springs back can show a gap at the plate
+KC_DISH = 0.0030
+KC_FLARE = 0.45
+KC_TRAVEL = 0.0050
+KEY_PLASTIC = {'pearl': '#CEC8B6', 'slate': '#2D2C2A', 'held': '#E9982F'}
 
 
 def keycap_paint(tone, glow):
-    """
-    A keycap's plastic, coloured through (nothing rubs off to another colour): a fine grain, satin; its top's edge and
-    the middle of its scoop are polished by fingers, and its walls darken towards the foot. No smudges or scratches:
-    every key of a width is the same picture, and a mark that repeats gives that away. [glow] 0 to 1 turns it into
-    the held key's orange, lit from within: the light stays in the cap.
-    """
     material = bpy.data.materials.new(f'keycap {tone}')
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -777,7 +681,7 @@ def keycap_paint(tone, glow):
         bsdf.inputs['Emission Strength'].default_value = KC_LIT * glow
     grain = nodes.new('ShaderNodeTexNoise')
     links.new(nodes.new('ShaderNodeTexCoord').outputs['Object'], grain.inputs['Vector'])
-    grain.inputs['Scale'].default_value = 1500        # two thirds of a millimetre: two pixels on the phone
+    grain.inputs['Scale'].default_value = 1500
     grain.inputs['Detail'].default_value = 2
     bump = nodes.new('ShaderNodeBump')
     bump.inputs['Strength'].default_value = KC_GRAIN
@@ -787,15 +691,14 @@ def keycap_paint(tone, glow):
     return material
 
 
-KC_GRIME = 0.74          # the walls' colour at the foot, as a share of the cap's
-KC_ROUGH = 0.50          # satin
-KC_POLISH = 0.18         # and what fingers have taken off that
+KC_GRIME = 0.74
+KC_ROUGH = 0.50
+KC_POLISH = 0.18
 KC_GRAIN = 0.80
-KC_LIT = 0.22            # a held key's own light
+KC_LIT = 0.22
 
 
 def _round_rect(half_w, half_h, r, cy, nx, ny, corner):
-    """A rounded rectangle's points, anticlockwise from its right side: the same count whatever its size."""
     r = max(min(r, half_w, half_h), 0.00002)
     x, y = half_w - r, half_h - r
 
@@ -811,12 +714,7 @@ def _round_rect(half_w, half_h, r, cy, nx, ny, corner):
 
 
 def _keycap_mesh(rings, middle, height, span, material, closed=True):
-    """
-    The solid through [rings] of (points, heights, wear, rise), bottom up, closed over its spine at [middle] (or left
-    open there) and [height] above the ground, drawn as an eye [LENS] above it sees it (as pose does). A wide key's eye runs along
-    it, [span] each way: every width's ends are a 1u key's and what is between them is straight, so a space bar's
-    top does not overhang its foot.
-    """
+    """With one eye in the middle, a space bar's top would overhang its foot."""
     mesh = bpy.data.meshes.new('keycap')
     bm = bmesh.new()
     worn, risen = bm.verts.layers.float.new('wear'), bm.verts.layers.float.new('rise')
@@ -833,7 +731,6 @@ def _keycap_mesh(rings, middle, height, span, material, closed=True):
     for lower, upper in zip(made, made[1:]):
         for i in range(count):
             bm.faces.new((lower[i], lower[(i + 1) % count], upper[(i + 1) % count], upper[i]))
-    # the top closes on its spine: a point for a 1u key, a line along a wide one
     spine = [vertex(min(max(x, -span), span), 0, middle, rings[-1][2], 1.0) for x, y in rings[-1][0]] if closed else []
     for i in range(count if closed else 0):
         j = (i + 1) % count
@@ -849,18 +746,12 @@ def _keycap_mesh(rings, middle, height, span, material, closed=True):
 
 
 def keycap_body(units, tone, glow, height, scale=1.0, scoop=KC_DISH):
-    """
-    A sculpted keycap, the lowest point of its top [height] above the ground: a nearly square foot, walls that lean in
-    and bell out a little towards it, a rounded edge, and a top scooped as a bowl. The top is in the middle of the key
-    and the foot a little below it, so the wall nearest the player is the widest. [scale] makes a smaller key of the
-    same shape (the toolbar's), [scoop] a shallower top.
-    """
     unit, gap, sag, foot_r, top_r, face, edge, deep = (v * scale for v in (UNIT, KC_GAP, KC_SAG, KC_FOOT_R, KC_TOP_R, KC_FACE, KC_EDGE,
                                                                           KC_HEIGHT + KC_SUNK))
-    span = (units - 1) * unit / 2                         # the eye's run, and half of what a wide key adds
+    span = (units - 1) * unit / 2
     nx, ny, corner = 20 + int(28 * (units - 1)), 20, 12
     foot = (units * unit / 2 - gap, unit / 2 - gap, foot_r, -sag)
-    shoulder = (span + face + edge, face + edge, top_r, 0.0)   # where the walls meet the rounded edge
+    shoulder = (span + face + edge, face + edge, top_r, 0.0)
 
     def dish(x, y):
         fx, fy = min(max(abs(x) - span, 0.0) / face, 1.0), min(abs(y) / face, 1.0)
@@ -870,10 +761,9 @@ def keycap_body(units, tone, glow, height, scale=1.0, scoop=KC_DISH):
         return _round_rect(half_w, half_h, r, cy, nx, ny, corner)
 
     rim = [dish(x, y) for x, y in ring(span + face, face, top_r - edge, 0.0)]
-    rings = []    # (points, heights, wear, rise): the walls, the rounded edge, then the top towards its middle
+    rings = []
     for t in (0.0, 0.08, 0.18, 0.3, 0.42, 0.55, 0.68, 0.8, 0.9, 1.0):
         g = t + (1 - (1 - t) ** 2 - t) * KC_FLARE
-        # the rim's ups and downs reach only the top of the walls: lower, a level cut through them is straight
         rings.append((ring(*(a + (b - a) * g for a, b in zip(foot, shoulder))),
                       [-deep + (scoop - edge + deep) * t + (z - scoop) * t ** 3 for z in rim], 0.0, t))
     for k in range(1, 7):
@@ -889,45 +779,30 @@ def keycap_body(units, tone, glow, height, scale=1.0, scoop=KC_DISH):
 
 
 def keycap(units, tone='pearl'):
-    """
-    A keycap that goes down as the other caps do and, once down, turns orange. Nothing lights up round it: a held key
-    is an orange one, lower, with less wall showing and a shorter shadow.
-    """
     def build(p, glow):
         keycap_body(units, tone, glow, TOP + KC_HEIGHT - KC_TRAVEL * p)
     return build
 
 
-KEY_WIDTHS = (1, 1.25, 1.5, 1.75, 2, 2.25, 2.75, 6.25)   # a keyboard's widths, in units
-KEY_TONES = ('pearl', 'slate')                          # letters, and modifiers
+KEY_WIDTHS = (1, 1.25, 1.5, 1.75, 2, 2.25, 2.75, 6.25)
+KEY_TONES = ('pearl', 'slate')
 
 
 def keycap_scene(units, tone):
-    """
-    kc-pearl-1.25: Mouse & keys' keys. No socket: each stands on a plate that isn't drawn, at a panel's height, which
-    catches its shadow and hides what of its walls is below it, as a keyboard's does.
-    """
     size = (units * UNIT, UNIT)
     name = f'kc-{tone}-{units:g}'
     return dict(name=name, set='keycaps', size=size, base=(f'kc-{units:g}-plate', lambda: None), private=True, flat=TOP,
                 caps=[(name, keycap(units, tone), (0, 0), size)])
 
 
-# ---------------------------------------------------------------- Mouse & keys' stick and pad: the keys' family
-
-KC_GLASS = 0.0022        # how thick a sheet of smoked glass is: the stick's field, the pad
-KC_GLASS_TONES = ('#34322F', '#100F0E')   # its colour at the top of a sheet and at the bottom, 12 cm lower
-KC_GLASS_ALPHA = (0.38, 0.54)             # and how much of the game it hides there
-KC_GLASS_DENSE = (0.65, 0.74)             # or, a sheet that lies over other things
-KC_KNOB = (0.0240, 0.0188, 0.0090, 0.0034)   # the stick's cap: its foot's and its top's radius, its height, its scoop
+KC_GLASS = 0.0022
+KC_GLASS_TONES = ('#34322F', '#100F0E')
+KC_GLASS_ALPHA = (0.38, 0.54)
+KC_GLASS_DENSE = (0.65, 0.74)
+KC_KNOB = (0.0240, 0.0188, 0.0090, 0.0034)
 
 
 def keycap_glass(dense=False):
-    """
-    Smoked glass, see-through: what in Mouse & keys is a surface and not a key. Lighter and clearer towards the top
-    of the screen, as a sheet that mirrors a bright sky is; its rounded edge catches the light. [dense] for a sheet
-    that lies over other things (the toolbar): it lets little through.
-    """
     material = bpy.data.materials.new('keys glass')
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -955,19 +830,16 @@ def keycap_glass(dense=False):
 
 
 def glass_sheet(outline_, count=512, dense=False):
-    """A sheet of smoked glass lying on the ground, [outline_] its edge. No frame: the game shows through and round it."""
     edge = 0.0016
     return sweep([(outline_, 0, 0), (outline_, 0, KC_GLASS - edge)] + rounded(outline_, KC_GLASS, edge), (0, 0, 0), keycap_glass(dense), count,
                  bottom=False)
 
 
 def key_stick_base():
-    """Mouse & keys' stick's field: a round sheet of smoked glass, and nothing on it."""
     glass_sheet(round_(0.0580))
 
 
 def key_stick_knob(p, glow):
-    """Mouse & keys' stick: a round pearl keycap, scooped, with no letter (it is W, A, S and D)."""
     foot, top, tall, scoop = KC_KNOB
     turns = [i / 256 * math.tau for i in range(256)]
 
@@ -988,7 +860,6 @@ def key_stick_knob(p, glow):
 
 
 def key_trackpad():
-    """Mouse & keys' pad: a sheet of smoked glass, a small pale cross in its middle."""
     glass_sheet(outline(rbox(0, 0, PAD[0] / 2 - 0.0010, PAD[1] / 2 - 0.0010, 0.0060)), count=2048)
     mark = bpy.data.materials.new('keys mark')
     mark.use_nodes = True
@@ -998,19 +869,15 @@ def key_trackpad():
         box((bw, bh, 0.0001), (0, 0, KC_GLASS + 0.0001), mark, bevel=0)
 
 
-# The editor's toolbar, shared with the gamepad's editor, in the keys' family: small slate keycaps on a strip of smoked
-# glass. False brings back the painted panel with a hole for each key.
 TOOLBAR_GLASS = True
-TOOL_SCALE = 0.62        # a toolbar key is a keycap this much smaller, in a cell of 122 px
+TOOL_SCALE = 0.62
 
 
 def key_toolbar_panel(keys):
-    """A strip of smoked glass under [keys] toolbar keys: the same from cell to cell, so a slice of it repeats."""
     glass_sheet(outline(rbox(0, 0, keys * CELL / 2 + END, CELL / 2, 0.0040), reach=0.5), count=2048, dense=True)
 
 
 def key_tool_cap(kind):
-    """A small slate keycap, nearly flat on top, with a pale sign; the sign is dark once the key is orange."""
     def build(p, glow):
         height = KC_GLASS + (KC_HEIGHT - KC_TRAVEL * p) * TOOL_SCALE
         keycap_body(1, 'slate', glow, height, TOOL_SCALE, scoop=0.0003)
@@ -1020,19 +887,13 @@ def key_tool_cap(kind):
     return build
 
 
-# ---------------------------------------------------------------- the toolbar: a row of square keys in one panel
-
-CELL = 122 / PPM          # a key's cell: 0.085 of the screen's height, a whole number of pixels so the pieces join
-END = 5 / PPM             # what the panel adds beyond the first and the last cell
+CELL = 122 / PPM          # the pieces only join on whole pixels
+END = 5 / PPM
 TOOL_KEY = outline(rbox(0, 0, CELL / 2 - 0.0080, CELL / 2 - 0.0080, 0.0022))
 TOOLS = ('adjust', 'keyboard', 'hide', 'show', 'add', 'remove', 'smaller', 'bigger', 'opacity', 'reset', 'done', 'touch')
 
 
 def toolbar_panel(keys):
-    """
-    One panel with [keys] holes in a row, each in its shallow well. Its paint is even (no smudges, no scratches),
-    so a slice of it cut a cell wide repeats without a seam.
-    """
     half_w, half_h, edge = keys * CELL / 2 + END, CELL / 2, 0.0013
     outer = outline(rbox(0, 0, half_w, half_h, 0.0016), reach=0.5)
     sweep(rim(outer, 2048), (0, 0, 0), PANEL_EVEN, 2048, bottom=False, top=False)
@@ -1040,16 +901,14 @@ def toolbar_panel(keys):
     for i in range(keys):
         with inside(group('cell', location=((i - (keys - 1) / 2) * CELL, 0, 0))):
             socket(hole_of(TOOL_KEY), [(cell, 0, TOP)], 1024, PANEL_EVEN, INSET_EVEN)
-    for side in (-1, 1):     # the sliver of face between the last cell and the rounded edge
+    for side in (-1, 1):
         x0, x1, y = side * keys * CELL / 2, side * (half_w - edge), half_h - edge
         shape([(x0, -y), (x1, -y), (x1, y), (x0, y)], (0, 0, TOP), PANEL_EVEN, normal=(0, 0, 1))
 
 
 def stroke(points, width, z, material, closed=False):
-    """A line of [width] through [points], its ends and corners round: what the signs are drawn with."""
     points = list(points)
-    # No two pieces that overlap have their tops in one plane (that speckles in the render): each lies a hair higher
-    # or lower than its neighbours, and the round joints above them all.
+    # Overlapping tops in one plane speckle in the render.
     for i, ((x0, y0), (x1, y1)) in enumerate(zip(points, points[1:] + points[:1] if closed else points[1:])):
         length = math.hypot(x1 - x0, y1 - y0)
         box((length, width, 0.0002), ((x0 + x1) / 2, (y0 + y1) / 2, z + (i % 3) * 0.00002), material, bevel=0,
@@ -1068,9 +927,8 @@ def arc(radius, start, end, steps=24):
 
 
 def tool_sign(kind, z, sign, face):
-    """A tool's sign, in the manner of the View and Menu signs: [sign] is its paint, [face] the cap's own."""
     w = 0.0017
-    if kind == 'adjust':            # three sliders
+    if kind == 'adjust':
         for y, knob in ((0.0048, -0.0028), (0, 0.0032), (-0.0048, -0.0004)):
             stroke([(-0.0064, y), (0.0064, y)], 0.0011, z, sign)
             dot(knob, y, 0.0021, z + 0.0003, sign)
@@ -1079,25 +937,24 @@ def tool_sign(kind, z, sign, face):
         for x in (-0.0039, -0.0013, 0.0013, 0.0039):
             box((0.0014, 0.0014, 0.0002), (x, 0.0014, z), sign, bevel=0)
         stroke([(-0.0028, -0.0016), (0.0028, -0.0016)], 0.0013, z, sign)
-    elif kind == 'show':            # an open eye: lids that meet at the corners, an iris and its pupil
+    elif kind == 'show':
         lid, corner = 0.0095, 0.0095 * math.sin(math.radians(40))
         for flip in (1, -1):
             stroke([(x, flip * (y - corner)) for x, y in arc(lid, 40, 140, 16)], 0.0017, z, sign)
         stroke(arc(0.0030, 0, 360, 32)[:-1], 0.0012, z + 0.00012, sign, closed=True)
         dot(0, 0, 0.0014, z + 0.00024, sign)
-    elif kind == 'hide':            # a closed eye with its lashes: the eye of 'show', shut
+    elif kind == 'hide':
         lid, corner, lift = 0.0095, 0.0095 * math.sin(math.radians(40)), 0.0012
-        # The lower lid's curve, raised a little: the shut lids, a smile, its centre above it at (0, corner + lift).
         stroke([(x, corner + lift - y) for x, y in arc(lid, 40, 140, 16)], 0.0019, z, sign)
         for a in (60, 76, 90, 104, 120):
             t = math.radians(a)
             x, y = lid * math.cos(t), corner + lift - lid * math.sin(t)
             stroke([(x, y), (x + 0.0024 * math.cos(t), y - 0.0024 * math.sin(t))], 0.0013, z + 0.00012, sign)
-    elif kind == 'add':             # a plus in a rounded square
+    elif kind == 'add':
         stroke([(-0.0062, 0.0062), (0.0062, 0.0062), (0.0062, -0.0062), (-0.0062, -0.0062)], 0.0015, z, sign, closed=True)
         stroke([(-0.0030, 0), (0.0030, 0)], 0.0015, z, sign)
         stroke([(0, -0.0030), (0, 0.0030)], 0.0015, z + 0.00012, sign)
-    elif kind == 'remove':          # a bin
+    elif kind == 'remove':
         stroke([(-0.0064, 0.0044), (0.0064, 0.0044)], 0.0015, z, sign)
         stroke([(-0.0018, 0.0064), (0.0018, 0.0064)], 0.0013, z, sign)
         stroke([(-0.0046, 0.0044), (-0.0038, -0.0066), (0.0038, -0.0066), (0.0046, 0.0044)], 0.0015, z, sign)
@@ -1107,18 +964,18 @@ def tool_sign(kind, z, sign, face):
         stroke([(-0.0058, 0), (0.0058, 0)], 0.0022, z, sign)
         if kind == 'bigger':
             stroke([(0, -0.0058), (0, 0.0058)], 0.0022, z + 0.00012, sign)
-    elif kind == 'opacity':         # a circle, half of it filled
+    elif kind == 'opacity':
         stroke(arc(0.0064, 0, 360, 40)[:-1], 0.0015, z, sign, closed=True)
         shape(arc(0.0064, 90, 270, 24), (0, 0, z + 0.00025), sign, normal=(0, 0, 1))
-    elif kind == 'reset':           # an arrow round a circle
+    elif kind == 'reset':
         stroke(arc(0.0058, 50, 340, 30), w, z, sign)
         tip = arc(0.0058, 50, 50, 1)[0]
         shape([(tip[0] + 0.0040, tip[1] + 0.0012), (tip[0] - 0.0012, tip[1] + 0.0034), (tip[0] - 0.0008, tip[1] - 0.0034)],
               (0, 0, z + 0.00025), sign, normal=(0, 0, 1))
-    elif kind == 'done':            # a check
+    elif kind == 'done':
         stroke([(-0.0064, -0.0004), (-0.0020, -0.0050), (0.0068, 0.0050)], 0.0022, z, sign)
-    elif kind == 'touch':           # a hand, its finger up and touching, a ring round the fingertip
-        u = 0.00118                 # few steps to a curve: short pieces bead at their round joints
+    elif kind == 'touch':
+        u = 0.00118                 # short pieces bead at their round joints
         tip = [(x, y + 3.0 * u) for x, y in arc(1.1 * u, 180, 0, 4)]
         palm = [(1.1, 0.1), (3.0, -0.3), (4.2, -1.3), (4.2, -3.7), (3.0, -5.5), (-0.5, -5.5), (-2.5, -3.4),
                 (-3.6, -1.5), (-3.0, -0.9), (-1.1, -1.6)]
@@ -1127,7 +984,6 @@ def tool_sign(kind, z, sign, face):
 
 
 def tool_cap(kind):
-    """A square dark key with a white sign; the sign is dark once the key is lit, as Factorio's pressed buttons are."""
     def build(p, glow):
         sign = plastic('sign', lerp(linear('#F4F4F4'), linear('#141314'), glow), rough=0.38, grain=0)
         face = plastic('patch', lerp(linear(TONES['dark'][0]), linear(TONES['orange'][0]), glow), grain=0)
@@ -1135,14 +991,11 @@ def tool_cap(kind):
     return build
 
 
-# ---------------------------------------------------------------- the FPS counter: a small screen in a panel
-
-FPS_BOX = (990 / 2 / PPM, 270 / 2 / PPM)   # 132x36 dp on the phone; rendered twice over, the app scales it down
+FPS_BOX = (990 / 2 / PPM, 270 / 2 / PPM)
 FPS_RIM, FPS_DEPTH = 0.0036, 0.0026
 
 
 def fps_panel():
-    """A bevelled panel round an inset screen: dark, a little glassy. The app writes the number and the graph on it."""
     w, h = FPS_BOX
     slope = FPS_DEPTH * 0.45
     outer = outline(rbox(0, 0, w / 2 - LINE_W, h / 2 - LINE_W, 0.0026), reach=0.3)
@@ -1154,24 +1007,18 @@ def fps_panel():
     sweep([(well, -0.0002, z)], (0, 0, 0), SCREEN, 2048, bottom=False)
 
 
-# Mouse & keys' counter: in the keys' family. Lower than a key, so its shadow is little longer than the painted panel's.
-FPS_KEY_HEIGHT = 0.0060      # how tall the block is: a keycap's 12.5 mm would throw a shadow three times the room it has
-FPS_KEY_DRAFT = 0.0040       # how far its walls lean in, each side: enough to read as a key's, the display needs the rest
-FPS_KEY_LIP = 0.0012         # the top's plastic round the display
-FPS_KEY_DEPTH = 0.0012       # how far in the display is
+FPS_KEY_HEIGHT = 0.0060      # a keycap's 12.5 mm would throw a shadow three times the room it has
+FPS_KEY_DRAFT = 0.0040
+FPS_KEY_LIP = 0.0012
+FPS_KEY_DEPTH = 0.0012
 FPS_KEY_FOOT = (FPS_BOX[0] / 2 - 0.0006, FPS_BOX[1] / 2 - 0.0006)
 FPS_KEY_WINDOW = (FPS_KEY_FOOT[0] - FPS_KEY_DRAFT - 0.0010 - FPS_KEY_LIP, FPS_KEY_FOOT[1] - FPS_KEY_DRAFT - 0.0010 - FPS_KEY_LIP)
 
 
 def key_fps_panel():
-    """
-    The FPS counter as a key of the keyboard: a long low block of the keys' slate plastic, the same foot, walls and
-    rounded edge, and let into its flat top a dark display with a rounded lip. The app writes the number and the
-    graph on the display. No socket, nothing lit.
-    """
     edge, lip, r_window = 0.0010, 0.0004, 0.0026
-    span = FPS_KEY_FOOT[0] - FPS_KEY_FOOT[1]                 # the eye runs along it, as along a space bar
-    grow = (LENS - 0.0) / (LENS - TOP)                       # the eye is level with a panel's face: the foot, lower, is drawn smaller
+    span = FPS_KEY_FOOT[0] - FPS_KEY_FOOT[1]
+    grow = (LENS - 0.0) / (LENS - TOP)                       # the foot, lower than a panel's face, is drawn smaller
     foot = (span + (FPS_KEY_FOOT[1]) * grow, FPS_KEY_FOOT[1] * grow, KC_FOOT_R * 0.8)
     shoulder = (FPS_KEY_FOOT[0] - FPS_KEY_DRAFT, FPS_KEY_FOOT[1] - FPS_KEY_DRAFT, 0.0040)
     win_w, win_h = FPS_KEY_WINDOW
@@ -1190,7 +1037,7 @@ def key_fps_panel():
         rings.append((ring(shoulder[0] - inset, shoulder[1] - inset, shoulder[2] - inset), [-edge + edge * math.sin(a)] * count,
                       1.0 if k < 6 else 0.6, 1.0))
     rings.append((ring(win_w + lip + 0.0002, win_h + lip + 0.0002, r_window + lip), [0.0] * count, 0.3, 1.0))
-    for k in range(0, 5):       # the display's lip, rounded over, then its short wall down to the glass
+    for k in range(0, 5):
         a = k / 4 * math.pi / 2
         out = lip * (1 - math.sin(a))
         rings.append((ring(win_w + out, win_h + out, r_window + out), [-lip * (1 - math.cos(a))] * count, 1.0, 1.0))
@@ -1201,23 +1048,17 @@ def key_fps_panel():
 
 
 def key_fps_screen():
-    """Half the display's floor as it is drawn, in metres: the eye is above the block's top, the floor a little further."""
     s = (LENS - TOP) / (LENS - (FPS_KEY_HEIGHT - FPS_KEY_DEPTH))
     span = FPS_KEY_FOOT[0] - FPS_KEY_FOOT[1]
     return span + (FPS_KEY_WINDOW[0] - 0.0002 - span) * s, (FPS_KEY_WINDOW[1] - 0.0002) * s
 
 
-# A scene is a control: its base (a sprite's name and how to build it; bases that are alike share one sprite), and its
-# caps: (name, build(press, glow), the cap's centre from the base's, the size of the control it is[, where the cap
-# itself is and how large, if that is not the same]).
-# [flat] is a height: the caps' shadows then fall on a flat stand-in there, not on the base (the app slides the knob).
+# The app slides the knob over its base.
 SCENES = [
     dict(name='stick', size=(0.128, 0.128), base=('stick-base', stick_base), flat=WELL,
          caps=[('stick-knob', stick_knob, (0, 0), (0.128, 0.128), (0, 0, 0.0524, 0.0524))]),
-    # the right stick's knob, for when the pad is off: the same over the same base
     dict(name='stick-r', size=(0.128, 0.128), base=('stick-base', stick_base), flat=WELL,
          caps=[('stick-knob-r', lambda p, glow: stick_knob(p, glow, 'R'), (0, 0), (0.128, 0.128), (0, 0, 0.0524, 0.0524))]),
-    # Mouse & keys' stick, for W, A, S and D, and its pad: the keys' pearl plastic, on smoked glass
     dict(name='stick-k', size=(0.128, 0.128), base=('stick-base-k', key_stick_base), flat=KC_GLASS,
          caps=[('stick-knob-k', key_stick_knob, (0, 0), (0.128, 0.128), (0, 0, 0.0524, 0.0524))]),
     dict(name='trackpad', size=PAD, base=('trackpad', trackpad), caps=[]),
@@ -1228,23 +1069,17 @@ SCENES = [
     wide('lb', LARGE, 0.0235), wide('rt', LARGE, 0.0235), wide('lt', LESS, 0.0190), wide('rb', LESS, 0.0190),
     small('view', 'view'), small('menu', 'menu'), small('l3', 'L3'), small('r3', 'R3'),
 ] + [keycap_scene(units, tone) for tone in KEY_TONES for units in KEY_WIDTHS] + [
-    # the toolbar's keys: each over a one-key panel that only catches its shadow (the panel's own sprites are the
-    # three pieces run_toolbar cuts)
     dict(name=f'tool-{kind}', set='tools', size=(CELL, CELL), private=True,
          base=('toolbar', lambda: (key_toolbar_panel if TOOLBAR_GLASS else toolbar_panel)(1)), flat=KC_GLASS if TOOLBAR_GLASS else None,
          caps=[(f'tool-{kind}', (key_tool_cap if TOOLBAR_GLASS else tool_cap)(kind), (0, 0), (CELL, CELL))]) for kind in TOOLS
 ]
 
-# A press, frame by frame at 60 fps: (how far down, how lit). The thumb drives the cap down in four frames and it
-# stops dead; only then does the light come up. Let go, it springs back past its rest and settles.
 PRESS = [(0.0, 0.0), (0.10, 0.0), (0.32, 0.0), (0.60, 0.0), (0.86, 0.0), (1.0, 0.45), (1.0, 1.0)]
-RELEASE = [(0.52, 0.2), (0.08, 0.0), (-0.13, 0.0), (-0.04, 0.0)]    # and then the first frame again: at rest
+RELEASE = [(0.52, 0.2), (0.08, 0.0), (-0.13, 0.0), (-0.04, 0.0)]
 POSES = PRESS + RELEASE
 if QUICK:
     POSES = [PRESS[0], PRESS[3], PRESS[6], RELEASE[2]]
 
-
-# ---------------------------------------------------------------- rendering
 
 def shoot(path, cx, cy, width, height, ppm=PPM):
     camera_data.ortho_scale = max(width, height)
@@ -1264,7 +1099,7 @@ def read(path):
     bpy.data.images.remove(image)
     os.remove(path)
     pixels = pixels.reshape(h, w, 4)
-    # The catcher leaves a percent or two of noise where there is nothing: fade that out, keep real shadow.
+    # The catcher leaves a percent or two of noise where there is nothing.
     pixels[..., 3] *= numpy.clip((pixels[..., 3] - 0.012) / 0.04, 0.0, 1.0)
     return pixels
 
@@ -1280,7 +1115,7 @@ def save(name, pixels):
 
 
 def bounds(frames):
-    """What the pictures draw, all together: left, right, bottom, top (Blender's rows run bottom up)."""
+    """Blender's rows run bottom up."""
     import numpy
     mask = None
     for pixels in frames:
@@ -1297,10 +1132,10 @@ def run(spec, done, places):
     full_w, full_h = width + MARGIN_NEAR + MARGIN_FAR, height + MARGIN_NEAR + MARGIN_FAR
     shift = (MARGIN_FAR - MARGIN_NEAR) / 2
     rows = round(full_h * PPM)
-    centre = ((MARGIN_NEAR + width / 2) * PPM, (MARGIN_NEAR + height / 2) * PPM)   # the control's, from the left and the top
+    centre = ((MARGIN_NEAR + width / 2) * PPM, (MARGIN_NEAR + height / 2) * PPM)
     scratch = os.path.join(OUT, '.frame.png')
     base_name, build_base = spec['base']
-    seed = zlib.crc32(base_name.encode())   # bases that share a sprite are built alike, part for part
+    seed = zlib.crc32(base_name.encode())
     factory.rng.seed(seed)
     RND.seed(seed)
     base = group(base_name)
@@ -1310,7 +1145,7 @@ def run(spec, done, places):
         done.add(base_name)
         shoot(scratch, shift, -shift, full_w, full_h)
         pixels = read(scratch)
-        far = round(0.022 * PPM)   # no shadow reaches further than this from the control
+        far = round(0.022 * PPM)
         pixels[:max(rows - round(centre[1] * 2 - MARGIN_NEAR * PPM) - far, 0)] = 0
         pixels[:, round(centre[0] * 2 - MARGIN_NEAR * PPM) + far:] = 0
         left, right, bottom, top = bounds([pixels])
@@ -1318,7 +1153,6 @@ def run(spec, done, places):
         places[base_name] = {'file': f'{base_name}.png', 'w': int(right - left), 'h': int(top - bottom),
                              'cx': round(centre[0] - left, 1), 'cy': round(centre[1] - (rows - top), 1),
                              'controlW': round(width * PPM), 'controlH': round(height * PPM)}
-    # Now the base only catches shadows: a cap's picture is the cap, its glow, and the shade it throws on the base.
     flat = spec.get('flat')
     for o in members(base):
         if flat is None:
@@ -1328,7 +1162,7 @@ def run(spec, done, places):
     ground.location.z = flat or 0.0
     for cap_name, build, (x, y), (cap_w, cap_h), *rest in spec['caps']:
         frames = []
-        bx, by, bw, bh = rest[0] if rest else (x, y, cap_w, cap_h)   # the cap itself: its middle and size
+        bx, by, bw, bh = rest[0] if rest else (x, y, cap_w, cap_h)
         x0, x1 = round(centre[0] + (bx - bw / 2 - 0.009) * PPM), round(centre[0] + (bx + bw / 2 + 0.021) * PPM)
         y0, y1 = round(centre[1] - (by + bh / 2 + 0.009) * PPM), round(centre[1] - (by - bh / 2 - 0.021) * PPM)
         for p, glow in POSES:
@@ -1338,7 +1172,7 @@ def run(spec, done, places):
                 build(p, glow)
             shoot(scratch, shift, -shift, full_w, full_h)
             pixels = read(scratch)
-            # Far from the cap the catcher leaves only a trace of noise: keep what is near it, its shadow and its glow.
+            # Far from the cap the catcher leaves only a trace of noise.
             near = numpy.zeros(pixels.shape[:2], dtype=bool)
             near[max(rows - y1, 0):rows - y0, max(x0, 0):x1] = True
             pixels[~near] = 0
@@ -1358,11 +1192,6 @@ def run(spec, done, places):
 
 
 def run_toolbar(places):
-    """
-    The toolbar's panel in three pieces. Three keys' worth is rendered and cut 24 px into the first cell, into the
-    second and into the third: so the left piece holds all of its end's shadow, the middle is one cell's pitch and
-    repeats, and left + (keys - 1) middles + right is a panel for any number of keys.
-    """
     import numpy
     seed = zlib.crc32(b'toolbar')
     factory.rng.seed(seed)
@@ -1374,12 +1203,12 @@ def run_toolbar(places):
     width, height = near + end + 3 * cell + end + far, near + cell + far
     camera_data.ortho_scale = max(width, height) / PPM
     scene.render.resolution_x, scene.render.resolution_y = width, height
-    camera.location = ((width / 2 - near - end - 1.5 * cell) / PPM, (cell / 2 + near - height / 2) / PPM, 3)   # cells on whole pixels
+    camera.location = ((width / 2 - near - end - 1.5 * cell) / PPM, (cell / 2 + near - height / 2) / PPM, 3)
     scratch = os.path.join(OUT, '.frame.png')
     scene.render.filepath = scratch
     bpy.ops.render.render(write_still=True)
     pixels = read(scratch)
-    pixels[height - (near - 3):] = 0      # nothing is drawn above the panel or left of it: its shadow falls down and right
+    pixels[height - (near - 3):] = 0      # the panel's shadow falls down and right
     pixels[:, :near - 3] = 0
     left, right, bottom, top = bounds([pixels])
     left, top = near - 3, height - (near - 3)
@@ -1391,17 +1220,11 @@ def run_toolbar(places):
     return {'left': 'toolbar-left', 'middle': 'toolbar-middle', 'right': 'toolbar-right',
             'join': 'left, then (keys - 1) middles, then right, side by side with their tops level',
             'keySize': cell, 'keyPitch': cell,
-            # the first key's centre, from the left and the top of the joined row; each next key is keyPitch further right
             'firstKeyX': near + end + cell / 2 - int(left), 'keyY': near + cell / 2 - int(height - top),
             'panelLeft': near - int(left), 'panelTop': near - int(height - top), 'panelEnd': end}
 
 
 def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen=None, shade_by=1.0):
-    """
-    The FPS counter's panel, at twice the phone's size, and a sheet of glass for over what the app draws on it.
-    [build] makes another panel (Mouse & keys'), [screen] is half its display's floor, [shade_by] how much of the
-    painted panel's shade its shallower display has.
-    """
     import numpy
     seed = zlib.crc32(b'fps')
     factory.rng.seed(seed)
@@ -1421,7 +1244,7 @@ def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen
     far = round(0.016 * ppm)
     pixels[:max(rows - round(centre[1] * 2 - MARGIN_NEAR * ppm) - far, 0)] = 0
     pixels[:, round(centre[0] * 2 - MARGIN_NEAR * ppm) + far:] = 0
-    edge = round(MARGIN_NEAR * ppm) - 4       # nothing is drawn above the panel or left of it
+    edge = round(MARGIN_NEAR * ppm) - 4
     pixels[rows - edge:] = 0
     pixels[:, :edge] = 0
     left, right, bottom, top = bounds([pixels])
@@ -1430,7 +1253,7 @@ def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen
     save(name, part)
     cx, cy = centre[0] - left, centre[1] - (rows - top)
     slope = FPS_DEPTH * 0.45
-    half = ((w / 2 - FPS_RIM - slope) * ppm, (h / 2 - FPS_RIM - slope) * ppm)     # the screen's floor
+    half = ((w / 2 - FPS_RIM - slope) * ppm, (h / 2 - FPS_RIM - slope) * ppm)
     if screen:
         half = (screen[0] * ppm, screen[1] * ppm)
     display = [round(cx - half[0]) + 1, round(cy - half[1]) + 1, round(half[0] * 2) - 2, round(half[1] * 2) - 2]
@@ -1440,17 +1263,14 @@ def run_fps(places, name='fps-panel', glass_name='fps-glass', build=None, screen
     places[name] = {
         'file': f'{name}.png', 'w': int(right - left), 'h': int(top - bottom), 'cx': round(cx, 1), 'cy': round(cy, 1),
         'controlW': round(w * ppm), 'controlH': round(h * ppm), 'scale': 2,
-        'display': {'x': dx, 'y': dy, 'w': dw, 'h': dh},     # the screen, in the sprite's pixels
-        # suggested: the number right-aligned at numberRight, its baseline at numberBaseline; FPS under it; the graph's box
+        'display': {'x': dx, 'y': dy, 'w': dw, 'h': dh},
         'text': {'numberRight': dx + pad + column, 'numberBaseline': dy + round(dh * 0.60), 'unitBaseline': dy + dh - pad,
                  'numberSize': round(dh * 0.50), 'unitSize': round(dh * 0.28)},
         'graph': {'x': dx + pad * 2 + column, 'y': dy + pad, 'w': dw - pad * 3 - column, 'h': dh - pad * 2},
     }
-    # The glass: no geometry, only light. The shade the screen's upper wall throws (it falls on the number too), and
-    # a soft sheen slanting across the left of the screen. Drawn over the number and the graph.
     hh, ww = part.shape[:2]
     ys, xs = numpy.mgrid[0:hh, 0:ww].astype(numpy.float32)
-    ys = hh - 1 - ys                                           # rows from the top
+    ys = hh - 1 - ys
     u, v = (xs - dx) / dw, (ys - dy) / dh
     inside_ = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
     shade = (0.34 * numpy.exp(-(ys - dy) / (dh * 0.10)) + 0.10 * numpy.exp(-(xs - dx) / (dh * 0.06))) * shade_by
@@ -1487,7 +1307,7 @@ if wanted('fps'):
     run_fps(places)
     json.dump(sheet, open(info, 'w'), indent=1)
     print('RENDERED fps', flush=True)
-if wanted('fps') or wanted('fps-k'):     # Mouse & keys' counter
+if wanted('fps') or wanted('fps-k'):
     run_fps(places, 'fps-panel-k', 'fps-glass-k', key_fps_panel, key_fps_screen(), shade_by=0.5)
     json.dump(sheet, open(info, 'w'), indent=1)
     print('RENDERED fps-k', flush=True)

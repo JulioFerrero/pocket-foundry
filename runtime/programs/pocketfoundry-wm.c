@@ -1,6 +1,6 @@
 /*
- * The smallest window manager the game needs: without one, SDL's fullscreen
- * request is ignored and the game opens at 1920x1080 in a corner.
+ * Without a window manager, SDL's fullscreen request is ignored and the
+ * game opens at 1920x1080 in a corner.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +81,7 @@ int main(void)
     net_wm_state = atom("_NET_WM_STATE");
     net_wm_state_fullscreen = atom("_NET_WM_STATE_FULLSCREEN");
 
-    /* EWMH: announce ourselves so SDL uses _NET_WM_STATE for fullscreen. */
+    /* SDL only uses _NET_WM_STATE for fullscreen when an EWMH window manager announces itself. */
     xcb_window_t check = xcb_generate_id(c);
     xcb_create_window(c, 0, check, screen->root, -1, -1, 1, 1, 0,
                       XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT, 0, NULL);

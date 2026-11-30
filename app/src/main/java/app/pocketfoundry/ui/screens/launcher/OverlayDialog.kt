@@ -34,10 +34,6 @@ import app.pocketfoundry.ui.screens.game.OverlayView
 import java.io.File
 import kotlin.math.sin
 
-/**
- * Settings -> Interface -> Overlay: its style and the stats it shows, over the newest save's picture as an example of
- * how it looks while they change. Where it sits and how big it is are the layout editor's. [changed]: after each change.
- */
 class OverlayDialog(private val launcher: LauncherActivity, private val changed: () -> Unit) {
     private val settings = Settings(launcher)
     private val example = ExampleStats()
@@ -59,7 +55,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         refresh()
     }
     private val gpuShared = GpuLoad.find() != null
-    /** While [refresh] sets the checkboxes: they say nothing back. */
     private var refreshing = false
     private val checks = Stat.entries.associateWith { stat ->
         checkBox(launcher, false) { on -> if (!refreshing) choose(stat, on) }
@@ -67,7 +62,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
 
     fun show() {
         launcher.host.show("Overlay", DIALOG_DP, "Close") {
-            // On a short screen the dialog shrinks this first, and the preview with it (fit).
             add(stack(launcher, Frame.DEEP) { add(previewBox, MATCH, MATCH) }, height = PREVIEW_DP, weight = 1f)
             add(style, WRAP, WRAP, Gravity.CENTER_HORIZONTAL, top = 10)
             add(row(launcher, Gravity.TOP) {
@@ -80,7 +74,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         refresh()
     }
 
-    /** A stat's checkbox, its name and what it is, in a line. */
     private fun statRow(stat: Stat) = row(launcher) {
         add(checks.getValue(stat), WRAP, ROW_DP)
         add(label(launcher, stat.label, 15f, weight = 600), width = NAME_DP, start = 6)
@@ -101,7 +94,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         Stat.TEMP -> "battery"
     }
 
-    /** The last stat stays on: an overlay of nothing is Off. */
     private fun choose(stat: Stat, on: Boolean) {
         val chosen = Stat.entries.filter { if (it == stat) on else it in settings.overlayStats }
         if (chosen.isNotEmpty()) settings.overlayStats = chosen
@@ -127,12 +119,10 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         changed()
     }
 
-    /** The preview as big as it is in a game, or smaller to fit the box. */
     private fun fit(width: Int, height: Int) {
         if (width > 0 && height > 0) preview.fit(width - MARGIN_PX, height - MARGIN_PX)
     }
 
-    /** The newest save's picture, as the game would be behind the overlay; grass without one. */
     private fun showBackdrop() {
         val paths = Paths(launcher)
         background("overlay-backdrop", {
@@ -152,15 +142,10 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
     }
 }
 
-/**
- * An example of the overlay's numbers, moving a little as a game's do, for the preview: there's no game to read in
- * Settings. Ten seconds of them from the start, so its graphs are full.
- */
 private class ExampleStats : StatsSource {
     override var stats: List<Stat> = Stat.DEFAULT
     private val histories = Stat.entries.associateWith { ArrayDeque<Float>() }
     private var ticks = 0
-    /** This phone's own cores, for the bars: their number, clusters and highest clocks. */
     private val phone = runCatching { Cores.ofThisPhone() }.getOrNull()
         ?: Cores(intArrayOf(0, 0, 0, 0, 1, 1, 1, 2), longArrayOf(2_000_000, 2_000_000, 2_000_000, 2_000_000,
                                                                 2_850_000, 2_850_000, 2_850_000, 2_850_000))
@@ -189,7 +174,6 @@ private class ExampleStats : StatsSource {
             })
             while (history.size > FrameRate.SAMPLES) history.removeFirst()
         }
-        // The game's main thread on a fast core, its helpers spread over the rest, slow cores mostly idle.
         loads = FloatArray(cores.size) { core ->
             val fast = cores[core] == cores.max()
             ((if (fast) 0.7f else 0.25f) + 0.12f * sin(ticks / 3.0 + core).toFloat()).coerceIn(0.03f, 1f)
@@ -213,7 +197,6 @@ private class ExampleStats : StatsSource {
             if (stat == Stat.CLOCK) clusters() else null)
     }
 
-    /** Each cluster at the example's share of its highest clock. */
     private fun clusters() = (0..cores.max()).map { cluster ->
         val members = cores.indices.filter { cores[it] == cluster }
         val max = members.maxOf { phone.maxKhz[it] } / 1e6f

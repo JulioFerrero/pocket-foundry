@@ -26,12 +26,11 @@ object Saves {
 
     fun newest(paths: Paths): File? = all(paths).firstOrNull()
 
-    /** Autosaves cut short by a kill: Factorio offers them as Continue and can't open them. */
+    /** Factorio offers autosaves cut short by a kill as Continue and can't open them. */
     fun deleteInterrupted(paths: Paths) {
         paths.saves.listFiles { f -> f.name.endsWith(".tmp.zip") }?.forEach { it.delete() }
     }
 
-    /** [saves] into a new folder in Downloads, named for now; that folder. */
     fun export(context: Context, saves: List<File> = all(Paths(context))): String {
         val folder = "${Environment.DIRECTORY_DOWNLOADS}/Pocket Foundry/Saves " +
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss").format(LocalDateTime.now())
@@ -58,27 +57,25 @@ object Saves {
             val target = if (isSave(incoming)) freeName(dir, Uris.displayName(context, uri) ?: "imported", incoming) else null
             if (target == null) { incoming.delete(); continue }
             if (!incoming.renameTo(target)) throw IOException("Couldn't add ${target.name}")
-            // Keep the save's date, so an old one doesn't become Continue.
             Uris.lastModified(context, uri)?.let { target.setLastModified(it) }
             added++
         }
         return added
     }
 
-    /** Where [incoming] goes in [dir] as [name]: beside a save of that name, or nowhere if it's that save. */
     internal fun freeName(dir: File, name: String, incoming: File): File? {
         val base = name.removeSuffix(".zip")
         var target = File(dir, "$base.zip")
         var n = 2
         while (target.exists()) {
-            // Hashed a block at a time: a save can be too big to read whole.
+            // A save can be too big to read whole.
             if (target.length() == incoming.length() && target.sha256() == incoming.sha256()) return null
             target = File(dir, "$base (${n++}).zip")
         }
         return target
     }
 
-    /** A save is a .zip with the game's level in it; pickers may call it any of these. */
+    /** Pickers may call a save any of these. */
     val MIME_TYPES = listOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
 
     internal fun isSave(file: File) = try {
@@ -88,7 +85,7 @@ object Saves {
     } catch (e: IOException) {
         false
     } catch (e: IllegalArgumentException) {
-        false   // entry names that aren't UTF-8, from a zip made elsewhere
+        false   // a zip made elsewhere can have entry names that aren't UTF-8
     }
 
     fun previewKey(save: File) = "${save.path}@${save.lastModified()}"
@@ -113,7 +110,7 @@ object Saves {
         while (right > bitmap.width / 2 && blackColumn(right - 1)) right--
         while (top < bitmap.height / 2 && blackRow(top)) top++
         while (bottom > bitmap.height / 2 && blackRow(bottom - 1)) bottom--
-        // All dark, like a night shot: keep it whole.
+        // A night shot can be all dark.
         if (right - left < bitmap.width / 2 || bottom - top < bitmap.height / 2) return bitmap
         return Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
     }

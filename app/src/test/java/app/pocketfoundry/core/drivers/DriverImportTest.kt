@@ -20,7 +20,6 @@ import java.nio.ByteOrder
 class DriverImportTest {
     @get:Rule val temp = TemporaryFolder()
 
-    /** A library of zeros with [text] at [at]. */
     private fun library(text: String, at: Int = 100, size: Int = at + text.length + 100): File =
         temp.newFile().apply { writeBytes(ByteArray(size).also { text.toByteArray().copyInto(it, at) }) }
 
@@ -64,10 +63,6 @@ class DriverImportTest {
 
     private val loadAddress = 0x10000L
 
-    /**
-     * A 64-bit little-endian ELF: one loaded segment holding the whole file at [loadAddress], then the dynamic
-     * segment, its entries and the string table they point into ([strtab] overrides the table's address).
-     */
     private fun elf(needed: List<String>, machine: Int = 183, dynamic: Boolean = true, strtab: Long? = null): File {
         val strings = ByteArrayOutputStream().apply { write(0) }
         val offsets = needed.map { strings.size().toLong().also { _ -> strings.write(it.toByteArray() + 0.toByte()) } }
@@ -79,15 +74,15 @@ class DriverImportTest {
         val bytes = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply {
             put(byteArrayOf(0x7F, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1))
             putShort(18, machine.toShort())
-            putLong(32, 64)       // program headers
-            putShort(54, 56)      // their size
+            putLong(32, 64)
+            putShort(54, 56)
             putShort(56, segments.toShort())
-            segment(64, type = 1, offset = 0, size = size.toLong())   // PT_LOAD
+            segment(64, type = 1, offset = 0, size = size.toLong())
             if (dynamic) segment(120, type = 2, offset = dynOffset.toLong(), size = dynSize.toLong())
             position(dynOffset)
-            for (at in offsets) putLong(1).putLong(at)                // DT_NEEDED
-            putLong(5).putLong(strtab ?: (loadAddress + strOffset))  // DT_STRTAB
-            putLong(0).putLong(0)                                     // DT_NULL
+            for (at in offsets) putLong(1).putLong(at)
+            putLong(5).putLong(strtab ?: (loadAddress + strOffset))
+            putLong(0).putLong(0)
             put(strings.toByteArray())
         }.array()
         return temp.newFile().apply { writeBytes(bytes) }

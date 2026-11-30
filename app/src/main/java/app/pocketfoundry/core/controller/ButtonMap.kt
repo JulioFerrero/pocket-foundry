@@ -5,10 +5,6 @@ import android.view.KeyEvent
 import app.pocketfoundry.core.system.Settings
 import org.json.JSONObject
 
-/**
- * What a controller's button does: one of the pad's buttons, a trigger, or Home (the pause menu, in a game). The game
- * names them the Xbox way. [launcherKey]: what it does in the launcher's screens, where A selects and B goes back.
- */
 enum class PadTarget(val title: String, val button: PadButton? = null, val trigger: PadAxis? = null,
                      val launcherKey: Int = 0) {
     A("A", PadButton.SOUTH, launcherKey = KeyEvent.KEYCODE_DPAD_CENTER),
@@ -31,11 +27,8 @@ enum class PadTarget(val title: String, val button: PadButton? = null, val trigg
 }
 
 /**
- * Which of a controller's buttons does what: Android's names for the usual ones ([DEFAULTS]), then what the player
- * moved or added in Settings -> Controls -> Controller buttons, for each controller by its descriptor, so a handheld's
- * own pad and a Bluetooth one keep theirs. It covers what Factorio's own rebinding can't: buttons it never sees (C, Z,
- * paddles, numbered ones), A and B in each other's places, and the launcher's A and B.
- * [read] and [write]: the moves, as JSON ({descriptor: {key code: target}}).
+ * Factorio's own rebinding can't cover buttons it never sees (C, Z, paddles, numbered ones), A and B in each other's
+ * places, or the launcher's A and B.
  */
 class ButtonMap(private val read: () -> String, private val write: (String) -> Unit) {
     constructor(context: Context) : this({ Settings(context).controllerButtons }, { Settings(context).controllerButtons = it })
@@ -43,16 +36,13 @@ class ButtonMap(private val read: () -> String, private val write: (String) -> U
     private var raw: String? = null
     private var moves = JSONObject()
 
-    /** What [keyCode] does on the controller [descriptor]: what the player moved it to, or Android's. */
     fun target(descriptor: String, keyCode: Int): PadTarget? = moved(descriptor, keyCode) ?: DEFAULTS[keyCode]
 
-    /** What the player moved [keyCode] to on [descriptor], if they did. */
     fun moved(descriptor: String, keyCode: Int): PadTarget? {
         val name = moves().optJSONObject(descriptor)?.optString("$keyCode").orEmpty()
         return PadTarget.entries.firstOrNull { it.name == name }
     }
 
-    /** [keyCode] does [target] on [descriptor] from now on. */
     fun set(descriptor: String, keyCode: Int, target: PadTarget) {
         val all = JSONObject(moves().toString())
         val own = all.optJSONObject(descriptor) ?: JSONObject()
@@ -61,17 +51,12 @@ class ButtonMap(private val read: () -> String, private val write: (String) -> U
         write(all.toString())
     }
 
-    /** [descriptor]'s buttons as Android has them. */
     fun reset(descriptor: String) {
         val all = JSONObject(moves().toString())
         all.remove(descriptor)
         write(all.toString())
     }
 
-    /**
-     * The buttons that do [target] on [descriptor]: Android's own for it that weren't moved elsewhere and that the
-     * controller [has], then those moved to it.
-     */
     fun keys(descriptor: String, target: PadTarget, has: (Int) -> Boolean): List<Int> {
         val own = DEFAULTS.filter { (code, it) -> it == target && moved(descriptor, code) == null && has(code) }.keys
         val added = moves().optJSONObject(descriptor)?.keys()?.asSequence().orEmpty()
@@ -89,7 +74,7 @@ class ButtonMap(private val read: () -> String, private val write: (String) -> U
     }
 
     companion object {
-        /** Android's names for a pad's buttons; some pads send the D-pad as keys rather than a hat. */
+        /** Some pads send the D-pad as keys rather than a hat. */
         val DEFAULTS = mapOf(
             KeyEvent.KEYCODE_BUTTON_A to PadTarget.A,
             KeyEvent.KEYCODE_BUTTON_B to PadTarget.B,
@@ -120,7 +105,6 @@ class ButtonMap(private val read: () -> String, private val write: (String) -> U
             KeyEvent.KEYCODE_DPAD_LEFT to "Left", KeyEvent.KEYCODE_DPAD_RIGHT to "Right",
         )
 
-        /** A button as Android names it: "C", "L1", "Button 5"; anything else by its key's name. */
         fun name(keyCode: Int): String {
             NAMES[keyCode]?.let { return it }
             if (keyCode in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_Z) {

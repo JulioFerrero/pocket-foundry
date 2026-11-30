@@ -32,10 +32,6 @@ import app.pocketfoundry.ui.kit.spacer
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.screens.drivers.DriverDialog
 
-/**
- * Before the game is imported: what to import and where to get it. Driver and Logs are here too, to try the phone's
- * drivers (Check) before there's a game.
- */
 class WelcomeScreen(private val launcher: LauncherActivity) {
     private val error = label(launcher, "", 14f, Factorio.ERROR).capped(3)
     private val gpuNote = label(launcher, "", 14f, Factorio.MUTED)
@@ -44,7 +40,6 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
     val view: View = panel(launcher, "Pocket Foundry") {
         add(stack(launcher, Frame.SHALLOW, padding = 12, gap = 6) {
             add(label(launcher, "Your own Factorio, running on this phone.", 17f, weight = 600))
-            // Two labels on one baseline.
             add(row(launcher, Gravity.TOP) {
                 add(label(launcher, "The Linux arm64 .tar.xz from ", 14f, Factorio.MUTED))
                 add(link(launcher, "factorio.com", "https://factorio.com/download"))
@@ -64,11 +59,10 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
 
     fun focus() = importButton.requestFocus()
 
-    /** [error]: why the last import failed. */
     fun update(error: String?) {
-        // The catalog can arrive while this shows: it may have a driver for the GPU.
+        // The catalog can arrive while the screen shows, with a driver for the GPU.
         gpuNote.text = when (Drivers.recommended(launcher)) {
-            // Without the driver list there's no CPU driver either: the error under it says so.
+            // Without the driver list there's no CPU driver either.
             Drivers.CPU -> if (Drivers.find(launcher, Drivers.CPU) == null) ""
                            else "No GPU driver for this phone's ${Gpu.name} yet: the game runs on the CPU, slowly."
             Drivers.PHONE -> "This phone's ${Gpu.name} runs the game through its own driver."
@@ -80,7 +74,6 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
     }
 }
 
-/** The game's import: the file, how far it got, and the stage's blueprint filling in. */
 class ImportScreen(private val launcher: LauncherActivity, private val onProgress: (Int) -> Unit) {
     private val progress = Progress(launcher).apply { text.ellipsize = TextUtils.TruncateAt.MIDDLE }
     private var file = ""
@@ -98,7 +91,6 @@ class ImportScreen(private val launcher: LauncherActivity, private val onProgres
             }
             GuiSprites.reload()
             show(100)
-            // A moment to watch the factory start.
             view.postDelayed({ onFinished(null) }, 2500)
         }
     }

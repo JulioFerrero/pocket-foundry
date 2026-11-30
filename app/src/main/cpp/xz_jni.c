@@ -1,4 +1,3 @@
-// .xz decoding for NativeXzInputStream (Kotlin), on top of liblzma.
 #include <jni.h>
 #include <lzma.h>
 #include <stdint.h>
@@ -17,8 +16,6 @@ Java_app_pocketfoundry_core_system_NativeXz_open(JNIEnv *env, jclass cls) {
     return (jlong) (intptr_t) s;
 }
 
-// Returns consumed << 32 | produced, with bit 62 set at the end of the data,
-// or -(liblzma error code) on failure.
 JNIEXPORT jlong JNICALL
 Java_app_pocketfoundry_core_system_NativeXz_decode(JNIEnv *env, jclass cls, jlong handle,
                                        jbyteArray in, jint inOff, jint inLen,

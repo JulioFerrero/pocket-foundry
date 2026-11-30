@@ -15,7 +15,6 @@ import java.nio.file.Files
 class ArchivesTest {
     @get:Rule val temp = TemporaryFolder()
 
-    /** Canonical, as untarXz passes it. */
     private val root by lazy { temp.newFolder("root").canonicalFile }
 
     private fun assertEscapes(name: String, strip: Int = 0) {
@@ -73,7 +72,6 @@ class ArchivesTest {
         assertThrows(IOException::class.java) { entryTarget(link, "a", 0) }
     }
 
-    /** NativeXz.decode's result as xz_jni.c packs it, which NativeXzInputStream reads. */
     private fun result(consumed: Long, produced: Long, end: Boolean = false) =
         (consumed shl 32) or produced or (if (end) 1L shl 62 else 0L)
 

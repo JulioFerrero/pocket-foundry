@@ -33,10 +33,6 @@ import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
 import java.io.File
 
-/**
- * The game's saves, as its own Load game shows them: the list, newest first, and the one looked at with its picture,
- * to load, export or delete. Saves come in through Import.
- */
 class SavesDialog(private val launcher: LauncherActivity) {
     private val host = launcher.host
     private val paths = Paths(launcher)
@@ -49,7 +45,6 @@ class SavesDialog(private val launcher: LauncherActivity) {
     private val image = ImageView(launcher).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val picture = stack(launcher, Frame.SHALLOW) { add(image, height = MATCH) }
     private val noPicture = label(launcher, "This save has no picture.", 14f, Factorio.FAINT)
-    /** The save and its date: a picture shown is still this save's while they match. */
     private var pictureOf: String? = null
     private val status = label(launcher, "", 14f, Factorio.MUTED).capped(2)
 
@@ -94,7 +89,6 @@ class SavesDialog(private val launcher: LauncherActivity) {
         view(select?.takeIf { it in rows } ?: saves.firstOrNull())
     }
 
-    /** One button: the save's name, and when it was made at the end. */
     private fun saveRow(save: File) = row(launcher) {
         add(label(launcher, save.nameWithoutExtension, 15f, Color.BLACK, 600).apply {
             maxLines = 1
@@ -113,7 +107,6 @@ class SavesDialog(private val launcher: LauncherActivity) {
         viewing = save
         rows.forEach { (file, row) -> (row.background as ButtonDrawable).tone = if (file == save) Tone.ORANGE else Tone.GREY }
         for (b in listOf(exportButton, deleteButton)) b.isEnabled = save != null
-        // A save can't be loaded, or benchmarked, beside the game that's running.
         loadButton.isEnabled = save != null && !Session.inGame
         benchmarkButton.isEnabled = loadButton.isEnabled
         name.text = save?.nameWithoutExtension.orEmpty()
@@ -165,7 +158,6 @@ class SavesDialog(private val launcher: LauncherActivity) {
         status.shown = true
     }
 
-    /** [work] says what came of it. */
     private fun job(work: () -> String) {
         for (b in listOf(importButton, exportButton, deleteButton, benchmarkButton, loadButton)) b.isEnabled = false
         background("saves", work) { result ->
@@ -187,7 +179,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
 
     private companion object {
         const val WIDTH = 820
-        const val MARGIN = 32           // beside the dialog on a narrow screen
+        const val MARGIN = 32
         const val LIST_WIDTH = 320
         const val PANES_HEIGHT = 300
         const val ROW_GAP = 3

@@ -7,10 +7,7 @@ import android.view.Window
 import app.pocketfoundry.core.controller.InputUse
 import app.pocketfoundry.core.controller.InputUse.With
 
-/**
- * The game window's input. A finger on a control goes to [ControllerView], other fingers to [PointerGestures]. Keys
- * and stick motion go to the pads first. Back opens the launcher: Termux:X11 would swallow it.
- */
+/** Termux:X11 would swallow Back. */
 class InputRouter(
     private val target: Window.Callback,
     private val controller: ControllerView,
@@ -18,12 +15,11 @@ class InputRouter(
     private val keyFirst: (KeyEvent) -> Boolean,
     private val motionFirst: (MotionEvent) -> Boolean,
     private val onBack: () -> Unit,
-    /** A window over the game is up (the layout editor's): touches and Back are its. */
     private val panelOpen: () -> Boolean = { false },
     private val closePanel: () -> Unit = {},
 ) : Window.Callback by target {
 
-    // Sets of pointer ids, a bit each (a HashSet would allocate): the fingers on the controller, and the others.
+    // A HashSet would allocate.
     private var claimed = 0
     private var forwarded = 0
     private val location = IntArray(2)
@@ -38,10 +34,10 @@ class InputRouter(
             if (event.action == KeyEvent.ACTION_UP) closePanel()
             return true
         }
-        // Typing a set's name: the phone keyboard's keys are the window's, not the game's.
+        // A set's name is typed on the phone keyboard.
         if (panelOpen()) return target.dispatchKeyEvent(event)
         if (keyFirst(event)) return true
-        // A mouse's back button stays a right click in the game.
+        // A mouse's back button is a right click in the game.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
             return true
@@ -51,7 +47,7 @@ class InputRouter(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (panelOpen()) {
-            // A gesture the window took mid-way: what it held on the keys or the game lets go.
+            // The window can take a gesture mid-way.
             if (claimed != 0 || forwarded != 0) onCancel()
             return target.dispatchTouchEvent(event)
         }
@@ -70,7 +66,7 @@ class InputRouter(
 
     private fun onDown(event: MotionEvent) {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            // The first finger: any still counted lost their end.
+            // A finger still counted lost its end.
             if (claimed != 0) controller.releaseAll()
             claimed = 0
             forwarded = 0
@@ -111,7 +107,6 @@ class InputRouter(
         }
     }
 
-    /** Android took the touch back: nothing it pressed counts, a tool under it included. */
     private fun onCancel() {
         if (claimed != 0) controller.releaseAll()
         claimed = 0

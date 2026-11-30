@@ -17,46 +17,27 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * A small working factory in the imported game's own sprites, which we never ship: seven assemblers turn the iron
- * plates on the belt below them into gears on the belt above, four labs take science packs off a belt running west,
- * and construction robots fly over. Reads the sprites when made, so make it off the main thread; throws if one is
- * missing.
- */
 class Factory(private val graphics: File) : Drawing() {
     override val fps = 30
 
-    /** Inserters take items off a [full] belt where their hands meet it, or put them on an empty one. */
     private class Belt(val y: Float, val east: Boolean, val full: Boolean, val icon: Bitmap) {
-        /** Of the [PER_SWING] items that pass while an inserter swings once, the inserter that works each, if any. */
         val workers = arrayOfNulls<Inserter>(PER_SWING)
     }
 
-    /**
-     * Its hand rests over the pickup, the tile [south] of it (or north), and swings over to drop on the other side.
-     * It works item [slot] of every [PER_SWING] on its belt, and swings in time with the belt to meet each of them.
-     */
     private class Inserter(val x: Float, val y: Float, val south: Boolean, val belt: Belt, slot: Int) {
-        /** How far along the belt its hand is, in px from where the items come in. */
         val hand = if (belt.east) x * TILE + PIVOT_X else W - (x * TILE + PIVOT_X)
-        /** Frames into its swing at frame 0: so it grabs ([GRAB]) or drops ([DROP]) just as its item passes. */
         val phase = (GAP * slot - hand) / SPEED + if (belt.full) GRAB else DROP
 
         init { belt.workers[slot] = this }
     }
 
-    /**
-     * [direction] is one of the sheet's 16, clockwise from north; [y] in tiles; [phase], of the loop, where it starts.
-     */
     private class Robot(val direction: Int, val y: Float, val phase: Float)
 
-    /** Frames [w] × [h] px, [perRow] to a row, drawn moved by ([shiftX], [shiftY]) in util.by_pixel units. */
     private class Sprite(val sheet: Bitmap, val w: Int, val h: Int, val perRow: Int = 1, val shiftX: Float = 0f, val shiftY: Float = 0f)
 
     private val sheets = ArrayList<Bitmap>()
 
-    // Frame sizes, frames per row and shifts are the game's own, from its entity prototypes. The grass is its 16
-    // variants of a 4-tile square.
+    // Frame sizes, frames per row and shifts are the game's own, from its entity prototypes.
     private val grass = Sprite(loadBand("terrain/grass-1.png", 320, 256), 256, 256, 16)
     private val amBase = Sprite(load("entity/assembling-machine-2/assembling-machine-2-base.png"), 200, 188, shiftY = 2.5f)
     private val amAnim = Sprite(load("entity/assembling-machine-2/assembling-machine-2-anim.png"), 148, 158, 8, 1.5f, -15.5f)
@@ -74,8 +55,6 @@ class Factory(private val graphics: File) : Drawing() {
     private val robot = Sprite(load("entity/construction-robot/construction-robot.png"), 66, 76, 16, shiftY = -4.5f)
     private val robotShadow = Sprite(load("entity/construction-robot/construction-robot-shadow.png"), 104, 49, 16, 33.5f, 18.75f)
 
-    // The layout, in tiles, north to south: the gear belt, the assemblers with an inserter above and below each, the
-    // plate belt, the science belt, and the labs with an inserter above each.
     private val gearBelt = Belt(0.5f, east = true, full = false, load("icons/iron-gear-wheel.png"))
     private val plateBelt = Belt(6.5f, east = true, full = true, load("icons/iron-plate.png"))
     private val scienceBelt = Belt(8.5f, east = false, full = true, load("icons/automation-science-pack.png"))
@@ -96,7 +75,7 @@ class Factory(private val graphics: File) : Drawing() {
     private var vignetteWidth = 0
     private var vignetteHeight = 0
 
-    // Back to front, row by row from the north, as the game layers them; the inserter arms, wires and robots above.
+    // The game layers them back to front, row by row from the north, the inserter arms, wires and robots above.
     override fun draw(canvas: Canvas, width: Int, height: Int, time: Double) {
         val f = (floor(time * fps).toLong() % LOOP).toInt()
         canvas.drawColor(GROUND)
@@ -107,7 +86,6 @@ class Factory(private val graphics: File) : Drawing() {
         for (x in LABS) put(canvas, labShadow, 0, x, LAB_Y, shade)
         for (belt in belts) drawBelt(canvas, belt, f)
         for (s in gearInserters) drawPlatform(canvas, s)
-        // Each machine starts its animation at a different frame, so they don't work in step.
         for (k in ASSEMBLERS.indices) {
             put(canvas, amBase, 0, ASSEMBLERS[k], ASSEMBLER_Y)
             put(canvas, amAnim, (k * 23 + f * 2 / 3) % 64, ASSEMBLERS[k], ASSEMBLER_Y)
@@ -165,7 +143,6 @@ class Factory(private val graphics: File) : Drawing() {
         if (holding) icon(c, s.belt.icon, handX / TILE, handY / TILE, 26)
     }
 
-    /** 1 over the pickup, 0 over the drop, [at] frames into a swing. */
     private fun towardPickup(at: Float) = when {
         at < DROP -> 1 - smooth(at / SWING)
         at < GRAB - SWING -> 0f
@@ -175,7 +152,7 @@ class Factory(private val graphics: File) : Drawing() {
 
     private fun drawWires(c: Canvas) {
         for (wire in wires) {
-            line.color = 0x4F1E1810   // its shadow, first
+            line.color = 0x4F1E1810
             c.save()
             c.translate(44f, 150f)
             c.drawPath(wire, line)
@@ -205,9 +182,7 @@ class Factory(private val graphics: File) : Drawing() {
         else blit(c, sheet, 0, 0, 64, 64, x, y, size.toFloat(), size.toFloat(), paint)
     }
 
-    /**
-     * Where a [size]-px sprite starts when centred on tile [at], moved by [shift] in util.by_pixel units: 1/32 tile.
-     */
+    /** The game's shifts are in util.by_pixel units: 1/32 tile. */
     private fun start(at: Float, shift: Float, size: Int) = floor(at * TILE + shift * TILE / 32 - size / 2f + 0.5f)
 
     private fun blit(c: Canvas, sheet: Bitmap, sx: Int, sy: Int, sw: Int, sh: Int, x: Float, y: Float, dw: Float, dh: Float, p: Paint) {
@@ -216,7 +191,6 @@ class Factory(private val graphics: File) : Drawing() {
         c.drawBitmap(sheet, src, dst, p)
     }
 
-    /** In pixels, not tiles. */
     private fun segment(c: Canvas, sheet: Bitmap, topX: Float, topY: Float, bottomX: Float, bottomY: Float, width: Float) {
         val dx = topX - bottomX
         val dy = topY - bottomY
@@ -229,7 +203,6 @@ class Factory(private val graphics: File) : Drawing() {
         c.restore()
     }
 
-    /** The top row of wires runs on to poles out of sight past both edges. */
     private fun wires(): Array<Path> {
         val top = floatArrayOf(-1.5f) + TOP_POLES + floatArrayOf(29.5f)
         return Array(top.size - 1) { wire(top[it], top[it + 1], ASSEMBLER_Y) } +
@@ -239,14 +212,13 @@ class Factory(private val graphics: File) : Drawing() {
     private fun wire(fromX: Float, toX: Float, y: Float) = Path().apply {
         val top = y * TILE - 114
         moveTo(fromX * TILE + 14, top)
-        quadTo((fromX + toX) / 2 * TILE, top + 60, toX * TILE - 14, top)   // sagging 30 px in the middle
+        quadTo((fromX + toX) / 2 * TILE, top + 60, toX * TILE - 14, top)
     }
 
     private fun vignette(width: Int, height: Int): Paint {
         if (width != vignetteWidth || height != vignetteHeight) {
             vignetteWidth = width
             vignetteHeight = height
-            // Its radii reach the farthest corner.
             val clear = GROUND and 0xFFFFFF
             vignette.shader = elliptical(0.6f * width, 0.4f * height, 0.6f * width * SQRT2, 0.6f * height * SQRT2,
                                          intArrayOf(clear, clear, clear or 0xB3000000.toInt()), floatArrayOf(0f, 0.4f, 1f))
@@ -271,22 +243,22 @@ class Factory(private val graphics: File) : Drawing() {
     override fun release() = sheets.forEach { it.recycle() }
 
     private companion object {
-        const val W = 1760              // px: 27.5 tiles by 12.5, the sprites at 1:1
+        const val W = 1760
         const val H = 800
         const val TILE = 64f
-        const val LOOP = 288            // frames before it all repeats: whole loops of the belts, swings and machines
-        const val SPEED = 4             // px a frame: a yellow belt's 1.875 tiles a second at 30 fps
-        const val GAP = 16              // px between items, alternating lanes: 2 per lane per tile
-        const val MARGIN = 40           // px past the edges where items are still drawn
-        const val PER_SWING = 12        // items that pass while an inserter swings once: SPEED × CYCLE / GAP
-        const val CYCLE = 48f           // frames an inserter's swing takes, there and back
-        const val GRAB = 44f            // frames into it when the hand closes, over the pickup
-        const val DROP = 20f            // and when it opens, over the drop
-        const val SWING = 20f           // frames from one side to the other
-        const val PIVOT_X = 2f          // px from an inserter's centre to its arm's pivot
-        const val PLATFORM_SOUTH = 0    // inserter-platform.png's frame for a pickup to the south
+        const val LOOP = 288
+        const val SPEED = 4             // a yellow belt's 1.875 tiles a second at 30 fps
+        const val GAP = 16
+        const val MARGIN = 40
+        const val PER_SWING = 12
+        const val CYCLE = 48f
+        const val GRAB = 44f
+        const val DROP = 20f
+        const val SWING = 20f
+        const val PIVOT_X = 2f
+        const val PLATFORM_SOUTH = 0
         const val PLATFORM_NORTH = 2
-        const val EAST = 4              // of a robot sheet's 16 directions
+        const val EAST = 4
         const val WEST = 12
         const val ASSEMBLER_Y = 3.5f
         const val LAB_Y = 11.5f
@@ -296,15 +268,12 @@ class Factory(private val graphics: File) : Drawing() {
 
         val ASSEMBLERS = floatArrayOf(3.5f, 7.5f, 11.5f, 15.5f, 19.5f, 23.5f, 27.5f)
         val LABS = floatArrayOf(11.5f, 15.5f, 19.5f, 23.5f)
-        val TOP_POLES = FloatArray(ASSEMBLERS.size - 1) { ASSEMBLERS[it + 1] - 2 }   // between the assemblers
-        val BOTTOM_POLES = FloatArray(LABS.size - 1) { LABS[it] + 2 }               // between the labs
-        // Which of the 12 items passing per swing each inserter works: all different on a belt, so no two reach for
-        // the same item, and mixed so the arms don't swing in step.
+        val TOP_POLES = FloatArray(ASSEMBLERS.size - 1) { ASSEMBLERS[it + 1] - 2 }
+        val BOTTOM_POLES = FloatArray(LABS.size - 1) { LABS[it] + 2 }
         val GEAR_SLOTS = intArrayOf(7, 5, 4, 3, 2, 0, 11)
         val PLATE_SLOTS = intArrayOf(0, 7, 3, 10, 5, 1, 8)
         val SCIENCE_SLOTS = intArrayOf(3, 8, 0, 6)
         const val GRASS_ACROSS = 7
-        /** grass-1.png's variant for each 4-tile square of ground, [GRASS_ACROSS] to a row. */
         val GRASS = intArrayOf(14, 14, 14, 6, 5, 15, 5, 3, 14, 9, 4, 2, 1, 12, 14, 5, 0, 2, 1, 1, 6, 7, 0, 14, 10, 14, 6, 7)
     }
 }

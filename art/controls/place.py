@@ -1,16 +1,3 @@
-"""
-Puts the eighth pass's sprites where the app's default layout has its controls, and shows them pressing.
-
-  python3 place.py [DIR]
-Reads DIR/sprites.json (DIR is ./sprites unless given) and writes, next to this file:
-  layout.png, layout-busy.png   the controls at rest over the dark ground and over a busy factory floor, 1920x872
-  sheet.png                     every base and every strip of frames, named, over a grey checkerboard
-  press.mp4                     the layout over the busy floor, each control pressed in turn: at real speed, then 4x slower
-  press-closeup.mp4             the buttons, the stick, the D-pad, a bumper and a trigger, larger, the same way
-and DIR/webp/: the sprites as lossy WebP, as the app would ship them; it prints what they weigh.
-The two grounds, DIR/ground.png and ground-busy.png, are the fifth pass's, rendered by ../v5/controls.py.
-Needs Pillow, ffmpeg and cwebp.
-"""
 import json
 import os
 import subprocess
@@ -20,9 +7,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'sprites')
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'res', 'font', 'titillium_web_semibold.ttf')
-SCREEN = (3168, 1440)   # the phone; the sprites are drawn for it, one pixel for one
+SCREEN = (3168, 1440)
 VIDEO = (1920, 872)
-# a base (or None) and its caps, and the control's centre as a share of the screen: PadControl.kt's defaults
 LAYOUT = [
     ('stick-base', ['stick-knob'], 0.10, 0.70), ('dpad-base', ['dpad-up'], 0.245, 0.88),
     ('wide-large-base', ['lb'], 0.075, 0.42), ('wide-small-base', ['lt'], 0.17, 0.42),
@@ -33,7 +19,7 @@ LAYOUT = [
     ('face-base', ['x'], 0.827, 0.765), ('face-base', ['b'], 0.943, 0.765),
 ]
 ORDER = ['a', 'b', 'x', 'y', 'dpad-up', 'dpad-right', 'dpad-down', 'dpad-left', 'dpad-up-right', 'lb', 'lt', 'rb', 'rt', 'l3', 'r3', 'view', 'menu', 'stick-knob']
-HOLD, GAP = 8, 6        # frames a press is held for, and between one control and the next
+HOLD, GAP = 8, 6
 
 info = json.load(open(f'{OUT}/sprites.json'))['sprites']
 images = {n: Image.open(f"{OUT}/{c['file']}").convert('RGBA') for n, c in info.items()}
@@ -45,21 +31,19 @@ def frame(name, index):
 
 
 def draw(canvas, layout, state):
-    """Draws the controls on [canvas]: [layout] is (base, caps, x, y) in pixels; [state] has, for a cap not at rest, the strip and frame to draw."""
     for base, caps, x, y in layout:
         c = info[base]
         canvas.alpha_composite(images[base], (round(x - c['cx']), round(y - c['cy'])))
     for base, caps, x, y in layout:
         for cap in caps:
             c = info[cap]
-            shown, index = state.get(cap, (cap, 0))    # the D-pad's one cross is drawn from whichever way's strip is playing
+            shown, index = state.get(cap, (cap, 0))
             c = info[shown]
             canvas.alpha_composite(frame(shown, index), (round(x + c['offsetX'] - c['cx']), round(y + c['offsetY'] - c['cy'])))
     return canvas
 
 
 def timeline(order, slow):
-    """The frames of a film: each cap in [order] pressed, held and let go, each frame shown [slow] times."""
     shots = []
     for cap in order:
         c = info[cap]
@@ -71,7 +55,6 @@ def timeline(order, slow):
 
 
 def film(path, ground, layout, order, size, note_at):
-    """Writes an H.264 film that loops: [order] at real speed, then 4x slower."""
     cache = {}
     font = ImageFont.truetype(FONT, 26)
 
@@ -99,7 +82,6 @@ for ground, picture in (('ground.png', 'layout.png'), ('ground-busy.png', 'layou
     draw(back.copy(), place, {}).resize(VIDEO, Image.LANCZOS).convert('RGB').save(f'{HERE}/{picture}')
 film(f'{HERE}/press.mp4', back, place, ORDER, VIDEO, (VIDEO[0] // 2, VIDEO[1] - 40))
 
-# The close-up: a part of the phone's screen 1.3 times over, a few controls set near each other.
 ZOOM = 1.3
 part = (round(VIDEO[0] / ZOOM), round(VIDEO[1] / ZOOM))
 near = [('face-base', ['y'], 300, 150), ('face-base', ['x'], 120, 330), ('face-base', ['b'], 480, 330), ('face-base', ['a'], 300, 510),
@@ -108,7 +90,6 @@ near = [('face-base', ['y'], 300, 150), ('face-base', ['x'], 120, 330), ('face-b
 film(f'{HERE}/press-closeup.mp4', back.crop((500, 300, 500 + part[0], 300 + part[1])), near,
      ['a', 'b', 'dpad-up', 'dpad-right', 'dpad-down-left', 'lb', 'lt', 'view', 'stick-knob'], VIDEO, (VIDEO[0] // 2, VIDEO[1] - 40))
 
-# The sheet: every base, then every strip, each under its name, over a checkerboard.
 font = ImageFont.truetype(FONT, 26)
 cells = [n for n in info if 'frames' not in info[n]] + [n for n in info if 'frames' in info[n]]
 WIDE, PAD_, LABEL = 3300, 16, 36
@@ -131,7 +112,6 @@ for n, x, y in spots:
     pen.text((x, y + images[n].height + 2), label, font=font, fill='#101010')
 sheet.convert('RGB').save(f'{HERE}/sheet.png')
 
-# What the app would ship: lossy WebP, the alpha kept exact.
 os.makedirs(f'{OUT}/webp', exist_ok=True)
 png = webp = 0
 for n, c in info.items():

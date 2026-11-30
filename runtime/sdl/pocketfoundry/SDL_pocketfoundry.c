@@ -1,26 +1,9 @@
 /*
-  Pocket Foundry's additions to SDL: sound, a gamepad and a frame cap from the Android app, and the game's frames for
-  its overlay.
-  The game's glibc process can't load Android's libraries, so sound and gamepad go over Unix sockets.
-  Delaying buffer swaps is enough for the cap: Factorio keeps its 60 updates a second and draws fewer frames. At 60 it
-  changes nothing in a game, where Factorio draws a frame an update, but menus, the map editor and a paused game draw
-  as fast as they can otherwise (about 270 a second in the editor on a vivo X200 Ultra).
+  The game's glibc process can't load Android's libraries.
+  With buffer swaps delayed, Factorio keeps its 60 updates a second and draws fewer frames. In a game it draws a frame
+  an update, but menus, the map editor and a paused game draw as fast as they can (about 270 a second in the editor on
+  a vivo X200 Ultra).
 
-  Audio socket: a 12-byte header ("PFA1", then rate and channels as little-endian int32), then F32LE frames.
-  Input socket: 4-byte messages: a type ('B' button, 'A' axis, 'R' rumble back to the app), an index, then a
-  little-endian int16 value.
-  Frames file: "PFF3", then the frames the game has swapped (a little-endian uint32 that wraps), the time of the last
-  swap (CLOCK_MONOTONIC nanoseconds, a little-endian int64), a sequence that is odd while the others change, 1 while
-  MediaTek's FPSGO takes the game's frames, and the longest time between two swaps in the last whole second
-  (microseconds): little-endian uint32s. Every driver's frames pass here, so the app's overlay is the same whichever one
-  draws, and the time between frames is exact whenever the app looks.
-  These names and values are the app's too (core/runtime/Sdl.kt, AudioBridge.kt, InputBridge.kt, Settings.kt):
-  SourceContractTest checks they agree.
-
-  Performance hints: with POCKETFOUNDRY_HINTS naming libhybris-common, Android's own (ADPF, libandroid's
-  APerformanceHint, Android 13 and later) get each frame's work against the frame rate's target, for the game's threads:
-  how a game tells Android it needs more of the CPU, the same on every phone. On MediaTek phones, the thread that swaps
-  also tells MediaTek's own booster, FPSGO, that it queues the game's frames.
   Copyright (C) 2026 Pocket Foundry contributors. Released under the zlib licence, like SDL.
 */
 #include "SDL_internal.h"
@@ -44,10 +27,10 @@
 #include <time.h>
 #include <unistd.h>
 
-#define AUDIO_MAGIC "PFA1"  // AudioBridge in the app checks it
-#define FRAMES_MAGIC "PFF3" // FrameCounter in the app checks it
+#define AUDIO_MAGIC "PFA1"
+#define FRAMES_MAGIC "PFF3"
 #define RECONNECT_MS 1000
-#define GAME_UPS 60         // Factorio's updates a second: the frame rate when the app sets none
+#define GAME_UPS 60
 
 static int POCKETFOUNDRY_Connect(const char *path)
 {
@@ -114,7 +97,7 @@ struct SDL_PrivateAudioData
 
 static bool POCKETFOUNDRYAUDIO_WaitDevice(SDL_AudioDevice *device)
 {
-    return true;  // PlayDevice blocks until the app's AudioTrack has room: that is the playback clock
+    return true;  // PlayDevice blocks until the app's AudioTrack has room
 }
 
 static bool POCKETFOUNDRYAUDIO_PlayDevice(SDL_AudioDevice *device, const Uint8 *buffer, int buffer_size)
@@ -154,13 +137,13 @@ static bool POCKETFOUNDRYAUDIO_OpenDevice(SDL_AudioDevice *device)
         return SDL_SetError("Pocket Foundry audio: can't connect to %s", path ? path : "(POCKETFOUNDRY_AUDIO unset)");
     }
 
-    // Android's native mix format; SDL converts whatever the game plays.
+    // Android's native mix format.
     device->spec.format = SDL_AUDIO_F32LE;
     device->spec.channels = 2;
     device->spec.freq = 48000;
     SDL_UpdatedAudioDeviceFormat(device);
 
-    // A small socket buffer keeps sound in sync with the game.
+    // A large socket buffer puts sound out of sync with the game.
     sndbuf = device->buffer_size * 2;
     setsockopt(device->hidden->fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
 
@@ -199,17 +182,17 @@ AudioBootStrap POCKETFOUNDRYAUDIO_bootstrap = {
     .name = "pocketfoundry",
     .desc = "Pocket Foundry (Android app)",
     .init = POCKETFOUNDRYAUDIO_Init,
-    .demand_only = true,  // the app sets SDL_AUDIO_DRIVER=pocketfoundry
+    .demand_only = true,
 };
 
 static SDL_Thread *input_thread;
 static SDL_Semaphore *input_wakeup;
 static SDL_AtomicInt input_quitting;
-static SDL_AtomicInt input_fd;  // -1 while unplugged; changed under the joystick lock
+static SDL_AtomicInt input_fd;
 
 static bool SDLCALL POCKETFOUNDRY_Rumble(void *userdata, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
 {
-    // SDL holds the joystick lock here, so input_fd can't be closed under us.
+    // SDL calls Rumble with the joystick lock held.
     const int fd = SDL_GetAtomicInt(&input_fd);
     const Uint16 strength = SDL_max(low_frequency_rumble, high_frequency_rumble) >> 1;
     const Uint8 message[4] = { 'R', 0, (Uint8)(strength & 0xFF), (Uint8)(strength >> 8) };
@@ -230,7 +213,7 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
 
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-    desc.vendor_id = 0x045e;  // Xbox Series controller: games show Xbox button glyphs
+    desc.vendor_id = 0x045e;  // games show Xbox button glyphs for an Xbox Series controller
     desc.product_id = 0x0b12;
     desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
     desc.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
@@ -253,7 +236,7 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
         SDL_SetAtomicInt(&input_fd, fd);
         SDL_UnlockJoysticks();
 
-        // StopInput shuts down whatever fd it sees; checking input_quitting after setting ours closes the gap.
+        // StopInput may run before input_fd is set.
         while (!SDL_GetAtomicInt(&input_quitting) && POCKETFOUNDRY_RecvAll(fd, message, sizeof(message))) {
             const Sint16 value = (Sint16)(message[2] | (message[3] << 8));
             if (message[0] == 'B') {
@@ -316,7 +299,7 @@ void SDL_POCKETFOUNDRY_StopInput(void)
     SDL_LockJoysticks();
     fd = SDL_GetAtomicInt(&input_fd);
     if (fd >= 0) {
-        shutdown(fd, SHUT_RDWR);  // wakes the thread's recv()
+        shutdown(fd, SHUT_RDWR);
     }
     SDL_UnlockJoysticks();
     SDL_WaitThread(input_thread, NULL);
@@ -345,7 +328,6 @@ static int POCKETFOUNDRY_ReadFrameRate(const char *path)
     return fps > 0 ? fps : 0;
 }
 
-// The frame rate PaceFrame keeps to, 0 for none: performance hints aim at it too.
 static int paced_fps;
 
 void SDL_POCKETFOUNDRY_PaceFrame(void)
@@ -384,19 +366,18 @@ void SDL_POCKETFOUNDRY_PaceFrame(void)
     next = (next && now < next + interval) ? next + interval : now + interval;
 }
 
-// The frames file's layout: the app's FrameCounter reads it at these offsets.
+// The app's FrameCounter reads it at these offsets.
 struct FrameStamp
 {
     char magic[4];
     Uint32 frames;
     Sint64 swapped_ns;
     Uint32 sequence;
-    Uint32 phone_boosts; // 1 while MediaTek's FPSGO takes the game's frames (below): the app's Fast CPU steps aside
-    Uint32 longest_frame_us; // the longest time between two swaps in the last whole second: the overlay's stutter
+    Uint32 phone_boosts;
+    Uint32 longest_frame_us;
     Uint32 unused;
 };
 
-// MediaTek's FPSGO, below: the device it's told through, -1 before the first swap, FPSGO_NONE without one.
 #define FPSGO_NONE (-2)
 static int fpsgo = -1;
 
@@ -414,7 +395,6 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         const char *path = SDL_getenv("POCKETFOUNDRY_FRAMES");
         looked = true;
         if (path) {
-            // A file the app maps too: a few stores a frame, no system call but the clock's.
             int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
             if (fd >= 0) {
                 void *map = ftruncate(fd, sizeof(*stamp)) == 0 ?
@@ -438,14 +418,13 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
         if (!second_ns) {
             second_ns = now_ns;
         }
-        // Once a whole second has gone: its longest frame.
         second = now_ns - second_ns >= 1000000000;
         if (second) {
             longest_us = (Uint32)SDL_min(longest_ns / 1000, (Sint64)0xFFFFFFFF);
             longest_ns = 0;
             second_ns = now_ns;
         }
-        // Odd while the count and its time change, so the app never pairs one frame's count with another's time.
+        // The app could pair one frame's count with another's time.
         __atomic_add_fetch(&stamp->sequence, 1, __ATOMIC_ACQ_REL);
         __atomic_store_n(&stamp->swapped_ns, now_ns, __ATOMIC_RELAXED);
         __atomic_add_fetch(&stamp->frames, 1, __ATOMIC_RELAXED);
@@ -458,11 +437,8 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
 }
 
 /*
- * Android's performance hints, from libandroid through libhybris: the game's glibc process can't link Android's
- * libraries, but libhybris loads them as Mesa's Turnip patch does for hardware buffers. A frame's work is its main
- * thread's time from one buffer swap's return to the next swap, waits for the display left out; reported every frame
- * against the target, it lets Android raise the clocks for the game's threads when frames run late, and lower them when
- * they're early. The NDK's own signatures (android/performance_hint.h).
+ * The game's glibc process can't link Android's libraries, but libhybris loads them as Mesa's Turnip patch does for
+ * hardware buffers.
  */
 typedef struct APerformanceHintManager APerformanceHintManager;
 typedef struct APerformanceHintSession APerformanceHintSession;
@@ -482,7 +458,7 @@ static struct
 } hints;
 
 #define HINT_THREADS_MAX 256
-#define HINT_THREADS_EVERY 300 // frames between looks for threads Factorio started since
+#define HINT_THREADS_EVERY 300
 
 static Uint64 POCKETFOUNDRY_Now(void)
 {
@@ -514,7 +490,7 @@ static int64_t POCKETFOUNDRY_Target(void)
     return (int64_t)(SDL_NS_PER_SECOND / (paced_fps ? paced_fps : GAME_UPS));
 }
 
-/* The game's threads now, into the session: a list with one that has just ended is refused, and tried again later. */
+/* Android refuses a list of threads with one that has just ended. */
 static void POCKETFOUNDRY_JoinThreads(void)
 {
     pid_t tids[HINT_THREADS_MAX];
@@ -563,8 +539,8 @@ static void POCKETFOUNDRY_OpenHints(void)
         fprintf(stderr, "Pocket Foundry performance hints: Android has none here\n");
         return;
     }
-    // This thread first, which is surely alive: Android refuses a session for a list with a thread that has just
-    // ended, and Factorio starts and ends threads as it loads. The others join through setThreads.
+    // Android refuses a session for a list with a thread that has just ended, and Factorio starts and ends threads as
+    // it loads.
     self = (int32_t)syscall(SYS_gettid);
     hints.target_ns = POCKETFOUNDRY_Target();
     hints.session = hints.create(manager, &self, 1, hints.target_ns);
@@ -597,7 +573,7 @@ void SDL_POCKETFOUNDRY_FrameWorked(void)
         hints.target_ns = target;
         hints.update_target(hints.session, target);
     }
-    // A frame longer than a second is a load or a pause, not a frame to speed up.
+    // A frame longer than a second is a load or a pause.
     if (now - hints.work_started_ns < SDL_NS_PER_SECOND) {
         hints.report(hints.session, (int64_t)(now - hints.work_started_ns));
     }
@@ -608,21 +584,19 @@ void SDL_POCKETFOUNDRY_FrameWorked(void)
 }
 
 /*
- * MediaTek's FPSGO, the booster MediaTek phones give the thread that queues an app's frames and the threads it waits
- * on. The game's frames reach the screen through the app's view, in the app's process, and FPSGO doesn't follow a
- * renderer's waits into another process: so the thread that swaps tells it that it queues frames itself, as Android's
- * libgui does at each buffer's queue and dequeue on these phones (MediaTek's perfctl.cpp). Every app may (MediaTek's
- * sepolicy, for appdomain). On a Xiaomi 12T, whose phone ignores performance hints, a heavy map went from 18 to 57-59
- * FPS with its fast cores at 1.9 GHz. Where there's no such file, or it refuses, nothing is sent; a driver's Options
- * can turn it off with POCKETFOUNDRY_FPSGO=0. The kernel's layout (drivers/misc/mediatek/performance/perf_ioctl).
+ * The game's frames reach the screen through the app's view, in the app's process, and MediaTek's FPSGO doesn't
+ * follow a renderer's waits into another process. Android's libgui tells it of each buffer's queue and dequeue on these
+ * phones (MediaTek's perfctl.cpp), and every app may (MediaTek's sepolicy, for appdomain). On a Xiaomi 12T, whose phone
+ * ignores performance hints, a heavy map went from 18 to 57-59 FPS with its fast cores at 1.9 GHz. The kernel's layout
+ * (drivers/misc/mediatek/performance/perf_ioctl).
  */
 struct FpsgoPackage
 {
     Uint32 tid;
-    Uint32 start;          // or the connected API, for a connect
+    Uint32 start;
     Uint64 buffer_queue;
     Uint64 frame;
-    Sint32 to_compositor;  // the buffers go to SurfaceFlinger
+    Sint32 to_compositor;
     Uint64 identifier;
 };
 
@@ -633,7 +607,7 @@ SDL_COMPILE_TIME_ASSERT(fpsgo_package, sizeof(struct FpsgoPackage) == 40);
 #define FPSGO_QUEUE_CONNECT _IOW('g', 15, struct FpsgoPackage)
 #define FPSGO_BQID _IOW('g', 16, struct FpsgoPackage)
 #define FPSGO_FILE "/proc/perfmgr/perf_ioctl"
-#define FPSGO_API_EGL 1 // NATIVE_WINDOW_API_EGL
+#define FPSGO_API_EGL 1
 
 static bool POCKETFOUNDRY_Fpsgo(unsigned long request, Uint32 start)
 {
@@ -642,7 +616,7 @@ static bool POCKETFOUNDRY_Fpsgo(unsigned long request, Uint32 start)
     SDL_zero(package);
     package.tid = (Uint32)syscall(SYS_gettid);
     package.start = start;
-    // Any number that's this game's alone: Factorio draws to one window.
+    // Factorio draws to one window.
     package.identifier = 0x5046000000000000ULL | (Uint64)getpid();
     if (request == FPSGO_BQID) {
         package.buffer_queue = package.identifier;
@@ -691,4 +665,4 @@ void SDL_POCKETFOUNDRY_FrameSwapped(void)
     }
 }
 
-#endif // SDL_POCKETFOUNDRY
+#endif

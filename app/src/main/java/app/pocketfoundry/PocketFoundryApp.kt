@@ -18,14 +18,12 @@ class PocketFoundryApp : LorieApp() {
         logCrashes()
         Session.checkLastRun(this)
         X11Prefs(this).setUp()
-        // The game screen connects straight to our X server's socket (Session.startXServer).
         MainActivity.serverSocket = Paths(this).screenSocket.path
         Drivers.setUp(this)
         GameScreens.install(this)
         DebugPad.registerIfDebuggable(this)
     }
 
-    /** The app's own crashes and their trace, by the game's logs: Android keeps only that it crashed (LastRun). */
     private fun logCrashes() {
         val paths = Paths(this)
         val android = Thread.getDefaultUncaughtExceptionHandler()
@@ -35,12 +33,11 @@ class PocketFoundryApp : LorieApp() {
         }
     }
 
-    /** Android's memory warnings during a game: next to how the game ended, they say whether memory ended it. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (Session.inGame && level != TRIM_MEMORY_UI_HIDDEN) ScreenLog.add("Android asks to free memory (trim level $level)")
     }
 
-    // Keeps Termux:X11 from posting its own notification: GameService shows ours.
+    // Termux:X11 posts its own notification; GameService shows ours.
     override fun onActivityResumed(activity: MainActivity) {}
 }

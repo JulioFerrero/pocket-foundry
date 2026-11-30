@@ -1,9 +1,3 @@
-/*
- * What a crash in a driver leaves for the logs, for the driver check and the speed test: where it happened, by
- * library and offset (glibc can't name the Android libraries libhybris loads), what the code called last, its
- * registers and its instructions. Then the program exits with 128 + the signal (DriverCheck.kt and SpeedTest.kt read
- * these). Included once, by a program that defines _GNU_SOURCE first.
- */
 #ifndef _GNU_SOURCE
 #error "crash.h needs _GNU_SOURCE, defined before any include"
 #endif
@@ -16,10 +10,9 @@
 #include <ucontext.h>
 #include <unistd.h>
 
-/* The program's name, before each line it writes. */
 static const char *crash_program = "crash";
 
-/* From /proc/self/maps: glibc can't name Android's libraries, which libhybris loads. */
+/* glibc can't name Android's libraries, which libhybris loads. */
 static void where(const char *what, uintptr_t address)
 {
     FILE *maps = fopen("/proc/self/maps", "r");
@@ -39,7 +32,7 @@ static void where(const char *what, uintptr_t address)
 }
 
 #if defined(__aarch64__)
-/* Whether [address] can be read: a crashed driver's registers may hold anything. */
+/* A crashed driver's registers may hold anything. */
 static int readable(uintptr_t address)
 {
     FILE *maps = fopen("/proc/self/maps", "r");
@@ -53,10 +46,7 @@ static int readable(uintptr_t address)
     return found;
 }
 
-/*
- * The function [address] is in, by name, if its library names it: libhybris knows the Android libraries it loaded,
- * glibc the rest. A driver's own functions are mostly unnamed, the ones it calls in other libraries aren't.
- */
+/* libhybris knows the Android libraries it loaded, glibc the rest. */
 static void name(const char *what, uintptr_t address)
 {
     Dl_info info = { 0 };
@@ -68,11 +58,6 @@ static void name(const char *what, uintptr_t address)
         printf("%s: %s %s+0x%lx\n", crash_program, what, info.dli_sname, (unsigned long)(address - (uintptr_t)info.dli_saddr));
 }
 
-/*
- * What the code that crashed called last, from the instruction before x30: a bl to one of its own functions or to a
- * PLT entry, whose slot holds the library function it went to, or a blr through a register. A driver that reads 0x0
- * just after a call usually got NULL from it.
- */
 static void last_call(const mcontext_t *state)
 {
     uintptr_t back = state->regs[30];
@@ -84,7 +69,6 @@ static void last_call(const mcontext_t *state)
     else return;
     where("which called", target);
     name("which is", target);
-    // adrp x16, page; ldr x17, [x16, #offset]; ... br x17
     if (!readable(target)) return;
     uint32_t adrp = ((const uint32_t *)target)[0], ldr = ((const uint32_t *)target)[1];
     if ((adrp & 0x9F00001F) != 0x90000010 || (ldr & 0xFFC003FF) != 0xF9400211) return;
@@ -96,7 +80,6 @@ static void last_call(const mcontext_t *state)
     name("which is", real);
 }
 
-/* The registers, and the instructions up to the one that crashed and the next, for a disassembler. */
 static void registers_and_code(const mcontext_t *state)
 {
     for (int first = 0; first < 31; first += 4) {
@@ -131,11 +114,10 @@ static void crashed(int signal, siginfo_t *info, void *context)
     _exit(128 + signal);
 }
 
-/* Every fatal signal to crashed(), its lines starting with [program]. */
 static void on_crash(const char *program)
 {
     crash_program = program;
-    // backtrace() loads its unwinder on first use: here, rather than inside the handler.
+    // backtrace() loads its unwinder on first use.
     void *first[1];
     backtrace(first, 1);
     static const int fatal[] = { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE };

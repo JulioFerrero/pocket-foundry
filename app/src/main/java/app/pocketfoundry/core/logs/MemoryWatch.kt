@@ -7,10 +7,8 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
- * The game's memory and the phone's, read every 2 s while it runs. Short of memory, Android's low-memory killer closes
- * the app, the only process of ours it knows, and the game goes with it before either can log a word: so each reading
- * goes over Paths.lastMemory, which the next start adds to the game's screen.log (LastRun), and big moves go into
- * screen.log as they happen. The GPU's memory is the same RAM on phones: it's in what the phone has free.
+ * Short of memory, Android's low-memory killer closes the app, the only process of the two it knows, and the game goes
+ * with it before either can log a word.
  */
 class MemoryWatch private constructor() {
     @Volatile var last: String? = null
@@ -45,14 +43,12 @@ class MemoryWatch private constructor() {
             return watch
         }
 
-        /** "game 3215 MB (+120 MB swapped), phone free 412 MB, swap free 980 MB", from kB. */
         internal fun describe(gameKb: Long, gameSwapKb: Long?, freeKb: Long, swapFreeKb: Long?) =
             "game ${gameKb / 1024} MB" +
                 (gameSwapKb?.takeIf { it >= 1024 }?.let { " (+${it / 1024} MB swapped)" } ?: "") +
                 ", phone free ${freeKb / 1024} MB" +
                 (swapFreeKb?.let { ", swap free ${it / 1024} MB" } ?: "")
 
-        /** A /proc file's "Key:   123 kB" lines, in kB. */
         internal fun read(file: File): Map<String, Long> = runCatching {
             file.readLines().mapNotNull { line ->
                 val key = line.substringBefore(':', "").takeIf { it.isNotEmpty() } ?: return@mapNotNull null

@@ -66,7 +66,6 @@ import app.pocketfoundry.ui.kit.stack
 import java.io.File
 import kotlin.concurrent.thread
 
-/** The phone's facts and the ends of the game's logs, to read or copy into a report. */
 class LogActivity : Activity() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -108,8 +107,7 @@ class LogActivity : Activity() {
             add(stack(context, Frame.DEEP) { add(scroll, MATCH, MATCH) }, height = 0, weight = 1f)
             add(buttonBar(context, "Back", ::finish, report, copy))
         }
-        // Drawn under the camera cutout as the launcher is, the panel kept clear of it: else the strip beside it
-        // shows the theme's own background.
+        // The strip beside the camera cutout shows the theme's own background.
         edgeToEdge()
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Factorio.BODY)
@@ -122,14 +120,13 @@ class LogActivity : Activity() {
         super.onResume()
         immersive()
         mainHandler.post(refresh)
-        // Home's "Report it", once: back from the browser, the Logs stay.
+        // Back from the browser, the Logs resume.
         if (intent.getBooleanExtra(REPORT, false)) {
             intent.removeExtra(REPORT)
             mainHandler.post(::report)
         }
     }
 
-    /** What happened in words, for the report's title and its "What happened". */
     private val lastGame: String?
         get() = Session.lastGame?.let { ending ->
             ending.closedBy ?: ending.failure?.let {
@@ -139,10 +136,6 @@ class LogActivity : Activity() {
 
     private val host by lazy { DialogHost(this) {} }
 
-    /**
-     * What happened, in the player's words, and the Logs as a file, sent to Pocket Foundry's Acrarium (Reports) when
-     * they tap Send, or the GitHub form instead. Nothing goes anywhere before that tap.
-     */
     private fun report() {
         load()
         val what = field("What happened, in a few words", lines = 3).apply { setText(lastGame.orEmpty()) }
@@ -208,10 +201,6 @@ class LogActivity : Activity() {
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
 
-    /**
-     * The Logs onto the clipboard and a new bug report on GitHub, its phone and title filled in: the player sees the
-     * form and decides whether to post it. The app sends nothing itself.
-     */
     private fun reportOnGitHub() {
         load()
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pocket Foundry logs", shown))
@@ -241,17 +230,14 @@ class LogActivity : Activity() {
         mainHandler.removeCallbacks(refresh)
     }
 
-    /** What a report needs besides the logs. */
     private val phone by lazy {
-        // The driver the logs are about, with its version as the driver screen gives it: an imported one's is its
-        // file name, as PanVK builds all report the same Mesa version.
+        // PanVK builds all report the same Mesa version.
         val played = ScreenLog.driver ?: Drivers.chosen(this)
         val driver = Drivers.find(this, played)?.let { "${it.name} (${Drivers.version(this, it)})" }
         val facts = listOfNotNull(Phone.label, "Android ${Build.VERSION.RELEASE}",
                                   Gpu.renderer ?: "GPU unknown", driver, "Pocket Foundry ${appVersion()}")
         val pads = gamepads(this).joinToString(", ") { it.name + if (it.isExternal) "" else " (built in)" }
         val options = DriverRecords.options(this, played)
-        // Every driver checked here, the one the logs are about first: the setup may have passed others over.
         val checks = Drivers.all(this).sortedBy { it.id != played }.mapNotNull { driver ->
             DriverCheck.summary(this, driver.id)?.let { "Driver check, ${driver.name}: $it\n" }
         }
@@ -294,9 +280,8 @@ class LogActivity : Activity() {
     }
 
     /**
-     * The Logs into Android's own log too: on a phone in a cloud lab, whose clipboard doesn't reach the tester's, its
-     * log panel shows them, and copies. Logcat cuts entries at about 4 KB, so longer lines go in pieces, and drops
-     * lines that come faster than a few hundred a second, so they go in bursts.
+     * A phone in a cloud lab's clipboard doesn't reach the tester's; its log panel shows Android's log, and copies.
+     * Logcat cuts entries at about 4 KB, and drops lines that come faster than a few hundred a second.
      */
     private fun toLogcat(text: String) = thread {
         text.lines().flatMap { it.chunked(LOGCAT_PIECE).ifEmpty { listOf("") } }.forEachIndexed { i, line ->
@@ -306,9 +291,8 @@ class LogActivity : Activity() {
     }
 
     /**
-     * Every log whole, off the main thread: what a report sends. The screen shows each one's start and end, as it
-     * reads them again every 2 s and the clipboard and a GitHub issue hold far less; but a driver's first error can
-     * be anywhere in between (28,000 lines on a Pixel 10, #65).
+     * The clipboard and a GitHub issue hold far less, but a driver's first error can be anywhere in a log (28,000
+     * lines on a Pixel 10, #65).
      */
     private fun whole(): String = LOGS.joinToString("\n") { excerpt ->
         val file = excerpt.log(paths)
@@ -350,14 +334,12 @@ class LogActivity : Activity() {
                 WARNING.containsMatchIn(line) -> span(ForegroundColorSpan(AMBER))
                 stamp != null -> span(ForegroundColorSpan(DIM), start + stamp.range.last + 1)
             }
-            // Wrapped lines start under the message, not under the timestamp.
             if (stamp != null) span(LeadingMarginSpan.Standard(0, text.paint.measureText(stamp.value).toInt()), end + 1)
         }
         return out
     }
 
     companion object {
-        /** From Home after a failed game: report it right away. */
         const val REPORT = "report"
         private const val LOGCAT_PIECE = 3000
         private const val LOGCAT_BURST = 100
@@ -366,10 +348,7 @@ class LogActivity : Activity() {
         private val LOGS = listOf(Excerpt(Paths::gameLog, last = 340, first = 60), Excerpt(Paths::wmLog, 20),
                                   Excerpt(Paths::screenLog, 120), Excerpt(Paths::x11Log, 120),
                                   Excerpt(Paths::driverCheckLog, 40))
-        /**
-         * libhybris's linker looking for a library in one of Android's namespaces before the one that has it: kept
-         * for a load that really fails, dimmed so it doesn't read as one.
-         */
+        /** libhybris's linker looks for a library in one of Android's namespaces before the one that has it. */
         private val LOOKUP = Regex("""library "[^"]+" not found""")
         private val TEXT = Color.rgb(0xD5, 0xD9, 0xE0)
         private val DIM = Color.rgb(0x7A, 0x78, 0x76)

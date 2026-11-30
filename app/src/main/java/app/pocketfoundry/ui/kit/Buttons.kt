@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 
 enum class Arrow { NONE, LEFT, RIGHT }
 
-/** A button's face: the game's sprites once it's imported, a drawn look before. */
 open class ButtonDrawable(context: Context, tone: Tone, private val arrow: Arrow = Arrow.NONE) : PlainDrawable() {
     private val app = context.applicationContext
     protected val density = context.resources.displayMetrics.density
@@ -92,7 +91,6 @@ open class ButtonDrawable(context: Context, tone: Tone, private val arrow: Arrow
     protected open fun drawPlain(canvas: Canvas) {
         val path = outline(TIP * density)
         val lit = hovered && !pressed && enabled
-        // Grey turns orange when lit or pressed, as the game's does.
         val shown = if ((pressed || lit) && tone == Tone.GREY) Tone.ORANGE else tone
         canvas.drawPath(path, glow(shown.face, lit))
         paint.shader = null
@@ -129,20 +127,18 @@ open class ButtonDrawable(context: Context, tone: Tone, private val arrow: Arrow
                                                 (Color.blue(color) * DARKEN).toInt())
 
     companion object {
-        const val MARGIN = 3f   // dp round the face, for the glow
-        const val TIP = 12f     // dp an arrow tip sticks out
+        const val MARGIN = 3f
+        const val TIP = 12f
         private const val SIDE = 0x88000000.toInt()
         private const val SHADOW = 0xCC000000.toInt()
         private const val DARKEN = 0.82f
     }
 }
 
-/** A Factorio button. Its size includes the [ButtonDrawable.MARGIN] glow round the face. */
 open class FButton(context: Context, label: CharSequence, tone: Tone = Tone.GREY, arrow: Arrow = Arrow.NONE,
                    size: Float = 16f) : Button(context) {
     protected val bevel = ButtonDrawable(context, tone, arrow)
     var tone by bevel::tone
-    /** A dropdown's caret on its right: a list, or a picker, behind it. */
     var caret by bevel::caret
 
     init {
@@ -172,7 +168,6 @@ open class FButton(context: Context, label: CharSequence, tone: Tone = Tone.GREY
 fun button(context: Context, text: CharSequence, tone: Tone = Tone.GREY, arrow: Arrow = Arrow.NONE, size: Float = 16f,
            onClick: () -> Unit) = FButton(context, text, tone, arrow, size).apply { setOnClickListener { onClick() } }
 
-/** The game's toggle. [width]: each button's, in dp. */
 @SuppressLint("ViewConstructor")
 class Choice(context: Context, labels: List<String>, width: Int = 84, onSelect: (Int) -> Unit) : LinearLayout(context) {
     private val buttons = labels.mapIndexed { i, label ->
@@ -192,7 +187,6 @@ fun checkBox(context: Context, checked: Boolean, onChange: (Boolean) -> Unit) = 
     setOnCheckedChangeListener { _, value -> onChange(value) }
 }
 
-/** The game's checkbox; before an import, a grey button with a tick drawn on. */
 private class CheckDrawable(context: Context) : ButtonDrawable(context, Tone.GREY) {
     private val size = context.dpi(30)
     private val checked get() = android.R.attr.state_checked in state

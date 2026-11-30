@@ -27,7 +27,7 @@ class InputBridgeTest {
     }
 
     @Test fun `a fully pulled trigger is one short of the top`() {
-        // AXIS_MAX * 2 - 32768: SDL reads it back as 32766 of 32767.
+        // SDL reads it back as 32766 of 32767.
         assertEquals(32766, InputBridge.wireValue(PadAxis.LEFT_TRIGGER, AXIS_MAX))
     }
 
@@ -42,7 +42,7 @@ class InputBridgeTest {
     }
 
     @Test fun `rumble strength drops the top bit`() {
-        // Our SDL halves its 16-bit strength first, so the top bit is never set.
+        // The app's SDL halves its 16-bit strength first, so the top bit is never set.
         assertEquals(AXIS_MAX, InputBridge.rumbleStrength(rumble(0xFF, 0xFF)))
         assertEquals(0, InputBridge.rumbleStrength(rumble(0, 0x80)))
     }

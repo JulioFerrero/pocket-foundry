@@ -94,24 +94,20 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         settings.trackpadSpeed = Settings.TRACKPAD_SPEEDS[it]
     }
     private val trackpadSpeedRow by lazy { dropdownSetting("Trackpad speed", trackpadSpeed) }
-    // What a long press does depends on the controls (X with the gamepad's, Mouse & keys' as the editor's Touch has
-    // it): only its wait is set here, which Touch shows too.
     private val longPress = Dropdown(launcher, Settings.LONG_PRESSES.map(Settings::longPressName)) {
         settings.longPress = Settings.LONG_PRESSES[it]
     }
     private val editLayout = button(launcher, "Edit layout", size = 15f, onClick = launcher::editLayout)
-    // The first controller connected: a handheld's own, or the one plugged in.
     private val controllerButtons = button(launcher, "Change", size = 15f) {
         gamepads(launcher).firstOrNull()?.let { ButtonsDialog(launcher, it).show() }
     }
-    // Up by the title, out of the bar below: on a narrow phone the bar has no room for it.
+    // On a narrow phone the bar below has no room for it.
     private val credit = row(launcher) {
         add(link(launcher, "Pocket Foundry", WEBSITE, 13f))
         add(label(launcher, " ${launcher.appVersion()} · GPL-3.0 · ", 13f, Factorio.FAINT))
         add(link(launcher, "GitHub", GITHUB, 13f))
     }
     private val importAgain = button(launcher, "Import game", size = 15f, onClick = launcher::pickGame)
-    // Its name where the dropdowns beside it have theirs.
     private val driver = button(launcher, "", size = 15f) { DriverDialog(launcher).show() }.apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -119,7 +115,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setPadding(launcher.dpi(14), 0, launcher.dpi(14), 0)
     }
 
-    // As in the game's own settings: a tab for each kind, none long enough to scroll on a phone.
     private val pages = listOf(graphicsPage(), interfacePage(), controlsPage(), otherPage())
     private val pageFrame = FrameLayout(launcher).apply { pages.forEach { add(it) } }
     private val tabs = FrameTabs(launcher, listOf("Graphics", "Interface", "Controls", "Other"), Frame.SHALLOW, vertical = true, ::open)
@@ -187,8 +182,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
             gravity = Gravity.CENTER_VERTICAL
         }, controlHeight = CONTROL_HEIGHT))
 
-    /** The id is what a player quotes to have their results deleted. */
-    /** What turning them on is doing, while it is: the list comes 6 or 7 s later. */
     private fun showDriverDownloads() {
         driverDownloadsLabel.text = withNote("Driver downloads",
                                              launcher.fetching?.let { "$it…" } ?: "from GitHub, outside F-Droid's checks",
@@ -201,7 +194,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
                                           Factorio.FAINT)
     }
 
-    /** One tab's rows. Scrolls only on the smallest phones. */
     private fun page(vararg rows: View) = ScrollView(launcher).apply {
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(launcher.dpi(24))
@@ -218,7 +210,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
             add(control, controlWidth, controlHeight)
         }
 
-    /** "Overlay  Panel · FPS CPU RAM GPU", or Off. */
     private fun showOverlay() {
         val style = settings.overlayStyle
         val what = if (style == Settings.OVERLAY_OFF) "Off"
@@ -226,7 +217,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         overlayLabel.text = withNote("Overlay", what, Factorio.FAINT)
     }
 
-    /** With the room its atlases take, once Factorio has kept them. */
     private fun showFastStart() {
         val size = paths.atlasCache.length()
         fastStart.text = if (size > 0) withNote(FAST_START, "${size / 1_000_000} MB", Factorio.FAINT) else FAST_START
@@ -276,7 +266,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         val pad = gamepads(launcher).any()
         controllerButtons.isEnabled = pad
         controllerButtons.text = if (pad) "Change" else "None connected"
-        // None of those here can play, and the CPU needs the driver list (Drivers.prepare).
         driver.text = launcher.fetching?.let { "$it…" } ?: Drivers.find(launcher, Drivers.chosen(launcher))?.name
             ?: "None can play"
     }
@@ -287,11 +276,9 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         const val FULL = 0
         const val LIGHT = 1
 
-        /** 150 -> "1.5×". */
         fun speedName(percent: Int): String =
             (if (percent % 100 == 0) "${percent / 100}" else "${percent / 100.0}") + "×"
         const val FAST_START = "Fast start"
-        /** Settings.border's choices. */
         val BORDERS = listOf(0 to "Off", 10 to "Thin", 20 to "Wide")
     }
 }

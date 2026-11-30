@@ -43,14 +43,12 @@ import app.pocketfoundry.ui.kit.shown
 import java.io.File
 import java.util.WeakHashMap
 
-/** Pocket Foundry's side of Termux:X11's game activity, added from outside so that activity stays unchanged. */
 object GameScreens : Application.ActivityLifecycleCallbacks {
     private const val CONNECT_TIMEOUT_MS = 20_000L
     private const val CONNECT_POLL_MS = 250L
     private val screens = WeakHashMap<Activity, GameScreen>()
     private var resumed: Activity? = null
 
-    /** Settings' Edit layout: the game screen opens with the editor, the next time it shows. */
     fun openEditor() {
         editorRequested = true
     }
@@ -82,7 +80,6 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         watchConnection(activity)
     }
 
-    /** Termux:X11 shows "Not connected" until its screen joins the X server; screen.log says whether it did. */
     private fun watchConnection(activity: MainActivity) {
         val since = SystemClock.uptimeMillis()
         fun check() {
@@ -159,27 +156,26 @@ private class GameScreen(activity: MainActivity) {
         view.onKeyboard = { activity.lorieView.toggleKeyboardVisible() }
         if (input == Input.KEYS) {
             val keys = KeyOut { code, down ->
-                // A mouse button at the cursor, wherever it is: X takes a button's place from the pointer's.
+                // X takes a button's place from the pointer's.
                 if (KeyNames.isMouse(code)) activity.lorieView.sendMouseEvent(0f, 0f, KeyNames.button(code), down, false)
                 else activity.lorieView.sendKeyEvent(0, code, down)
             }
             view.keyOut = keys
             gestures.out = view.gestureOut
-            // A window filling the screen: the cursor leaves it as it opens and after each tap, so no tooltip of what
-            // it was on stays; the overlay steps off the window's title.
+            // In a window filling the screen, a tooltip of what the cursor was on stays, and the overlay covers the
+            // window's title.
             gestures.parkAfterTap = { view.windowOpen }
             view.onSetShown = {
                 overlay.aside = it == KeySets.WINDOW
                 if (it == KeySets.WINDOW) gestures.parkCursor()
             }
         }
-        // A real keyboard's keys are counted here, for the results: they reach X before the window.
+        // A real keyboard's keys reach X before the window.
         takeKeysFirst(activity) { event -> InputUse.key(event); pads.key(event) }
         activity.window.callback = InputRouter(activity.window.callback, view, gestures, pads::key, pads::motion, launcher,
                                                panelOpen = { view.panelOpen }, closePanel = view::closePanel)
     }
 
-    /** The overlay, its style and stats, as Settings has them now: it shows at once, no new game needed. */
     fun showOverlay(activity: MainActivity) {
         val style = settings.overlayStyle
         overlay.shown = style != Settings.OVERLAY_OFF
@@ -199,8 +195,7 @@ private class GameScreen(activity: MainActivity) {
     fun close() = pads.close()
 
     /**
-     * Termux:X11 sends keys to X before the window sees them (LorieView.dispatchKeyEventPreIme -> mLorieKeyListener),
-     * so [look] goes in front of that listener. [InputRouter] offers [look] the keys that skip it.
+     * Termux:X11 sends keys to X before the window sees them (LorieView.dispatchKeyEventPreIme -> mLorieKeyListener).
      */
     private fun takeKeysFirst(activity: MainActivity, look: (KeyEvent) -> Boolean) {
         val keys = activity.mLorieKeyListener
@@ -210,10 +205,6 @@ private class GameScreen(activity: MainActivity) {
     }
 }
 
-/**
- * Shrinks Termux:X11's view so rounded screen corners only cut the frame; the X screen follows its size. The border
- * shows the newest save's preview (or grass), blurred and darkened.
- */
 private class GameBorder(private val activity: MainActivity) {
     private val frame: FrameLayout = activity.findViewById(com.termux.x11.R.id.frame)
     private val game = activity.lorieView
@@ -279,9 +270,7 @@ private class GameBorder(private val activity: MainActivity) {
 
     companion object {
         private const val SOFT_WIDTH = 160
-        /** Half the backdrop's light. */
         private const val DIM = 0x80000000.toInt()
-        /** Pictures are read at half size: they shrink to [SOFT_WIDTH] anyway. */
         private const val SAMPLE_SIZE = 2
         private const val BLUR_RADIUS = 2
         private const val BLUR_PASSES = 2
@@ -289,6 +278,5 @@ private class GameBorder(private val activity: MainActivity) {
     }
 }
 
-/** The launcher that's already open, not one more on top of it each time the game hands back. */
 private fun toLauncher(activity: Activity) = activity.startActivity(Intent(activity, LauncherActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))

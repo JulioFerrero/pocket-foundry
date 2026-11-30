@@ -10,7 +10,6 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-/** A Linux program of the runtime, run through its glibc loader, outside Android's own libc. */
 class Program private constructor(private val process: Process, val pid: Int) {
     val isAlive get() = process.isAlive
 
@@ -18,7 +17,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
 
     fun waitFor(seconds: Long): Exit? = if (process.waitFor(seconds, TimeUnit.SECONDS)) Exit(process.exitValue()) else null
 
-    /** A program that has just exited may already be gone: then there's nothing to signal. */
+    /** A program that has just exited may already be gone. */
     fun signal(signal: Int) {
         try {
             Os.kill(pid, signal)
@@ -28,14 +27,11 @@ class Program private constructor(private val process: Process, val pid: Int) {
     }
 
     /**
-     * Not destroy() or destroyForcibly(): on Android both send SIGTERM, which a program hung in a GPU driver ignores.
+     * On Android destroy() and destroyForcibly() both send SIGTERM, which a program hung in a GPU driver ignores.
      */
     fun kill() = signal(OsConstants.SIGKILL)
 
-    /**
-     * A program's exit status: a shell's, where 129 to 192 mean a signal killed it (139: SIGSEGV). Above that it's the
-     * program's own: Factorio exits with 255 when a mod or its files stop it.
-     */
+    /** Factorio exits with 255 when a mod or its files stop it. */
     class Exit(val status: Int) {
         val signal: String? get() = (status - SIGNALLED).takeIf { it in 1..LAST_SIGNAL }?.let { SIGNALS[it] ?: "signal $it" }
         override fun toString() = signal?.let { "$status, killed by $it" } ?: "$status"
@@ -66,7 +62,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
                 put("TZ", posixTimeZone(TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000))
                 put("DISPLAY", paths.xSocket.path)
                 // A program restarting itself (Factorio after a mod change) runs the loader again with only its own
-                // arguments: our loader then runs this program, with this library path (runtime/glibc/patches).
+                // arguments.
                 put(RESTART_PROGRAM, command.first())
                 put(RESTART_LIBRARIES, libraries)
                 putAll(environment)
@@ -92,14 +88,11 @@ class Program private constructor(private val process: Process, val pid: Int) {
             return child?.name?.toInt() ?: throw IOException("Can't find the process of $needle")
         }
 
-        /**
-         * No tz database in the runtime: a fixed offset is enough for log and save times.
-         * POSIX offsets are west-positive.
-         */
+        /** No tz database in the runtime. POSIX offsets are west-positive. */
         internal fun posixTimeZone(offsetMinutes: Int): String {
             val sign = if (offsetMinutes >= 0) "-" else "+"
             val abs = Math.abs(offsetMinutes)
-            // Locale.ROOT: in some languages format() writes digits glibc can't read.
+            // In some languages format() writes digits glibc can't read.
             return "UTC%s%02d:%02d".format(Locale.ROOT, sign, abs / 60, abs % 60)
         }
     }

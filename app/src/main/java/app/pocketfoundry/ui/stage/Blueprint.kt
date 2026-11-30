@@ -12,38 +12,24 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Pocket Foundry's own drawing, from no game art: six assemblers turn a belt of plates into a belt of gears, above six
- * labs fed science from a belt running west, while two drones fly over. Welcome builds it piece by piece in under
- * five seconds; the import builds it as its [percent] grows.
- */
 class Blueprint(private val welcome: Boolean) : Drawing() {
     override val fps = 60
     var percent = 0
 
     private enum class Item { PLATE, GEAR, SCIENCE }
 
-    /** Inserters take items off a [full] belt where their hands meet it, or put them on an empty one. */
     private class Belt(val item: Item, val y: Float, val east: Boolean, val full: Boolean, val step: Int) {
         val edges = floatArrayOf(0f, y - 8, W, y - 8, 0f, y + 8, W, y + 8)
-        /** Of the [PER_SWING] items that pass while an inserter swings once, the inserter that works each, if any. */
         val workers = arrayOfNulls<Inserter>(PER_SWING)
     }
 
-    /**
-     * Its hand rests [reach] below it over the pickup (above, if negative) and swings round to drop on the other side.
-     * It works item [slot] of every [PER_SWING] on its belt, and swings in time with the belt to meet each of them.
-     */
     private class Inserter(val x: Float, val y: Float, val reach: Float, val belt: Belt, slot: Int, val step: Int) {
-        /** How far along the belt its hand is, from where the items come in. */
         val hand = if (belt.east) x - X0 else X1 - x
-        /** Where it is in its swing when the belt starts: it grabs at 0, or drops at [DROP], as its item passes. */
         val phase = (GAP * slot - hand) / SWING_LENGTH + if (belt.full) 0f else DROP
 
         init { belt.workers[slot] = this }
     }
 
-    /** Flies a cubic curve ([path]: start, two controls, end) at an even speed, [seconds] a trip, from [begin]. */
     private class Drone(path: FloatArray, val seconds: Double, val begin: Double) {
         val measure = PathMeasure(Path().apply {
             moveTo(path[0], path[1])
@@ -55,8 +41,6 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
     private val gearBelt = Belt(Item.GEAR, 12f, east = true, full = false, step = 1)
     private val scienceBelt = Belt(Item.SCIENCE, 292f, east = false, full = true, step = 2)
     private val belts = arrayOf(gearBelt, plateBelt, scienceBelt)
-    // In each column: plates into the assembler, gears out of it onto the belt above, science into the lab. The
-    // science belt comes in from the right, so its slots count the columns from there.
     private val inserters =
         Array(COLUMNS) { Inserter(columnX(it) + 24, 92f, 16f, plateBelt, SLOTS[it], assemblerStep(it) + 1) } +
         Array(COLUMNS) { Inserter(columnX(it) + 24, 28f, 16f, gearBelt, SLOTS[it], assemblerStep(it) + 2) } +
@@ -119,8 +103,6 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         canvas.restore()
     }
 
-    // Welcome starts a step every 0.1 s: its ghost fades in and out over 1.1 s, and 0.8 s in, the piece builds over
-    // 0.45 s. The import builds a piece every 2 percent, its ghost showing until then.
     private fun welcomeAt(step: Int) = 0.2 + 0.1 * step
 
     private fun built(step: Int): Float =
@@ -165,7 +147,6 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         val passing = if (belt.full) 1f else 0f
         if (worker == null) return passing
         val there = if (belt.full) along < worker.hand else along >= worker.hand
-        // Until its inserter is built, the item rides on by.
         return mix(passing, if (there) 1f else 0f, built(worker.step))
     }
 
@@ -237,7 +218,6 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         canvas.restore()
     }
 
-    /** Degrees, [c] of the way through a swing: 0 over the pickup, 180 over the drop. */
     private fun angle(c: Float) = when {
         c < 0.12f -> 0f
         c < 0.45f -> 180 * smooth((c - 0.12f) / 0.33f)
@@ -273,7 +253,7 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         canvas.save()
         canvas.translate(pos[0] + 16, pos[1] + 22)
         canvas.rotate(angle)
-        canvas.drawOval(-8f, -5f, 8f, 5f, fill(0x47000000, 1f))   // its shadow
+        canvas.drawOval(-8f, -5f, 8f, 5f, fill(0x47000000, 1f))
         canvas.restore()
         canvas.save()
         canvas.translate(pos[0], pos[1])
@@ -288,7 +268,7 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         canvas.restore()
     }
 
-    /** While loops: `step` would allocate. */
+    /** `step` would allocate. */
     private fun grid(canvas: Canvas, step: Int, alpha: Float) {
         val line = stroke(0xFF78AAE6.toInt(), alpha, 0.5f)
         var x = 0
@@ -326,38 +306,31 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         const val H = 400f
         const val LINE = 0xFFCFE3FF.toInt()
         const val AMBER = 0xFFF1A240.toInt()
-        const val BODY = 0x1A6EA0E6   // a machine's; inserters and poles have the same blue, stronger
+        const val BODY = 0x1A6EA0E6
 
-        // Belts run off both edges, X0 to X1, at a yellow belt's 1.875 tiles a second with 16 px tiles.
         const val X0 = -40f
         const val X1 = 920f
         const val LENGTH = 960
-        const val SPEED = 30.0         // px a second
-        const val GAP = 12             // px between items
+        const val SPEED = 30.0         // a yellow belt's 1.875 tiles a second with 16 px tiles
+        const val GAP = 12
         const val ARROW_GAP = 12f
-        const val PER_SWING = 8        // items that pass while an inserter swings once, there and back
-        const val SWING_LENGTH = 96f   // px of belt that passes meanwhile: GAP × PER_SWING, so 3.2 s
-        const val DROP = 0.47f         // of a swing, when the hand lets go over the drop
+        const val PER_SWING = 8
+        const val SWING_LENGTH = 96f
+        const val DROP = 0.47f
 
-        // Each column is an assembler over a lab, with a pole between each two.
         const val COLUMNS = 6
         const val COLUMN_GAP = 136f
-        const val MACHINE = 48f        // an assembler's or a lab's side
+        const val MACHINE = 48f
         const val ASSEMBLER_Y = 36f
         const val LAB_Y = 316f
         const val TOP_POLES = 60f
         const val BOTTOM_POLES = 340f
 
-        // Which of the 8 items passing per swing each column's inserter works, counting columns from where the belt
-        // comes in: all different, so no two reach for the same item, and set so each arm swings a little after the
-        // one upstream, rippling down the belt.
         val SLOTS = intArrayOf(0, 3, 6, 1, 4, 7)
 
         fun columnX(i: Int) = 56 + COLUMN_GAP * i
         fun poleX(i: Int) = columnX(i) + 92
 
-        // The build, a step at a time: the belts (steps 0-2); then column by column each assembler, its two inserters
-        // and the pole to its right (3-25); then the labs from the right, each with its inserter and pole (27-44).
         fun assemblerStep(i: Int) = 3 + 4 * i
         fun topPoleStep(i: Int) = assemblerStep(i) + 3
         fun labStep(i: Int) = 27 + 3 * (COLUMNS - 1 - i)

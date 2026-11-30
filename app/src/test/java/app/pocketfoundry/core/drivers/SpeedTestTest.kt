@@ -13,7 +13,6 @@ class SpeedTestTest {
     private val fine = 1624 to 770
     private val coarse = 812 to 385
     private fun pixels(size: Pair<Int, Int>) = size.first.toLong() * size.second
-    /** Scale to pixels, finest first, as the phone offers them. */
     private val sizes = listOf(187 to pixels(fine), 280 to pixels(1083 to 514), 374 to pixels(coarse))
 
     @Test fun `the program's lines give each size's time per frame, from the last run only`() {
@@ -37,7 +36,6 @@ class SpeedTestTest {
     }
 
     @Test fun `two sizes split a frame into a fixed part and a part per pixel`() {
-        // 4 ms whatever the size, 10 ms per million pixels.
         val measured = listOf(Measured(1000, 1000, 14.0), Measured(500, 500, 6.5))
         val model = SpeedTest.model(measured)!!
         assertEquals(4.0, model.fixedMs, 1e-9)
@@ -63,7 +61,6 @@ class SpeedTestTest {
     }
 
     @Test fun `a slower one gets the finest resolution that keeps the frame rate`() {
-        // 75 FPS needed: 13.3 ms. Default 1.25 MP: 3 + 12.5 = 15.5 ms; next 0.56 MP: 3 + 5.6 = 8.6 ms.
         val fit = SpeedTest.fit(Model(3.0, 10.0), sizes, target = 75.0)
         assertEquals(280, fit.scale)
         assertFalse(fit.light)

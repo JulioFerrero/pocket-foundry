@@ -13,7 +13,6 @@ import java.nio.ByteOrder
 class FrameCounterTest {
     @get:Rule val folder = TemporaryFolder()
 
-    /** The file as our SDL writes it (SDL_pocketfoundry.c's FrameStamp); PFF2 stops after phoneBoosts. */
     private fun stamp(frames: Int, swappedNs: Long, phoneBoosts: Int, magic: String = FrameCounter.MAGIC,
                       longestUs: Int = 0) =
         folder.newFile().apply {

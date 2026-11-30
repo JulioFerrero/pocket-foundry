@@ -9,25 +9,17 @@ import app.pocketfoundry.ui.kit.GuiSheet
 import kotlin.math.hypot
 
 
-/** Something over the game that the editor moves with the controls and their layout keeps: the FPS counter. */
 interface Movable {
-    /** Its box on screen, empty while it isn't showing. */
     fun bounds(out: RectF)
 
-    /** Puts its top-left corner at [spot] (fractions of the screen), or in its own place for null, at [scale]. */
     fun moveTo(spot: PointF?, scale: Float)
 }
 
-/**
- * The layout editor: a finger drags a control, two pinch it, and the editor's tools change the selected one. The same
- * goes for [counter], except that a second finger pinches it from anywhere: two wouldn't fit on it.
- */
+/** Two fingers wouldn't fit on [counter]. */
 class LayoutEditor(private val layout: PadLayout, private val painter: PadPainter, private val toolbar: Toolbar,
                    private val counter: Movable, private val haptic: (VibrationEffect) -> Unit) {
-    /** Mouse & keys' windows: the key picker, a key's options, a set's name. */
     var panels: KeyPanels? = null
     var active = false
-    /** Showing the list of removed controls, to add one back. */
     var adding = false
         private set
     var selected: Control? = null
@@ -41,7 +33,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
     private val bounds = RectF()
     private var counterFinger = NO_FINGER
     private var counterPinch = NO_FINGER
-    /** Where the counter's finger is from the counter's top-left corner. */
     private val grab = PointF()
     private val counterBox = RectF()
 
@@ -60,7 +51,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
             pinchStartScale = layout.counterScale
             return
         }
-        // The counter is drawn over the controls, so it comes first.
+        // The counter is drawn over the controls.
         counter.bounds(counterBox)
         if (counterFinger == NO_FINGER && counterBox.contains(x, y)) {
             counterFinger = id
@@ -75,7 +66,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
             layout.closeDrawer()
             return
         }
-        // The drawer opens as it's picked, for its keys to be picked; picked again, it shuts.
         if (control.kind is Kind.Drawer) {
             if (selected === control && layout.openDrawer === control) layout.closeDrawer() else layout.showDrawer(control)
         }
@@ -111,7 +101,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         }
         val control = drags[id] ?: return false
         if (control.inDrawer) {
-            // A drawer key stays in its cell till it's dragged off the panel, onto the screen.
             if (layout.drawerPanel.contains(x, y)) return false
             control.drawer = null
             layout.refreshShown()
@@ -137,7 +126,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         drags[id] = null
         if (dropped != null) intoDrawer(dropped)
         if (id != counterFinger && id != counterPinch) return
-        // After a pinch the finger left drags on, from where it is on the counter's new size.
+        // The pinch changed the counter's size under the finger left.
         counterFinger = if (id == counterFinger) counterPinch else counterFinger
         counterPinch = NO_FINGER
         if (counterFinger == NO_FINGER) return
@@ -145,7 +134,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         grab.set(last[counterFinger].x - counterBox.left, last[counterFinger].y - counterBox.top)
     }
 
-    /** A key let go of over the open drawer's panel goes into the drawer. */
     private fun intoDrawer(c: Control) {
         if (layout.openDrawer == null || c.inDrawer || c.kind !is Kind.Key && c.kind !is Kind.ToolKey) return
         if (drags.any { it === c } || !layout.drawerPanel.contains(layout.cx(c), layout.cy(c))) return
@@ -161,7 +149,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
 
     private fun placeCounter() = counter.moveTo(layout.counter, layout.counterScale)
 
-    /** The selected control or the counter, a step bigger or smaller. */
     private fun resize(by: Float) {
         selected?.let { it.scaleTo(it.scale + by) }
         if (!counterSelected) return
@@ -193,7 +180,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
                 releaseAll()
                 layout.save()
             }
-            else -> {}   // the play tools are ControllerView's
+            else -> {}
         }
     }
 
@@ -208,13 +195,10 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
     private fun add(c: Control) {
         adding = false
         when {
-            // The list's New key: the picker, then the key the player made, as any key added.
             c.id == NEW_KEY -> return panels?.pickKey("New key") { codes -> placeOwn(layout.addOwn(codes)) } ?: Unit
-            // A key that only brings a set.
             c.id.startsWith(SHOWS) -> return placeOwn(layout.addOwn(IntArray(0), SET_KEY_UNITS, c.shows))
         }
         c.resetPlacement()
-        // A Mouse & keys key the set doesn't have by default comes onto the screen, or into the drawer when it's open.
         c.shown = true
         c.drawer = layout.openDrawer?.id?.takeIf { c.kind is Kind.Key || c.kind is Kind.ToolKey }
         layout.refreshShown()
@@ -230,10 +214,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         haptic(ControllerView.CLICK)
     }
 
-    /**
-     * The add list: the controls the layout hasn't. Mouse & keys' has a new key first, then the keys the set hasn't,
-     * then a key to bring each other set.
-     */
     private fun addable(): List<Control> {
         val missing = layout.allControls.filter { !it.shown }
         if (!layout.keysMode) return missing
@@ -245,19 +225,16 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         }
     }
 
-    // Made once: the sprites follow a key's press by its object.
+    // The sprites follow a key's press by its object.
     private val newKey = Control(NEW_KEY, Kind.ToolKey(Tool.ADD), 0f, 0f, Keys.KEY, glyph = null, label = "",
                                  name = "New key", keyIcon = KeyIcon.PLUS)
     private val setKeys = HashMap<String, Control>()
 
-    /** In Mouse & keys' list, a key's cap: its own width up to 2u; what isn't a key, one. */
     private fun capUnits(c: Control) =
         if (c.kind is Kind.Key || c.kind is Kind.ToolKey || c.kind is Kind.Drawer) c.units.coerceIn(1f, 2f) else 1f
 
-    /** Beside a key in Mouse & keys' list: what it does, when its cap doesn't say (Undo by Ctrl+Z; nothing by 5). */
     private fun note(c: Control) = c.name.takeIf { layout.captioned(c) }.orEmpty()
 
-    /** A pad control's button, its name on it; a key's cap and what it does. [h]: a toolbar key's size. */
     private fun itemWidth(c: Control, h: Float): Float {
         if (!layout.keysMode) return maxOf(h * 1.1f, painter.textWidth(c.name, h * KEY_TEXT) + h * 0.7f)
         val note = note(c)
@@ -275,7 +252,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
             else { rows.last() += i; used += gap + w }
         }
         val rects = List(controls.size) { RectF() }
-        // Out from the toolbar: under it at the top, over it at the bottom (Mouse & keys').
         val under = toolbar.top < layout.height / 2f
         rows.forEachIndexed { row, keys ->
             var left = layout.width / 2f - (keys.sumOf { widths[it].toDouble() }.toFloat() + gap * (keys.size - 1)) / 2f
@@ -292,7 +268,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         val s = toolbar.size
         bounds.set(rects.minOf { it.left }, rects.first().top, rects.maxOf { it.right }, rects.last().bottom)
         if (layout.keysMode) {
-            // The keys as they'll be, on the glass.
             bounds.inset(-s * 0.3f, -s * 0.18f)
             painter.glass.draw(canvas, bounds)
             val r = OFFER_CAP * s
@@ -313,10 +288,6 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         }
     }
 
-    /**
-     * Mouse & keys' sets, as chips: the editor works on the one picked; the player's own, picked again, opens its name.
-     * The last chip, +, makes a new set.
-     */
     fun drawSets(canvas: Canvas) {
         if (!layout.keysMode) return
         val sets = layout.setKeys
@@ -366,17 +337,13 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
 
     private companion object {
         const val SCALE_STEP = 0.1f
-        /** The add list's words, of a button's height: a pad control's name, and what a key does beside its cap. */
         const val KEY_TEXT = 0.42f
         const val NOTE_TEXT = 0.34f
         const val NOTE_GAP = 0.1f
-        /** An offered key's cap's half height, of a toolbar key's size. */
         const val OFFER_CAP = 0.46f
-        /** The add list's own entries: New key, and a key that brings a set ("shows:" and the set's key). */
         const val NEW_KEY = "new"
         const val SHOWS = "shows:"
         const val NEW_SET = "+"
-        /** A key that brings a set has its name on it: wider than a letter's. */
         const val SET_KEY_UNITS = 2f
         const val NO_FINGER = -1
     }

@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""needed.py DIRS FILE...: prints "name path" for every shared library the FILEs need, directly or through each other,
-as a loader searching DIRS (colon-separated, in order) finds it. What ldd says, without running the files, so it works
-for arm64 files on any machine. Exits 1, naming them, if some aren't in DIRS."""
+"""What ldd says, without running the files, so it works for arm64 files on any machine."""
 import os
 import re
 import subprocess

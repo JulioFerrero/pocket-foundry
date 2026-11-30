@@ -11,22 +11,17 @@ import app.pocketfoundry.core.controller.VirtualPad.Source.GAMEPAD
 import app.pocketfoundry.core.system.mainHandler
 import kotlin.math.abs
 
-/**
- * No dead zone here: the game applies its own. A pad is in the player's hands ([onInUse]) from first use until the
- * last one is unplugged.
- */
+/** The game applies its own dead zone. */
 class Gamepads(private val context: Context, private val onHome: () -> Unit,
                private val onInUse: (Boolean) -> Unit) : InputManager.InputDeviceListener {
     private val input = context.getSystemService(InputManager::class.java)
     private val buttons = ButtonMap(context)
     private var inUse = false
     private var hat = 0
-    /** The gamepad whose sticks and hat [motion] is reading. */
     private var moving: InputDevice? = null
 
     init {
         input.registerInputDeviceListener(this, mainHandler)
-        // A handheld's own controls are in hand from the start.
         if (gamepads(context).any { !it.isExternal }) inHand()
     }
 
@@ -39,7 +34,7 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
             return true
         }
         target.trigger?.let { trigger ->
-            // An analog trigger also sends an axis: its own key only stands in when there is none.
+            // An analog trigger sends both its key and an axis.
             val analog = when (event.keyCode) {
                 KeyEvent.KEYCODE_BUTTON_L2 -> analogLeft(device)
                 KeyEvent.KEYCODE_BUTTON_R2 -> analogRight(device)
@@ -67,7 +62,7 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         tilt(PadAxis.LEFT_Y, event.getAxisValue(MotionEvent.AXIS_Y))
         tilt(PadAxis.RIGHT_X, event.getAxisValue(if (rightStickOnZ) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX))
         tilt(PadAxis.RIGHT_Y, event.getAxisValue(if (rightStickOnZ) MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY))
-        // A trigger without an analog axis is driven by its key: a zero here would release it.
+        // A trigger without an analog axis reads as zero.
         if (analogLeft(device)) tilt(PadAxis.LEFT_TRIGGER, maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
                                                                  event.getAxisValue(MotionEvent.AXIS_BRAKE)))
         if (analogRight(device)) tilt(PadAxis.RIGHT_TRIGGER, maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
@@ -95,7 +90,6 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         onInUse(false)
     }
 
-    /** A button of [device] pressed: counted for the results (InputUse), and the pad steps aside. */
     private fun used(device: InputDevice) {
         InputUse.count(InputUse.With.GAMEPAD, device)
         inHand()
@@ -128,8 +122,8 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
 }
 
 /**
- * Needs gamepad buttons, not just joystick axes (some phones have those built in). A built-in one also needs
- * sticks: some fingerprint sensors claim gamepad buttons (uinput-fortsense, uinput-xiaomi).
+ * Some phones have built-in joystick axes, and some fingerprint sensors claim gamepad buttons (uinput-fortsense,
+ * uinput-xiaomi).
  */
 fun isGamepad(device: InputDevice) =
     !device.isVirtual && device.supportsSource(InputDevice.SOURCE_GAMEPAD) && (device.isExternal || hasSticks(device))
@@ -146,7 +140,6 @@ fun gamepadVibrator(context: Context): Vibrator? = gamepads(context)
     .map { if (Build.VERSION.SDK_INT >= 31) it.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") it.vibrator }
     .firstOrNull { it.hasVibrator() }
 
-/** A keyboard connected at game start, with no gamepad, puts Factorio in keyboard-and-mouse mode (see Session). */
 fun keyboardConnected(context: Context) = devices(context).any {
     !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
 }

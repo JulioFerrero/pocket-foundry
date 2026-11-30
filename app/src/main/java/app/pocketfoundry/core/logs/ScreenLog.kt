@@ -12,19 +12,9 @@ import java.io.FileInputStream
 import java.util.Locale
 import kotlin.concurrent.thread
 
-/**
- * How a game or a driver check goes, from the app's side, in logs/screen.log: the X server, the game screen joining
- * it, memory warnings, and the frame lines of Detailed logs. Termux:X11 logs the screen's side only to logcat, and
- * reading logcat from the app can pop up a system dialog.
- */
+/** Termux:X11 logs the screen's side only to logcat, and reading logcat from the app can pop up a system dialog. */
 object ScreenLog {
-    /**
-     * The lines our Termux:X11 patches write for it (third_party/patches/termux-x11): the screen's buffers (0010) on
-     * the app's stderr, and with Detailed logs what it draws (0011, the app's stderr) and the frames it's sent (0011,
-     * the X server's output).
-     */
     internal val SCREEN_LINES = listOf("buffer ", "screen: ", "frames: ")
-    /** Enough of a trace to see where, without a long chain of causes filling the Logs. */
     private const val CRASH_LINES = 30
 
     private var file: File? = null
@@ -34,7 +24,6 @@ object ScreenLog {
 
     fun isScreenLine(line: String) = SCREEN_LINES.any(line::startsWith)
 
-    /** At the app's start: the screen's lines on its stderr come here from then on. */
     fun install() {
         try {
             val (read, write) = Os.pipe()
@@ -61,16 +50,11 @@ object ScreenLog {
         write(file, sinceStart(), line)
     }
 
-    /**
-     * At the app's next start, to the last game's log (LastRun): [seconds] after the game began, where known. Not once
-     * a new game has its own.
-     */
     @Synchronized
     fun addAfterDeath(paths: Paths, seconds: Double?, line: String) {
         if (file == null) write(paths.screenLog, seconds, line)
     }
 
-    /** The app's own crash, as it goes: to this game's log, or the last game's outside one. */
     @Synchronized
     fun crash(paths: Paths, thread: Thread, error: Throwable) {
         val trace = error.stackTraceToString().lines().map { it.trim() }.filter { it.isNotEmpty() }.take(CRASH_LINES)
@@ -89,7 +73,6 @@ object ScreenLog {
         }
     }
 
-    /** Before a game, the driver it gets, when the driver check moved on to another. */
     fun playing(driver: String) {
         this.driver = driver
     }

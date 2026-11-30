@@ -5,28 +5,17 @@ import app.pocketfoundry.core.game.FrameRate
 import app.pocketfoundry.core.logs.MemoryWatch
 import java.io.File
 
-/** Where the overlay's rows come from: the game (StatsSampler), or an example of it (Settings' Overlay dialog). */
 interface StatsSource {
-    /** Which stats, in the order shown. */
     var stats: List<Stat>
 
-    /** Reads every stat shown, at [nowNs] (System.nanoTime). */
     fun tick(nowNs: Long)
 
-    /** The stats shown, as drawn. */
     fun rows(): List<StatsSampler.Row>
 }
 
-/**
- * The overlay's numbers: every [FrameRate.TICK_MS] its [stats] are read, each from its own source, and the last ten
- * seconds of each kept for its graph. A source that can't say gives null, and its row shows "—": no game yet, or a phone
- * or driver that keeps it to itself. A stat the player picked always has its row.
- */
 class StatsSampler(
     private val frames: FrameCounter,
-    /** The game's process, or null while there's none. */
     private val gamePid: () -> Int?,
-    /** The battery's temperature (batteryTemperature), asked only every few seconds. */
     private val temperature: () -> Float?,
     private val gpuLoad: GpuLoad? = GpuLoad.find(),
     private val cpu: CpuUse = CpuUse.ofThisPhone(),
@@ -35,16 +24,10 @@ class StatsSampler(
 ) : StatsSource {
     override var stats: List<Stat> = Stat.DEFAULT
 
-    /**
-     * A stat as the overlay draws it: [value] null for none yet, [top] its graph's ceiling. [detail]: the phone's memory
-     * left, for RAM. [bars]: one a core, 0 to 1, for CORES and CLOCK, in [groups] (each core's cluster). [clusters]:
-     * CLOCK's, each one's speed now and its highest.
-     */
     class Row(val stat: Stat, val value: Float?, val history: FloatArray, val top: Float, val worrying: Boolean,
               val detail: String? = null, val bars: FloatArray? = null, val groups: IntArray? = null,
               val clusters: List<Cluster>? = null)
 
-    /** Cores that share a clock: how many, the fastest of them now and their highest, in GHz. */
     class Cluster(val cores: Int, val ghz: Float, val maxGhz: Float)
 
     private val rate = FrameRate()
@@ -70,7 +53,7 @@ class StatsSampler(
             phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
         }
         if (Stat.TEMP in stats && ticks % EVERY_FOUR_SECONDS == 0L) lastTemperature = temperature()
-        // Every thread's file, about a second apart: a few milliseconds' reading for a game's hundred threads.
+        // Reading every thread's file takes a few milliseconds for a game's hundred threads.
         if (Stat.CORES in stats && ticks % EVERY_SECOND == 0L) loads = pid?.let { coreLoad.add(CoreLoad.read(it), nowNs) }
         if (Stat.CLOCK in stats) clocks = cores.clocks()
         for (stat in stats) {
@@ -110,7 +93,6 @@ class StatsSampler(
             clusters = if (stat == Stat.CLOCK) clusters() else null)
     }
 
-    /** Each cluster's speed now, from its fastest core, and its highest; null before the clocks are read. */
     private fun clusters(): List<Cluster>? {
         val now = clocks ?: return null
         return (0..(cores.clusters.maxOrNull() ?: -1)).map { cluster ->
@@ -130,7 +112,6 @@ class StatsSampler(
     private fun readStat(pid: Int) = runCatching { CpuUse.ticks(File("/proc/$pid/stat").readText()) }.getOrNull()
 
     private companion object {
-        /** A frame older than this: the game isn't drawing, and its last second's longest frame is old news. */
         const val STALE_NS = 1_500_000_000L
         const val EVERY_SECOND = 4L
         /** The battery's temperature moves slowly, and asking takes a binder call. */

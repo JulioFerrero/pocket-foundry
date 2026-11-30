@@ -1,8 +1,6 @@
-// Loops, one on each of the given cores, at Linux's idle priority (SCHED_IDLE): they run only while their core has
-// nothing else to, so they take no time from the game, but the core looks busy, so the phone keeps its clock up and
-// never puts it to sleep between the game's short turns of work (app/.../core/game/CpuBoost.kt). Each waits in WFE,
-// which stops the core's clock until an event (the kernel's event stream sends one every 100 us, and an interrupt
-// does too): the same frame rate as spinning, 5 to 7 °C cooler on a Xiaomi 12T.
+// A core that isn't busy has its clock lowered and is put to sleep between the game's short turns of work. WFE stops
+// the core's clock until an event (the kernel's event stream sends one every 100 us, and an interrupt does too): the
+// same frame rate as spinning, 5 to 7 °C cooler on a Xiaomi 12T.
 #define _GNU_SOURCE
 #include <jni.h>
 #include <pthread.h>
@@ -33,7 +31,7 @@ static void *spin(void *arg) {
     struct sched_param param = { 0 };
     CPU_ZERO(&set);
     CPU_SET(core->cpu, &set);
-    // Either one refused, the loop would take the game's time or the wrong core's: none then.
+    // Either one refused, the loop would take the game's time or the wrong core's.
     if (sched_setaffinity(0, sizeof set, &set) != 0 || sched_setscheduler(0, SCHED_IDLE, &param) != 0) return NULL;
     while (!atomic_load_explicit(&core->busy->stop, memory_order_relaxed)) {
         __asm__ volatile("wfe");

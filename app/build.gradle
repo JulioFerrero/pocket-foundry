@@ -4,42 +4,38 @@ apply from: '../third_party/termux-x11/lorie/version.gradle'
 android {
     namespace 'app.pocketfoundry'
     compileSdk 36
-    ndkVersion termuxX11NdkVersion   // :lorie's, so one NDK builds both
+    ndkVersion termuxX11NdkVersion
 
     defaultConfig {
-        // From 0.9, after pocketfoundry.dev. The code keeps its app.pocketfoundry packages.
         applicationId 'dev.pocketfoundry'
         minSdk 29
         targetSdk 34
-        versionCode project.versionCode.toInteger()   // both in gradle.properties
+        versionCode project.versionCode.toInteger()
         versionName project.versionName
         ndk { abiFilters 'arm64-v8a' }
     }
 
     externalNativeBuild.cmake.path 'src/main/cpp/CMakeLists.txt'
 
-    // Extracted native libraries are the only files an app may exec on Android 10+; the glibc loader is one.
+    // Extracted native libraries are the only files an app may exec on Android 10+.
     packaging.jniLibs.useLegacyPackaging true
-    // The code compressed: 0.8 MB less to download, for a copy Android unpacks when it installs the app.
+    // Compressed code is 0.8 MB less to download, and Android unpacks a copy when it installs the app.
     packaging.dex.useLegacyPackaging true
-    // The app is in English: the libraries' translations of their own strings would only take room.
     androidResources.localeFilters += ['en']
     // commons-compress brings commons-codec, whose classes R8 drops, but not its phonetic rules (0.1 MB of text).
     packaging.resources.excludes += 'org/apache/commons/codec/**'
 
-    // Built by runtime/build.sh.
     sourceSets.main {
         assets.srcDirs += '../runtime/out/apk/assets'
         jniLibs.srcDirs += '../runtime/out/apk/jniLibs'
     }
-    // Betas (0.9-beta.1) wear the icon on a blueprint, releases over the fire: both install as the same app.
     if (project.versionName.contains('-beta')) {
         sourceSets.debug.res.srcDirs += 'src/beta/res'
         sourceSets.release.res.srcDirs += 'src/beta/res'
     }
 
-    // The release key signs debug builds too, so either installs over the other and the imported game stays.
-    // Its paths start at the repo root, as in tools/release.sh.
+    // A debug build installs over a release one, keeping the imported game, only with the same key.
+    // tools/release.sh reads the same paths from the repo root.
     def signing = rootProject.file(System.getenv('POCKETFOUNDRY_SIGNING') ?: '../pocketfoundry-keys/keystore.properties')
     if (signing.exists()) {
         def key = new Properties()
@@ -58,7 +54,6 @@ android {
         }
     }
 
-    // R8 drops the unused parts of the libraries, most of their code.
     buildTypes.release {
         minifyEnabled true
         shrinkResources true

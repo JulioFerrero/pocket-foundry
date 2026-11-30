@@ -65,15 +65,13 @@ import app.pocketfoundry.ui.kit.shown
 import java.io.File
 import java.util.Locale
 
-/** Its screens and their dialogs call back into it. In a game, Home is the pause menu. */
 class LauncherActivity : Activity() {
     private val paths by lazy { Paths(this) }
     private val settings by lazy { Settings(this) }
     val host = DialogHost(this, onClosed = { refresh() })
-    /** While Settings waits for a controller's button to set (ButtonsDialog): it sees the keys first. */
     var keyCapture: ((KeyEvent) -> Boolean)? = null
     private val buttons by lazy { ButtonMap(this) }
-    // Only while on screen: onStop frees its sprites for the game.
+    // The game needs the memory its sprites hold.
     private var stage: Stage? = null
     private val stageHolder by lazy { FrameLayout(this) }
 
@@ -84,12 +82,8 @@ class LauncherActivity : Activity() {
     private val settingsScreen by lazy { SettingsScreen(this) }
     private var focusedFor: Pair<View, Boolean>? = null
     private var importingNow = false
-    /** The start screen shows: the app's start, or a driver downloading before a game. */
     private var loading = false
-    /**
-     * What getting the driver list and this phone's driver is doing, while it is: Settings and the Driver dialog
-     * show it, as they hide the start screen that says it too. Downloads turned on there showed nothing for 6 or 7 s.
-     */
+    // Settings and the Driver dialog hide the start screen: downloads turned on there showed nothing for 6 or 7 s.
     var fetching: String? = null
         private set
     private var settingsOpen = false
@@ -163,10 +157,6 @@ class LauncherActivity : Activity() {
         super.onPause()
     }
 
-    /**
-     * A controller's button the player moved does here what it now does in the game, in the launcher's terms: A
-     * selects, B goes back, the D-pad moves. Android's own buttons go Android's way (its A selects, its B goes back).
-     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (keyCapture?.invoke(event) == true) return true
         val device = event.device
@@ -206,14 +196,12 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** What the app changed by itself for the next game, once it's back here with no game and nothing under way. */
     private fun showChanges() {
         if (Session.inGame || busy != null || host.isOpen) return
         AutoChanges.pending(this)?.let { ChangesDialog(this, it).show() }
     }
 
     private fun showScreen(version: String?, inGame: Boolean) {
-        // Settings stays up while the driver list it turned on comes: its rows say how far along (fetching).
         val loading = loading && !settingsOpen
         val screen = when {
             loading -> startScreen.view
@@ -225,12 +213,10 @@ class LauncherActivity : Activity() {
         for (view in listOf(startScreen.view, welcome.view, importing.view, home.view, settingsScreen.view)) {
             view.shown = view === screen
         }
-        // Home and the pause menu are one view with different first buttons (Continue, Resume), so either change
-        // moves focus.
+        // Home and the pause menu are one view with different first buttons (Continue, Resume).
         if (screen to inGame != focusedFor) {
             if (screen !== focusedFor?.first) Dropdown.dismissOpen()
             focusedFor = screen to inGame
-            // Touch mode shows no focus, so only a controller sees this.
             if (!host.isOpen) if (screen === welcome.view) welcome.focus() else screen.requestFocus()
         }
         when {
@@ -249,10 +235,6 @@ class LauncherActivity : Activity() {
         refresh()
     }
 
-    /**
-     * Settings' Edit layout, for the controls chosen there: in the game with its editor open when one runs with them,
-     * Home under it for when the game closes; otherwise the editor on its own (LayoutActivity).
-     */
     fun editLayout() {
         if (!Session.live || (Session.input == Input.KEYS) != (settings.controls == Settings.KEYS)) {
             startActivity(Intent(this, LayoutActivity::class.java))
@@ -268,7 +250,7 @@ class LauncherActivity : Activity() {
         pick(PICK_FILES, mimeTypes, multiple)
     }
 
-    // Its own code, not a callback: Android may recreate the activity while the picker is open.
+    // Android may recreate the activity while the picker is open.
     fun pickGame() = pick(PICK_GAME)
 
     private fun pick(requestCode: Int, mimeTypes: List<String> = emptyList(), multiple: Boolean = false) {
@@ -308,17 +290,11 @@ class LauncherActivity : Activity() {
 
     fun showGame() = startActivity(Intent(this, MainActivity::class.java))
 
-    /** Once per launch: the drivers ready (fetchDrivers), then a question still open, one at a time. */
     private fun startUp() {
         started = true
         fetchDrivers { if (!Session.inGame && !host.isOpen) nextQuestion() }
     }
 
-    /**
-     * On the start screen: with downloads on, the newest driver list, then the driver for this phone, downloaded and
-     * checked where it hasn't been, or the next in line where it can't play (Session.setUpDriver). Offline, the game's
-     * start tries again.
-     */
     private fun fetchDrivers(onStep: (String, Float) -> Unit = { _, _ -> }, then: () -> Unit) {
         loading = true
         val show = { text: String, done: Float ->
@@ -345,18 +321,13 @@ class LauncherActivity : Activity() {
 
     private fun finding() = "Finding the driver for your ${Gpu.name ?: "GPU"}"
 
-    /** Driver downloads once the game is here, sharing results once a game has run, else the old app's saves. */
     private fun nextQuestion() {
         if (GameImport.installedVersion(this) != null && settings.driverDownloads == Settings.ASK) askDriverDownloads()
         else if (settings.played && settings.shareResults == Settings.ASK) askShareResults()
         else offerOldSaves()
     }
 
-    /**
-     * Once, after the first game: whether each game's results go to Pocket Foundry's report server (GameResults).
-     * Off until the player says yes, and saying no is as easy: what F-Droid asks of anything that sends data.
-     * Settings changes the answer.
-     */
+    // F-Droid asks that anything that sends data is off until the player says yes, and saying no is as easy.
     private fun askShareResults() {
         val share = button(this, "Share", Tone.GREEN) {
             settings.shareResults = Settings.ON
@@ -374,8 +345,8 @@ class LauncherActivity : Activity() {
     }
 
     /**
-     * Before any driver download, what F-Droid asks of code from elsewhere: they come from pocket-foundry-drivers,
-     * outside its checks, and saying no is as easy as yes. Settings changes the answer.
+     * F-Droid asks before code from elsewhere, and saying no is as easy as yes: drivers come from
+     * pocket-foundry-drivers, outside its checks.
      */
     private fun askDriverDownloads() {
         val download = button(this, "Download", Tone.GREEN, Arrow.RIGHT) {
@@ -395,18 +366,13 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** From the question, Settings or the Driver screen: the driver list and this GPU's driver, now. */
-    /** [onStep]: what it's doing and how far along, as it goes. */
     fun turnOnDriverDownloads(onStep: (String, Float) -> Unit = { _, _ -> }, then: () -> Unit = {}) {
         settings.driverDownloads = Settings.ON
         fetchDrivers(onStep, then)
     }
 
-    /**
-     * 0.9 is a new app to Android (OldApp): once per launch until it's done, the saves, mods and config of the one
-     * before. 0.8.18 hands its folder over; an older one is picked in Android's folder picker, where both apps'
-     * folders are called Pocket Foundry.
-     */
+    // 0.9 is a new app to Android. Only 0.8.18 hands its folder over; in Android's folder picker both apps' folders
+    // are called Pocket Foundry.
     private fun offerOldSaves() {
         if (settings.oldSavesBrought || !OldApp.installed(this)) return
         val sends = OldApp.sends(this)
@@ -453,7 +419,6 @@ class LauncherActivity : Activity() {
 
     private fun step(text: String, done: Float) = runOnUiThread { startScreen.show(text, done) }
 
-    /** Before a game, its driver downloading or being checked: on the start screen too. */
     private fun progress(text: String, done: Float) = runOnUiThread {
         startScreen.show(text, done)
         if (!loading) {
@@ -462,7 +427,6 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** [memoryChecked]: the player saw the memory warning and chose to start anyway. */
     fun play(save: File?, memoryChecked: Boolean = false) {
         if (askForNotifications(then = { play(save, memoryChecked) })) return
         if (!memoryChecked && warnShortOfMemory(save, then = { play(save, memoryChecked = true) })) return
@@ -479,39 +443,25 @@ class LauncherActivity : Activity() {
             try {
                 start(args)
             } catch (e: Session.NoOpenGL) {
-                // Passed over now, and no longer chosen: the next driver in line, downloaded first if it has to be.
                 start(args)
             }
         }) { result ->
             busy = null
-            loading = false   // a driver that didn't download
-            // Logs keeps the whole of it: Home has room for two lines.
+            loading = false
             result.onFailure { error = it.message ?: "Factorio didn't start. See Logs."; ScreenLog.add("didn't start: $it") }
             refresh()
             if (result.isSuccess) showGame()
         }
     }
 
-    /** Off the main thread: the game, once its driver is downloaded and checked, if it has to be. */
     private fun start(args: List<String>) {
-        // The first start after an update unpacks the runtime.
         if (!Runtime.isInstalled(this)) runOnUiThread { busy = "Getting ready…"; refresh() }
         Session.start(this, args, ::progress)
     }
 
-    /**
-     * Short of the memory loading [save] takes (MemoryNeed), or closed for memory last time: says so before starting,
-     * as Android would close the game halfway through loading without a word. Back stays in the launcher. debug.env's
-     * app.memory_warning=always shows it whatever the numbers, to read them on a phone with room.
-     */
-    /**
-     * Once for each save and sprite quality, so a phone that plays it anyway isn't asked before every game; every time
-     * after Android closed the last one for memory. Low, where it'd fit better, is a button away.
-     */
     private fun warnShortOfMemory(save: File?, then: () -> Unit): Boolean {
         val sprites = Drivers.nextSprites(this)
         val check = MemoryNeed.check(this, save, sprites)
-        // Not where the app already lowered the sprites for it: the check counts the new ones.
         val closedLastTime = Session.lastGame?.let { it.outOfMemory && !it.spritesLowered } == true
         val always = DebugEnv.read(this, "app")["memory_warning"] == "always"
         if (!closedLastTime && !always && (!check.short || MemoryNeed.warned(this, save, sprites))) return false
@@ -520,7 +470,6 @@ class LauncherActivity : Activity() {
             host.close()
             then()
         }
-        // The player's own choice, as in Settings: it's theirs to change back.
         val low = if (sprites == Settings.LOW || check.mapHeavy) null else button(this, "Lower to Low", tone = Tone.GREEN) {
             Settings(this).apply {
                 spriteQuality = Settings.LOW
@@ -550,7 +499,6 @@ class LauncherActivity : Activity() {
 
     private fun megabytes(mb: Long) = if (mb < 1024) "$mb MB" else "%.1f GB".format(Locale.ROOT, mb / 1024.0)
 
-    /** The session's notification carries Quit, so it's worth asking for. */
     private fun askForNotifications(then: () -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < 33) return false
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return false
@@ -567,14 +515,12 @@ class LauncherActivity : Activity() {
     }
 
     private companion object {
-        /** Settings' window at most, in dp: its rows keep their labels near their controls. */
         const val SETTINGS_WIDTH = 660
         const val PICK_FILES = 1
         const val ASK_NOTIFICATIONS = 2
         const val PICK_GAME = 3
         const val PICK_OLD_APP = 4
         var checked = false
-        /** The start screen's steps ran: once per launch. */
         var started = false
     }
 }

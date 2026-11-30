@@ -9,10 +9,8 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 
 /**
- * Games that ended with the app gone. Short of memory, Android's low-memory killer closes the app, the only process of
- * ours it knows, and the game goes with it: neither can log a word. A game still open at the app's next start ended
- * like that, and Android 11 and later keep why (ActivityManager.getHistoricalProcessExitReasons): it goes at the end of
- * that game's screen.log with the last memory MemoryWatch read, and to Home and the report as Session.lastGame.
+ * Short of memory, Android's low-memory killer closes the app, the only process of the two it knows, and the game goes
+ * with it: neither can log a word.
  */
 object LastRun {
     private const val OPENED = "gameOpened"
@@ -20,33 +18,25 @@ object LastRun {
     private const val LAUNCHED = "gameLaunched"
     private const val QUIT = "gameQuit"
 
-    /** A game's start, before its driver is set up: [driver] as chosen. */
     fun opened(context: Context, paths: Paths, driver: String) {
         paths.lastMemory.delete()
         Settings.prefs(context).edit().putLong(OPENED, System.currentTimeMillis()).putString(DRIVER, driver)
             .putBoolean(LAUNCHED, false).remove(QUIT).commit()
     }
 
-    /** The player swiped the game away: if the app goes before the game ends, that was their quit, not a failure. */
     fun quit(context: Context) {
         Settings.prefs(context).edit().putBoolean(QUIT, true).commit()
     }
 
-    /** Factorio started, on [driver]: game.log is this game's. */
     fun launched(context: Context, driver: String) {
         Settings.prefs(context).edit().putString(DRIVER, driver).putBoolean(LAUNCHED, true).commit()
     }
 
-    /** It ended with the app still here, which said how. */
     fun closed(context: Context) {
         Settings.prefs(context).edit().remove(OPENED).remove(DRIVER).remove(LAUNCHED).remove(QUIT).apply()
     }
 
-    /**
-     * At the app's start, off the main thread: the game the app died in, if it did, said at the end of its screen.log.
-     * Returns how it ended, for Home and the report, or null when it wasn't a failure: a force stop, an update, or a
-     * game the player swiped away (quit), which some phones' cleaners follow by killing the app.
-     */
+    /** Some phones' cleaners kill the app after a game is swiped away. */
     fun check(context: Context): Session.Ending? {
         val prefs = Settings.prefs(context)
         val opened = prefs.getLong(OPENED, 0L).takeIf { it > 0 } ?: return null
@@ -61,7 +51,6 @@ object LastRun {
         val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
         val settings = Settings(context)
         val lowered = if (ended != null) lowerSprites(exit, stage, settings.spriteQuality) else null
-        // The player sees it, with why (AutoChanges).
         if (lowered != null) AutoChanges.around(context, { ended }) { settings.spriteQuality = lowered }
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
@@ -74,22 +63,19 @@ object LastRun {
     }
 
     /**
-     * Android closed the app, the game with it: for memory, or without saying, as a phone that doesn't report its memory
-     * kills does, or its maker's own killer. The sprites a step lower (GameEnding.lowerSprites), or null. Its own crash
-     * isn't memory.
+     * A phone that doesn't report its memory kills, or its maker's own killer, closes the app without saying it was for
+     * memory.
      */
     internal fun lowerSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: String) =
         GameEnding.lowerSprites(sprites, stage, forMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
                                 maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
 
-    /** What Android kept of the app's last end: none before Android 11. [rssKb]: the app's own memory then. */
     internal class Exit(val reason: Int, val status: Int, val description: String?, val rssKb: Long,
                         val importance: Int, val timestamp: Long, val lowMemoryKillsReported: Boolean)
 
     /**
-     * The app's last end after [since]. Android writes it as UNKNOWN when the process goes and fills in the signal a
-     * moment later, by which time it may have started the app again (a vivo X200 Ultra, within a second): so an
-     * UNKNOWN is asked again for a few seconds.
+     * Android writes an exit as UNKNOWN when the process goes and fills in the signal a moment later, by which time it
+     * may have started the app again (a vivo X200 Ultra, within a second).
      */
     private fun lastExit(context: Context, since: Long): Exit? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
@@ -109,10 +95,6 @@ object LastRun {
         }
     }
 
-    /**
-     * For screen.log, Android's own words: "the app ended (Android: LOW_MEMORY, "lmk"; app 310 MB, importance 125) ·
-     * last memory: game 3215 MB, phone free 412 MB".
-     */
     internal fun line(exit: Exit?, sdk: Int, memory: String?): String {
         val what = when {
             exit != null -> {
@@ -120,7 +102,7 @@ object LastRun {
                 val note = exit.description?.takeIf { it.isNotBlank() }?.let { ", \"$it\"" } ?: ""
                 val unreported = if (!exit.lowMemoryKillsReported && exit.reason in MAYBE_MEMORY)
                     "; this phone doesn't report low-memory kills" else ""
-                // Android doesn't always fill in the app's memory: 0 then.
+                // Android doesn't always fill in the app's memory.
                 val app = exit.rssKb.takeIf { it > 0 }?.let { "app ${it / 1024} MB, " } ?: ""
                 "the app ended (Android: ${REASONS[exit.reason] ?: "reason ${exit.reason}"}$status$note; " +
                     "${app}importance ${exit.importance}$unreported)"
@@ -131,10 +113,6 @@ object LastRun {
         return what + (memory?.let { " · last memory: $it" } ?: "")
     }
 
-    /**
-     * For Home and the report: "The phone ran out of memory loading sprites: Android closed the app." Null for a stop
-     * the player or Android's settings asked for, or an update.
-     */
     internal fun sentence(exit: Exit?, sdk: Int, stage: GameEnding.Stage?): String? {
         val time = stage?.words ?: "before the game started"
         if (exit == null) return "The app closed $time" +
@@ -160,7 +138,7 @@ object LastRun {
     private const val SETTLE_MS = 5_000L
     private const val SETTLE_POLL_MS = 250L
     private val SIGNALS = mapOf(6 to "SIGABRT", 7 to "SIGBUS", 9 to "SIGKILL", 11 to "SIGSEGV", 15 to "SIGTERM")
-    /** What a low-memory kill shows as where the phone doesn't report them. */
+    /** Where the phone doesn't report low-memory kills, they show as one of these. */
     private val MAYBE_MEMORY = setOf(ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_OTHER,
                                      ApplicationExitInfo.REASON_UNKNOWN)
     private val REASONS = mapOf(

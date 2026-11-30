@@ -20,7 +20,6 @@ import app.pocketfoundry.core.system.background
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/** The launcher's animated backdrop, behind its panels. */
 @SuppressLint("ViewConstructor")
 class Stage(context: Context, private val paths: Paths) : View(context), Choreographer.FrameCallback {
     enum class Scene { WELCOME, IMPORT, FACTORY }
@@ -64,7 +63,6 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    /** [dim] and [saturate] are factors: 1 is as drawn. */
     fun show(scene: Scene, dim: Float = 1f, saturate: Float = 1f) {
         wanted = Wanted(scene, dim, saturate)
         val drawing = when (scene) {
@@ -104,7 +102,6 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
         Choreographer.getInstance().postFrameCallback(this)
     }
 
-    /** Final: the stage can't be used after. */
     fun release() {
         released = true
         pause()
@@ -121,7 +118,7 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
                 loaded?.release()
                 return@background
             }
-            // No sprites (no game, or a version that moved them): the blueprint will do.
+            // No game, or a game version that moved the sprites.
             factory = loaded ?: welcome
             wanted?.let { if (it.scene == Scene.FACTORY) show(it.scene, it.dim, it.saturate) }
         }
@@ -137,7 +134,7 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
         super.onDetachedFromWindow()
     }
 
-    // Both run every frame, so they walk the layers by index: an iterator a frame would be garbage.
+    // An iterator would be allocated every frame.
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
         val now = SystemClock.uptimeMillis()
@@ -165,7 +162,6 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
             val alpha = layer.alpha(now)
             if (alpha <= 0f) continue
             val saturation = saturation(layer.saturate.value(now))
-            // Fading or greying a drawing takes a layer of its own; a dimmed one at rest doesn't.
             val apart = alpha < 1f || saturation != null
             if (apart) {
                 layerPaint.alpha = (alpha * 255).toInt()
@@ -173,14 +169,12 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
                 canvas.saveLayer(null, layerPaint)
             }
             layer.drawing.draw(canvas, width, height, (now - layer.drawing.born) / 1000.0)
-            // Every drawing fills the view, so black over it dims it just as scaling its colours would.
             val dim = layer.dim.value(now)
             if (dim < 1f) canvas.drawColor(((1 - dim) * 255).toInt() shl 24)
             if (apart) canvas.restore()
         }
     }
 
-    /** One filter per step; the steps are too fine to see in a fade. */
     private fun saturation(value: Float): ColorFilter? {
         val step = (value * SATURATION_STEPS).roundToInt().coerceAtLeast(0)
         if (step >= SATURATION_STEPS) return null
@@ -189,7 +183,6 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
     }
 
     companion object {
-        /** The night blue behind the drawings, and behind the launcher until the stage is up. */
         const val BACKGROUND = 0xFF091726.toInt()
         private const val FADE_MS = 800L
         private const val SATURATION_STEPS = 32
@@ -198,12 +191,9 @@ class Stage(context: Context, private val paths: Paths) : View(context), Choreog
     }
 }
 
-/** A scene the stage plays. Each frame is a function of the time, so a scene keeps no state between frames. */
 abstract class Drawing {
-    /** SystemClock.uptimeMillis() when first shown. */
     var born = -1L
     abstract val fps: Int
-    /** [time] in seconds since [born]. */
     abstract fun draw(canvas: Canvas, width: Int, height: Int, time: Double)
     open fun release() {}
 
@@ -214,7 +204,7 @@ abstract class Drawing {
     }
 }
 
-/** Unlike x % 1, wraps negative [x] into 0..1 too. */
+/** x % 1 leaves a negative x negative. */
 internal fun frac(x: Double) = x - floor(x)
 
 internal fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t

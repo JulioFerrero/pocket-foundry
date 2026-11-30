@@ -35,27 +35,17 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-/** Runs a game: Termux:X11's X server, our window manager and Factorio, each a process of its own. */
 object Session {
     enum class State { STOPPED, RUNNING, PAUSED, QUITTING }
 
-    /**
-     * [exit] is Factorio's when it failed, null after a normal quit. [noWindow] says it never opened its window: the
-     * graphics driver didn't start. [failure]: the driver failed it later, at [stage]. [closedBy]: the app went with
-     * it, said in a sentence (LastRun). [gameError]: Factorio stopped by itself, for a mod or the headless build, in
-     * its words (GameEnding.gameError). [spritesLoweredTo]: it ended in a way the phone's memory explains, and the
-     * next game loads these sprites, a step lower, on the same driver (GameEnding.lowerSprites).
-     */
     class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean,
                  val failure: GameEnding.Failure? = null, val stage: GameEnding.Stage? = null,
                  val closedBy: String? = null, private val closedForMemory: Boolean = false,
                  val gameError: String? = null, val spritesLoweredTo: String? = null) {
         val spritesLowered get() = spritesLoweredTo != null
-        /** Android, or its low-memory killer, ended the game for memory. */
         val outOfMemory get() = closedForMemory || failure == GameEnding.Failure.OUT_OF_MEMORY
     }
 
-    /** A files/usr/bin program that DebugPad or debug.env's test.program may run: no paths. */
     private val TOOL_NAME = Regex("[a-z0-9-]+")
 
     /** A Galaxy A03s's ART, without its boot image, needs 6 s to reach the X server's main. */
@@ -67,27 +57,22 @@ object Session {
     private const val WINDOW_OPENED = "Initialised OpenGL"
     private const val DEVICE_LOST = "zink: DEVICE LOST!"
     private const val CRASHED = "Factorio crashed"
-    /** The line Factorio writes as it opens its crash dialog, after the stack trace. */
     private const val CRASH_DIALOG = "Unexpected error occurred"
     private const val CRASH_TRACE_MS = 20_000L
-    /** Factorio's log as it quits: "Quitting: user-quit." from its menu, "Quitting: signal." for the app's quit. */
     private const val QUITTING = "Quitting: "
     private const val QUIT_HANG_MS = 10_000L
-    /** How long to wait for Factorio to write its crash trace (CrashFrames.TRACE_DONE). */
     private const val CRASH_TRACE_WAIT_MS = 5_000L
     private val MARKER_LENGTH = maxOf(DEVICE_LOST.length, CRASHED.length, CRASH_DIALOG.length, QUITTING.length)
     private const val DEVICE_POLL_MS = 1_000L
     /**
-     * glibc gives blocks of 1 MB and more back to Android as soon as the game frees them, instead of keeping them for
-     * later. Loading the sprites peaked 18% lower on a vivo X200 Ultra (1.69 GB -> 1.39), and the game held 23% less
-     * once loaded: room a phone with little memory needs to get through a first load. Options can change it.
+     * glibc keeps the blocks the game frees for later. Giving back those of 1 MB and more, loading the sprites peaked
+     * 18% lower on a vivo X200 Ultra (1.69 GB -> 1.39), and the game held 23% less once loaded.
      */
     private val MEMORY = mapOf("GLIBC_TUNABLES" to
                                    "glibc.malloc.mmap_threshold=1048576:glibc.malloc.trim_threshold=1048576")
     private val NO_WINDOW = listOf("Failed to create an application window", "Failed to create OpenGL context",
                                    "Factorio crashed")
 
-    /** The driver check got no OpenGL from [driverName]: the game wasn't started on it, and it's passed over. */
     class NoOpenGL(driverName: String) :
         IOException("$driverName gives the game no OpenGL on this phone: choose another in Settings -> Driver.")
 
@@ -98,15 +83,11 @@ object Session {
     /** Factorio can't change its input mode until it restarts. */
     @Volatile var input = Input.PAD
         private set
-    /** Factorio is in its keyboard-and-mouse mode. */
     val keyboard get() = input != Input.PAD
     @Volatile var lastGame: Ending? = null
         private set
 
-    /**
-     * At the app's start: a game the app went down with, in screen.log, as [lastGame] (LastRun) and in the results,
-     * unless a new game has started by the time Android has said why, and written over its logs.
-     */
+    /** A new game may start before Android has said why the app went down, and write over its logs. */
     fun checkLastRun(context: Context) {
         val app = context.applicationContext
         thread(name = "pocketfoundry-last-run", isDaemon = true) {
@@ -121,17 +102,11 @@ object Session {
         }
     }
 
-    /**
-     * A running game, with what its watchers find out. [testing]: debug.env's test.program runs in the game's place,
-     * so its ending says nothing about the driver.
-     */
     private class Game(val program: Program, val driver: String, val testing: Boolean, val memory: MemoryWatch) {
         @Volatile var windowOpened = false
         @Volatile var noWindow = false
         @Volatile var deviceLost = false
-        /** Quit from Factorio's own menu, then hung instead of exiting: stopped, and a quit all the same. */
         @Volatile var quitHung = false
-        /** Its crash's frames are in screen.log already (logCrashFrames). */
         @Volatile var crashLogged = false
         val startedAt = SystemClock.elapsedRealtime()
     }
@@ -141,17 +116,11 @@ object Session {
     private var game: Game? = null
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-    /** The running game's process, for the overlay's CPU and memory; null with none. */
     val gamePid: Int? get() = game?.program?.pid
 
-    /** Listeners run on the main thread. */
     fun addListener(listener: () -> Unit) = listeners.add(listener)
     fun removeListener(listener: () -> Unit) = listeners.remove(listener)
 
-    /**
-     * Throws if the game didn't start. [onStep]: the driver, should it still need downloading or checking (the app's
-     * start sets it up, setUpDriver), and how far along, for the start screen.
-     */
     @Synchronized
     fun start(context: Context, gameArgs: List<String>, onStep: (String, Float) -> Unit = { _, _ -> }) {
         if (inGame) return
@@ -170,7 +139,7 @@ object Session {
             wm = Program.start(paths, listOf(paths.windowManager.path), paths.wmLog)
             launchGame(context, paths, driver, gameArgs)
         } catch (e: Exception) {
-            // A game already launched goes too, unrecorded: its ending says nothing about the driver.
+            // A game already launched: its ending says nothing about the driver.
             game?.let {
                 game = null
                 it.program.kill()
@@ -182,18 +151,10 @@ object Session {
         }
     }
 
-    /**
-     * The driver for this phone, ready before any game: at the app's start, which covers a first install, an update
-     * and a phone update, and when the driver list or the player's downloads change (LauncherActivity). The chosen
-     * driver is downloaded and checked where this version of it hasn't been; one that can't play here stops being
-     * recommended (Drivers.recommended), and the next in line gets the same, until one can or the player's own choice
-     * comes up. [onStep]: what it's doing and how far along, for the start screen. Returns the driver.
-     */
     @Synchronized
     fun setUpDriver(context: Context, onStep: (String, Float) -> Unit = { _, _ -> }): String {
         check(!inGame) { "Quit the game first." }
         val paths = Paths(context)
-        // A driver that fails its check is passed over for the next: the player sees that, with why (AutoChanges).
         var failedCheck: String? = null
         try {
             return AutoChanges.around(context, { failedCheck }) {
@@ -214,7 +175,7 @@ object Session {
                 val found = checkNow(context, paths, driver, environment, onStep)
                 val next = Drivers.chosen(context)
                 if (next != driver) {
-                    // Passed, yet another comes first now: driver downloads turned on while it was checked.
+                    // Driver downloads may have been turned on while it was checked.
                     val name = Drivers.find(context, driver)?.name ?: driver
                     val nextName = Drivers.find(context, next)?.name ?: next
                     Log.i(TAG, if (DriverCheck.passed(found)) "$name passed, but $nextName comes first now: " +
@@ -224,7 +185,6 @@ object Session {
                     continue
                 }
             }
-            // The other of the two every phone has, timed, so the faster plays: once, at the first start.
             val other = Drivers.toTime(context) ?: return driver
             checkNow(context, paths, other, gameEnvironment(context, paths, other), onStep)
             val faster = Drivers.chosen(context)
@@ -233,7 +193,6 @@ object Session {
         }
     }
 
-    /** Drawing needs the X server: started for the first check that needs it, stopped with the rest. */
     private fun checkNow(context: Context, paths: Paths, driver: String, environment: Map<String, String>,
                          onStep: (String, Float) -> Unit): JSONObject {
         if (!Runtime.isInstalled(context)) onStep("Getting ready", 0f)
@@ -245,7 +204,6 @@ object Session {
         }
     }
 
-    /** Settings -> Driver: [driver] checked now, before it's chosen or again. The next game gets what it finds. */
     @Synchronized
     fun checkDriver(context: Context, driver: String, onStep: (String, Float) -> Unit = { _, _ -> }): JSONObject {
         check(!inGame) { "Quit the game first." }
@@ -273,7 +231,7 @@ object Session {
         setState(State.RUNNING)
     }
 
-    /** Factorio quits cleanly on SIGTERM, in a few seconds, but doesn't save: the last autosave is kept. */
+    /** Factorio quits cleanly on SIGTERM, in a few seconds, but doesn't save. */
     @Synchronized
     fun quit() {
         val game = game?.program ?: return
@@ -286,9 +244,7 @@ object Session {
     }
 
     /**
-     * Swiped away in Recents: the player's quit. Some phones' cleaners (OPPO's, realme's, Xiaomi's) kill the app a
-     * second or two later, before the game has ended: so the quit is written first (LastRun), and so is the game's
-     * result, for the next start to send.
+     * Some phones' cleaners (OPPO's, realme's, Xiaomi's) kill the app a second or two later, before the game has ended.
      */
     @Synchronized
     fun quitBySwipe(context: Context) {
@@ -316,7 +272,6 @@ object Session {
         val controller = gamepadConnected(context)
         input = when {
             keyboardConnected(context) && !controller -> Input.KEYBOARD
-            // debug.env's app.keyboard=1: Mouse & keys whatever Settings says.
             !controller && (Settings(context).controls == Settings.KEYS ||
                             DebugEnv.read(context, "app")["keyboard"] == "1") -> Input.KEYS
             else -> Input.PAD
@@ -332,14 +287,13 @@ object Session {
             val name = Drivers.find(context, driver)?.name ?: driver
             AutoChanges.around(context, { "$name gives no OpenGL on this phone." }) {
                 Drivers.record(context, driver, Drivers.Outcome.DIDNT_START)
-                // A driver that can't run here isn't a choice any more: before 0.8.17 Mesa fell back to the CPU on its
-                // own, so a player may have picked one that "worked".
+                // Before 0.8.17 Mesa fell back to the CPU on its own, so a player may have picked one that "worked".
                 if (DriverRecords.choice(context) == driver) Drivers.choose(context, null)
             }
             ScreenLog.add("not started: the driver gives no OpenGL, the next game skips it")
             throw NoOpenGL(name)
         }
-        // Before the game's config and its UI scale, which follow the graphics and resolution.
+        // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) Drivers.useSpeedTest(context, driver)
         val atlasCache = Settings(context).fastStart && applied.keepsCache
         val low = Settings(context).spriteQuality == Settings.LOW
@@ -374,12 +328,11 @@ object Session {
     }
 
     /**
-     * Termux:X11's X server, which the game screen (Termux:X11's activity) connects to on [Paths.screenSocket]. A
-     * native program: Termux:X11 runs it in a Java VM of its own (app_process), 40 MB more for a server that only
-     * needs Java to announce itself to the screen.
+     * Termux:X11 runs its X server in a Java VM of its own (app_process), 40 MB more for a server that only needs Java
+     * to announce itself to the screen.
      */
     private fun startXServer(context: Context, paths: Paths) {
-        // Leftovers from a server that died with the app.
+        // A server that died with the app leaves these behind.
         paths.xSocket.delete()
         paths.xLock.delete()
         paths.screenSocket.delete()
@@ -390,7 +343,6 @@ object Session {
             put("XKB_CONFIG_ROOT", paths.xkb.path)
             put("XLORIE_LIB", paths.xlorie.path)
             put("LORIE_SOCKET", paths.screenSocket.path)
-            // The chosen driver's checkboxes and Options meant for Termux:X11 (Show frames directly).
             putAll(Drivers.xServerEnvironment(context, Drivers.chosen(context)))
             putAll(DetailedLogs.environment(context))
             putAll(DebugEnv.read(context, "x11"))
@@ -400,7 +352,6 @@ object Session {
         keepXServerLog(server, paths.x11Log)
         val deadline = System.currentTimeMillis() + X_START_TIMEOUT_MS
         while (!paths.xSocket.exists()) {
-            // How it ended tells a crash (a signal) from a refusal (a status) when it dies before writing its log.
             if (!server.isAlive) throw IOException("The X server exited (${Program.Exit(server.exitValue())}); " +
                                                    "see ${paths.x11Log.name}")
             if (System.currentTimeMillis() > deadline) {
@@ -424,7 +375,7 @@ object Session {
                     }
                 }
             } catch (e: IOException) {
-                // The game exited: destroy() closed the X server's output while this read it.
+                // destroy() closes the X server's output while it's read.
             }
         }
     }
@@ -447,14 +398,13 @@ object Session {
         val failed = !quit && exit.status != 0
         stopServers()
         this.game = null
-        // Killed by a signal before its window opened: the driver crashed starting, like one that opens no window.
+        // A game killed by a signal before its window opened had its driver crash starting.
         val noWindow = game.noWindow || failed && !game.windowOpened && exit.signal != null
         val log = if (failed && !noWindow) runCatching { Paths(context).gameLog.readText() }.getOrDefault("") else ""
         val failure = if (failed && !noWindow) GameEnding.failure(game.deviceLost, exit.signal, log) else null
         val stage = failure?.let { GameEnding.stage(log) }
         val settings = Settings(context)
         val name = Drivers.find(context, game.driver)?.name ?: game.driver
-        // What the app changes below for the next game, the player sees, with why (AutoChanges).
         val why = when {
             failure != null -> GameEnding.sentence(name, failure, stage)
             noWindow -> "$name didn't start."
@@ -474,17 +424,15 @@ object Session {
                 failure != null -> Drivers.Outcome.FAILED
                 failed -> Drivers.Outcome.STOPPED
                 game.windowOpened -> Drivers.Outcome.RAN
-                else -> null   // quit while loading
+                else -> null
             }
             outcome?.let { Drivers.record(context, game.driver, it) }
             lowered to outcome
         }
-        // Stopped by itself with an error of its own: a mod or the headless build, which no driver would change.
         val gameError = if (failed && !noWindow && failure == null) GameEnding.gameError(log) else null
         lastGame = Ending(game.driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
                           spritesLoweredTo = lowered)
         if (outcome == Drivers.Outcome.RAN) settings.played = true
-        // Quit before Factorio was ready: after a long wait, a load that may have been stuck (#93).
         val quitLoading = if (!quit || noWindow || game.testing) null
             else GameEnding.quitLoading(GameEnding.stage(Paths(context).gameLog),
                                         (SystemClock.elapsedRealtime() - game.startedAt) / 1000)
@@ -526,10 +474,8 @@ object Session {
      * Once Zink has lost the GPU, Factorio goes on with nothing to draw with: a black or frozen screen, and memory
      * growing by gigabytes (a Mali-G52 on PanVK-kbase went from 2 to 5.6 GB in 20 s). Once Factorio has crashed, it
      * writes its stack trace, then waits on a small desktop dialog over a black screen ("Unexpected error occurred
-     * ... open the folder containing the log file?") that players can't make sense of: it goes once the trace is
-     * written, or after [CRASH_TRACE_MS]. Quit from its own menu, Factorio can hang instead of exiting (a Redmi Note 12
-     * Pro on Turnip, still there 48 s after "Quitting: user-quit."): it's stopped after [QUIT_HANG_MS], as a quit, and
-     * where its threads waited goes in screen.log.
+     * ... open the folder containing the log file?") that players can't make sense of. Quit from its own menu, Factorio
+     * can hang instead of exiting (a Redmi Note 12 Pro on Turnip, still there 48 s after "Quitting: user-quit.").
      */
     private fun watchForFailure(game: Game, log: File) = thread(name = "pocketfoundry-game-failure", isDaemon = true) {
         var read = 0L
@@ -559,7 +505,7 @@ object Session {
             }.getOrNull()
             if (new != null) {
                 read += new.size
-                // A line read across two polls is found too.
+                // A line can be written across two polls.
                 val text = tail + String(new)
                 if (DEVICE_LOST in text) {
                     game.deviceLost = true
@@ -581,10 +527,6 @@ object Session {
         }
     }
 
-    /**
-     * The crash's trace in libraries and offsets (CrashFrames), into screen.log and so into a report: read while
-     * Factorio still lives, before either watcher stops it, once its trace is written ([CRASH_TRACE_WAIT_MS] at most).
-     */
     private fun logCrashFrames(game: Game, log: File) {
         synchronized(game) {
             if (game.crashLogged) return
@@ -601,7 +543,6 @@ object Session {
         if (frames.isNotEmpty()) ScreenLog.add("Factorio crashed in: " + frames.joinToString(" · "))
     }
 
-    /** Where a program's threads wait, the most first: "futex_wait_queue 14, do_epoll_wait 2". Empty if hidden. */
     private fun waits(pid: Int): String = runCatching {
         File("/proc/$pid/task").listFiles().orEmpty()
             .mapNotNull { task -> runCatching { File(task, "wchan").readText().trim() }.getOrNull() }

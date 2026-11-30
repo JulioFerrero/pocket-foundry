@@ -8,11 +8,6 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 
-/**
- * Tabs along a [frame]'s left side ([vertical]) or its top, the open one drawn as part of it: the frame's own look,
- * cut off where the frame begins, over the frame's edge, which it overlaps by [OVERLAP] dp and draws above. The others
- * are their names alone.
- */
 @SuppressLint("ViewConstructor")
 class FrameTabs(context: Context, private val labels: List<String>, private val frame: Frame,
                 private val vertical: Boolean, private val onSelect: (Int) -> Unit) : View(context) {
@@ -24,7 +19,6 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
         typeface = Factorio.font(context, 600)
         textSize = TEXT_SIZE * resources.displayMetrics.scaledDensity
     }
-    /** Along the top, each tab as wide as its name. */
     private val widths = labels.map { text.measureText(it) + 2 * pad }
     private val app = context.applicationContext
     private val corner = context.dp(GuiSheet.CORNER)
@@ -38,7 +32,7 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
         }
 
     init {
-        // Drawn after the frame beside it, without the shadow a raised view would cast.
+        // A raised view casts a shadow.
         translationZ = 1f
         outlineProvider = null
     }
@@ -54,7 +48,6 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
     override fun onDraw(canvas: Canvas) {
         val from = start(selected)
         val to = from + if (vertical) tab else widths[selected]
-        // The frame's look twice as long again, the far side under the frame: the first tab's edge meets the frame's.
         if (vertical) face.set(0f, from, 2f * width, to) else face.set(from, 0f, to, 2f * height)
         canvas.save()
         if (vertical) canvas.clipRect(0f, from, width.toFloat(), to) else canvas.clipRect(from, 0f, to, height.toFloat())
@@ -88,7 +81,6 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
     }
 
     companion object {
-        /** dp into the frame beside it: its sprites' whole border, shadow and edge, onto its fill. */
         const val OVERLAP = GuiSheet.CORNER.toInt()
         private const val TAB_HEIGHT = 46
         private const val PADDING = 16

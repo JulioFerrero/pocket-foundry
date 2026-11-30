@@ -55,7 +55,7 @@ class CatalogTest {
 
     @Test fun `a GPU of its family can try it`() {
         assertTrue(Catalog.mightFit(panvk, "Mali-G72", 12))
-        assertFalse(Catalog.mightFit(panvk, "Mali-G76 MP12", 12))   // built for it: For your GPU, not To try
+        assertFalse(Catalog.mightFit(panvk, "Mali-G76 MP12", 12))
         assertFalse(Catalog.mightFit(panvk, "Mali-G610", 12))
     }
 

@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""
-The phones that play, from docs/phones.json, where each report is kept: a phone, its brand and GPU, and every report on
-it (the driver, how it ran, where it came from, when), and how a brand reads where its maker sells under several
-names. Writes docs/phones.md's "Reported working" by brand and by GPU,
-and the README's counts. pocketfoundry.dev's phones page reads the JSON itself.
-
-    tools/phones.py           write them
-    tools/phones.py --check   exit 1 if they're behind the JSON
-"""
 import json
 import re
 import sys
@@ -23,17 +14,14 @@ END = 'Yours works, or doesn\'t?'
 
 
 def natural(text):
-    """'Galaxy S9' before 'Galaxy S10'."""
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r'(\d+)', text)]
 
 
 def family(gpu):
-    """'Mali-G77' -> 'Mali', 'Adreno 650' -> 'Adreno'."""
     return re.split(r'[- ]', gpu)[0]
 
 
 def cell(report):
-    """How it ran, the link to where it was reported on it."""
     text = report['result']
     return f'[{text}]({report["link"]})' if report.get('link') else text
 

@@ -21,30 +21,18 @@ import org.json.JSONObject
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/**
- * How a game ran, sent after it to Pocket Foundry's report server, only once the player said yes to it
- * (Settings.shareResults): the phone, its GPU and driver, who chose the driver and why, what every driver's check and
- * speed test found, the game's settings, the controls (their mode, every button's place and size, the gamepads,
- * keyboards and mice connected, and what the game was played with), its frames a second while it drew and how it
- * ended, and the game's logs when it didn't end well. No saves and nothing personal; before that yes, nothing is
- * measured or sent. Acrarium groups them by driver, outcome and GPU. What's kept and for how long: Reports.PRIVACY.
- */
 object GameResults {
-    /** Acrarium's reporter for its "Pocket Foundry results" app: it can send and nothing else. */
+    /** An Acrarium reporter can send and nothing else. */
     private const val REPORTER = "vcrMPQzmdNUKoUDP:tPDxgYHxxSPRT0TI"
     private const val EVERY_MS = 5_000L
 
-    /** How a game ended, for Acrarium to group by: the words stay as they are, or its groups split. */
+    /** Acrarium groups by these words: changed, its groups split. */
     enum class Outcome(val words: String) {
         PLAYED("played"), STOPPED("stopped"), DIDNT_START("didn't start"), FAILED("failed"),
-        /** Played, but no map drew long enough to measure: the player left from Factorio's menu, or loading a save. */
         NO_MAP("no map"),
-        /** The player quit after a long wait for the game to be ready (GameEnding.quitLoading). */
         QUIT_LOADING("quit while loading"),
-        /** Android closed the app, and the game went with it: sent at the app's next start (LastRun). */
         APP_CLOSED("app closed");
 
-        /** Anything but a game played comes with the logs that say why. */
         val withLogs get() = this != PLAYED && this != NO_MAP
 
         companion object {
@@ -60,11 +48,6 @@ object GameResults {
     private var sampler: Thread? = null
     private val rates = mutableListOf<Float>()
 
-    /**
-     * As a game on [driver] starts, if the player shares results: why it's on that driver and its controls, [input]
-     * and the devices connected, kept for the result (the layout is read as it ends: the player may change it); what
-     * it's played with is counted from now (InputUse), and its frames a second every few seconds while it draws.
-     */
     @Synchronized
     fun start(context: Context, paths: Paths, driver: String, input: Input) {
         stop()
@@ -84,7 +67,7 @@ object GameResults {
             try {
                 while (true) {
                     Thread.sleep(EVERY_MS)
-                    // From the map on: the loading screen's few frames a second aren't the game's.
+                    // The loading screen's few frames a second aren't the game's.
                     if (!playing) {
                         val log = runCatching { paths.gameLog.readText() }.getOrDefault("")
                         playing = MAP_LOADED.any { it in log }
@@ -93,7 +76,6 @@ object GameResults {
                     val now = counter.sample() ?: continue
                     val before = last
                     last = now
-                    // Paused, in the background or loading: no frames, no rate.
                     if (before == null || now.frames <= before.frames || now.swappedNs <= before.swappedNs) continue
                     val rate = (now.frames - before.frames) * 1e9f / (now.swappedNs - before.swappedNs)
                     synchronized(rates) { rates += rate }
@@ -109,31 +91,24 @@ object GameResults {
         sampler = null
     }
 
-    /**
-     * As the game exits, or at the app's next start for one Android closed the app in: [ending] how it ended in words
-     * when it didn't end well. Sent in the background; a phone without a connection just doesn't send it.
-     */
     fun finish(context: Context, paths: Paths, driverId: String, outcome: Outcome, ending: String?) {
         stop()
         Settings.prefs(context).edit().remove(KEPT).apply()
         if (Settings(context).shareResults != Settings.ON) return
         val drawn = synchronized(rates) { rates.sorted().also { rates.clear() } }
-        // Read now: a next game, started straight away, writes over them.
+        // A next game, started straight away, writes over them.
         val log = runCatching { paths.gameLog.readText() }.getOrDefault("")
         val logs = if (outcome.withLogs) logs(paths) else null
         val app = context.applicationContext
         thread(name = "pocketfoundry-game-results-send", isDaemon = true) {
-            // Sent at the next start for a game Android closed: what it was played with went with the app.
+            // What a game Android closed was played with went with the app.
             val used = if (outcome == Outcome.APP_CLOSED) null else InputUse.snapshot()
             runCatching { send(app, driverId, outcome, ending, drawn, log, logs, used) }
                 .onFailure { Log.w(TAG, "Game results not sent", it) }
         }
     }
 
-    /**
-     * A game played and swiped away (Session.quitBySwipe): its result so far, written at once, as the app may be killed
-     * a second later. [finish] drops it when the game ends with the app still here; otherwise the next start sends it.
-     */
+    /** After a game is swiped away, the app may be killed a second later. */
     fun keep(context: Context, driverId: String) {
         if (Settings(context).shareResults != Settings.ON) return
         val drawn = synchronized(rates) { rates.toList() }
@@ -143,7 +118,6 @@ object GameResults {
             .commit()
     }
 
-    /** At the app's start, off the main thread: a result [keep] wrote for a game the app went down with. */
     fun sendKept(context: Context) {
         val prefs = Settings.prefs(context)
         val kept = prefs.getString(KEPT, null) ?: return
@@ -158,14 +132,10 @@ object GameResults {
         }.onFailure { Log.w(TAG, "Kept game results not sent", it) }
     }
 
-    /**
-     * [outcome], unless it says played with nothing [drawn]: a game left in Factorio's menu, which said "played" with 0
-     * FPS (23 of the first 92 played), as often right after a real game as not.
-     */
+    /** A game left in Factorio's menu said "played" with 0 FPS (23 of the first 92 played). */
     internal fun outcome(outcome: Outcome, drawn: List<Float>) =
         if (outcome == Outcome.PLAYED && drawn.isEmpty()) Outcome.NO_MAP else outcome
 
-    /** [used]: what the game was played with (InputUse), null when that isn't known. */
     private fun send(context: Context, driverId: String, played: Outcome, ending: String?, drawn: List<Float>,
                      log: String, logs: String?, used: JSONObject?) {
         val outcome = outcome(played, drawn)
@@ -222,10 +192,7 @@ object GameResults {
                      "", "", custom, logs)
     }
 
-    /**
-     * This install's random results id, which Settings shows so a player can ask for theirs to be deleted. 0.9.4-beta.1
-     * sent reports and results under one; results keep it, so the ones sent already stay findable by it.
-     */
+    /** 0.9.4-beta.1 sent reports and results under one id. */
     private fun id(context: Context): String {
         val prefs = Settings.prefs(context)
         prefs.getString(SHARED_ID, null)?.takeIf { !prefs.contains(ID) }?.let {
@@ -234,18 +201,15 @@ object GameResults {
         return Reports.installation(context, ID)
     }
 
-    /** As Settings shows it: the id's start, enough to find its results; none before the first one is sent. */
     fun shownId(context: Context): String? {
         val prefs = Settings.prefs(context)
         return (prefs.getString(ID, null) ?: prefs.getString(SHARED_ID, null))?.take(8)
     }
 
-    /** Why [driverId] played, as [start] found it; null when it started on another, or before results were shared. */
     private fun choice(context: Context, driverId: String): JSONObject? =
         runCatching { JSONObject(Settings.prefs(context).getString(WHY, null) ?: return null) }.getOrNull()
             ?.takeIf { it.optString("driver") == driverId }
 
-    /** A driver as a result tells it: what its check found, how fast it drew the speed test and its last game. */
     internal class Tried(val name: String, val version: String, val check: String?, val speed: List<SpeedTest.Measured>,
                          val lastGame: String?) {
         fun toJson(): JSONObject = JSONObject().put("name", name).put("version", version).put("check", check.orEmpty())
@@ -253,7 +217,6 @@ object GameResults {
             .put("speedMs", speed.maxByOrNull { it.pixels }?.ms ?: JSONObject.NULL)
             .put("lastGame", lastGame.orEmpty())
 
-        /** "Phone's Vulkan: Passed · speed test 4.2 ms a frame at 1721x771, 2.0 at 860x385 · last game played". */
         fun line() = "$name: " + listOfNotNull(
             check ?: "not checked",
             speed.takeIf { it.isNotEmpty() }?.let { "speed test " + SpeedTest.summary(it) },
@@ -261,7 +224,6 @@ object GameResults {
         ).joinToString(" · ")
     }
 
-    /** Every driver this phone has checked, timed or played, as this version of each found. */
     private fun drivers(context: Context): List<Tried> = Drivers.all(context).mapNotNull { driver ->
         val check = DriverCheck.brief(context, driver.id)
         val speed = DriverCheck.speed(context, driver.id)
@@ -276,16 +238,11 @@ object GameResults {
         Input.KEYBOARD -> "keyboard"
     }
 
-    /** "Connected: 8BitDo Ultimate 2C Wireless (2dc8:301a), gamepad · Logitech K380 (046d:b342), keyboard, built in". */
     internal fun connectedWords(connected: JSONArray) = "Connected: " + List(connected.length()) { connected.getJSONObject(it) }
         .joinToString(" · ") { d ->
             d.optString("name") + ", " + d.optString("kinds") + if (d.optBoolean("external", true)) "" else ", built in"
         }
 
-    /**
-     * Every button of a layout snapshot (SavedLayout.snapshot), a line each: "A: 0.885, 0.895, size 0.122 · 2112,967
-     * 146x146 px", x and y of the layout's frame, size of its height, then its middle and size on the player's screen.
-     */
     internal fun layoutLines(layout: JSONObject): List<String> {
         val screen = layout.optJSONArray("screen")
         val head = "Layout on ${screen?.optInt(0)}x${screen?.optInt(1)} px, opacity " +
@@ -320,14 +277,10 @@ object GameResults {
             extra.joinToString("") { " · $it" }
     }
 
-    /** The [share] lowest of the rates: 0.5 the middle, 0.1 the slowest tenth. 0 without any. */
     internal fun percentile(sorted: List<Float>, share: Double): Int =
         if (sorted.isEmpty()) 0 else sorted[((sorted.size - 1) * share).roundToInt()].roundToInt()
 
-    /**
-     * What a game that didn't end well needs: the screen's, the game's and the driver check's logs, whole. Its first
-     * error can be anywhere: on a Pixel 10 it was 28,000 lines before the end (#65).
-     */
+    /** A game's first error can be anywhere: on a Pixel 10 it was 28,000 lines before the end (#65). */
     private fun logs(paths: Paths) = listOf(paths.screenLog, paths.gameLog, paths.driverCheckLog).joinToString("\n") {
         "── ${it.name} ──\n" + runCatching { it.readText().trimEnd() }.getOrDefault("(none)")
     }
@@ -339,6 +292,5 @@ object GameResults {
     private const val SHARED_ID = "reportInstallation"
 
     private val FACTORIO = Regex("""Factorio (\d+\.\d+\.\d+ \(build \d+, [^)]*\))""")
-    /** What Factorio's log says as a save's map is in: a new map's script, or a save's. */
     private val MAP_LOADED = listOf("Loading script.dat", "Checksum for script __level__")
 }

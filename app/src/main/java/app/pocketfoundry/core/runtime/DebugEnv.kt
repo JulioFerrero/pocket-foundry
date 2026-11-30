@@ -6,10 +6,6 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.isDebuggable
 
-/**
- * Debug builds only: `game.KEY=value`, `x11.KEY=value` and `test.program=…` lines from files/debug.env, to try
- * things without a rebuild.
- */
 object DebugEnv {
     fun read(context: Context, process: String): Map<String, String> {
         val file = Paths(context).debugEnv

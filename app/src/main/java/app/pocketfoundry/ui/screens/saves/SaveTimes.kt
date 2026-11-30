@@ -9,7 +9,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** "Today 15:14", "Yesterday 15:14", or the day. */
 fun whenSaved(context: Context, save: File): String {
     val day = day(save)
     val clock = DateFormat.getTimeFormat(context).format(save.lastModified())
@@ -21,7 +20,6 @@ fun whenSaved(context: Context, save: File): String {
     }
 }
 
-/** For a list: "15:14" today, "Yesterday", "12 Nov", "Nov 2025". */
 fun whenSavedShort(context: Context, save: File): String {
     val day = day(save)
     return when {

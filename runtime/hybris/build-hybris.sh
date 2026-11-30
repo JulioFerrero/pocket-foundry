@@ -1,12 +1,8 @@
 #!/bin/bash
-# A piece (build.sh): libhybris from taowen/libhybris (branch arlinux), for the "Phone's driver". It loads
-# Android's own Vulkan driver into the game's glibc process, and its compat layer (MaliBridge's work among it) adds
-# what Zink needs. Our patch shows the frames through Termux:X11.
 set -euo pipefail
 . "$RUNTIME/toolchain.sh"
 
-# The sources, submodules: libhybris (taowen's branch arlinux) and android-headers (as taowen/arlinux-rootfs pins it),
-# with Vulkan headers newer than Debian's: those of the Mesa we build.
+# Debian's Vulkan headers are older than the built Mesa's.
 SRC=$WORK/hybris
 LIB=$PREFIX/lib/hybris
 
@@ -18,9 +14,9 @@ cp -R "$MESA/include/vulkan" "$MESA/include/vk_video" "$SRC/headers/include/"
 cp "$MESA/src/vulkan/registry/vk.xml" "$SRC/headers/src/vulkan/registry/"
 cd "$SRC"
 for p in "$RUNTIME"/hybris/patches/*.patch; do patch -p1 --silent < "$p"; done
-# The compat layer copies the feature structures Zink chains to vkCreateDevice and refuses any it has no size for:
-# list those of the Vulkan our Mesa knows, which newer phone drivers support (maintenance9 on Android 17's Mali).
-# Its registry files core structures under VK_BASE/COMPUTE/GRAPHICS_VERSION_1_x, which the headers call VK_VERSION_1_x:
+# The compat layer refuses any feature structure Zink chains to vkCreateDevice that it has no size for, and newer phone
+# drivers support structures it doesn't list (maintenance9 on Android 17's Mali).
+# The registry files core structures under VK_BASE/COMPUTE/GRAPHICS_VERSION_1_x, which the headers call VK_VERSION_1_x;
 # under a name the headers don't define, structures drop out of the list (VkPhysicalDeviceFeatures2 did once).
 sizes=hybris/vulkan/layer/device_create_sizes.inc
 python3 tools/generate-device-create-sizes.py "$SRC/headers/src/vulkan/registry/vk.xml" $sizes
@@ -30,8 +26,7 @@ for guard in $(grep -oE 'defined\(VK_[A-Za-z0-9_]+\)' $sizes | sort -u | sed -E 
     grep -rq "#define $guard " "$SRC/headers/include/vulkan" || { echo "$sizes: the headers don't define $guard"; exit 1; }
 done
 
-# As taowen/arlinux-rootfs builds it (tools/build/linux-gpu.sh). EGL and GLES are for MobileGlues, a catalog driver
-# that turns the game's OpenGL into the phone's OpenGL ES; it draws offscreen, so only EGL's null platform goes.
+# As taowen/arlinux-rootfs builds it (tools/build/linux-gpu.sh). MobileGlues uses EGL and GLES and draws offscreen.
 cd hybris
 export PKG_CONFIG_PATH=$SRC/arlinux/graphics-protocols CPPFLAGS="-I$SRC/headers/include"
 NOCONFIGURE=1 ./autogen.sh
@@ -47,7 +42,7 @@ rm -rf "$OUT/hybris"
 make -C common install-libLTLIBRARIES DESTDIR="$OUT/hybris"
 for dir in $dirs; do make -C $dir install DESTDIR="$OUT/hybris"; done
 
-# hybris's own libvulkan goes too: the runtime has Khronos's loader.
+# The runtime has Khronos's Vulkan loader.
 HYBRIS=$OUT/hybris$LIB
 rm -rf "$OUT/hybris$PREFIX/include"
 cd "$HYBRIS"
@@ -62,10 +57,8 @@ cat > hybris_icd.json <<EOF
 }
 EOF
 
-# Khronos's timeline semaphore layer (Vulkan-ExtensionLayer, Apache-2.0): the timeline semaphores Zink needs, on Android
-# drivers from before Vulkan 1.2 without them (a Huawei P40's Mali-G76 r18p0). It takes them over even where the driver
-# has its own, so the app turns it on only where the driver check finds Zink stopping for them (DriverCheck.kt).
-# Its source: the submodule vulkan-extensionlayer.
+# Zink needs timeline semaphores, which Android drivers from before Vulkan 1.2 lack (a Huawei P40's Mali-G76 r18p0).
+# Khronos's layer takes them over even where the driver has its own.
 LAYER_SRC=$WORK/vulkan-extensionlayer
 unpack "$RUNTIME/hybris/vulkan-extensionlayer" "$LAYER_SRC"
 cd "$LAYER_SRC"

@@ -13,15 +13,9 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * The game's sound, from our SDL. A 12-byte header: "PFA1", then the sample rate and the channel count as
- * little-endian 32-bit ints. Then interleaved 32-bit float samples until the game closes its audio device.
- */
 object AudioBridge {
     internal const val MAGIC = "PFA1"
-    /** Two of SDL's 1024-frame chunks: the lag to the speaker. */
     private const val LAG_FRAMES = 2048
-    /** One of SDL's chunks at a time: a smaller read only wakes the bridge more often. */
     private const val READ_FRAMES = 1024
 
     fun start(paths: Paths) = Sdl.serve(paths.audioSocket) { client ->
@@ -77,8 +71,8 @@ object AudioBridge {
                 .setChannelMask(mask)
                 .build())
             .setTransferMode(AudioTrack.MODE_STREAM)
-            // Android's own choice, not low latency: on a vivo X200 Ultra the fast path cost the phone's audio
-            // driver and mixer 119 ms of CPU a second against 29, and the game's sound already lags by LAG_FRAMES.
+            // On a vivo X200 Ultra the low-latency path cost the phone's audio driver and mixer 119 ms of CPU a second
+            // against 29.
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
             .setBufferSizeInBytes(maxOf(minimum, 4 * channels * LAG_FRAMES))
             .build()

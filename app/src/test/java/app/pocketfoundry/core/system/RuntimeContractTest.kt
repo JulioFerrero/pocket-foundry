@@ -6,10 +6,6 @@ import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
 
-/**
- * The runtime the app is built with (runtime/build.sh) has every file the app reads from it, where Paths says. Skipped
- * where the runtime isn't built.
- */
 class RuntimeContractTest {
     private val paths = Paths(File("/files"), File("/lib"))
 

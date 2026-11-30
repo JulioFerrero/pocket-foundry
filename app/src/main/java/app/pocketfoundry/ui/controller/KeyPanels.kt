@@ -31,11 +31,6 @@ import app.pocketfoundry.ui.kit.stack
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/**
- * Mouse & keys' editor's dialogs over the game, the launcher's own (DialogHost): a keyboard to pick a key from, a key's
- * options, a set's name. While one is up, touches and Back are its (InputRouter). [onChange]: the layout changed, to
- * draw it again; also when a dialog closes.
- */
 class KeyPanels(private val activity: Activity, private val keys: PadLayout, private val painter: PadPainter,
                 private val onChange: () -> Unit) {
     private val host = DialogHost(activity, onChange)
@@ -46,11 +41,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         if (host.isOpen) host.close()
     }
 
-    /**
-     * A keyboard, laid out as one, its keys the keycaps on screen, the mouse's buttons among them. Ctrl, Shift and Alt
-     * light up when tapped: the key tapped next comes with them; Use takes them alone. [onPicked] gets the codes, the
-     * modifiers first; with [nothing], its Nothing button an empty array.
-     */
     fun pickKey(title: String, nothing: Boolean = false, onPicked: (IntArray) -> Unit) {
         close()
         val held = LinkedHashSet<Int>()
@@ -84,10 +74,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         }
     }
 
-    /**
-     * What Mouse & keys' gestures send (Gesture), each picked as a key is, or nothing; and how long a long press is
-     * (Settings.longPress, the gamepad's too).
-     */
     fun touch() {
         close()
         val settings = Settings(activity)
@@ -115,15 +101,13 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         }
     }
 
-    /** A key of the picker's keyboard: [left] and [units] in keyboard units, on [row]. */
     private class Placed(val control: Control, val left: Float, val row: Int, val units: Float) {
         val code get() = control.codes[0]
     }
 
-    // Made once: the sprites follow a key's press by its object.
+    // The sprites follow a key's press by its object.
     private val pickerKeys = HashMap<Int, Control>()
 
-    /** The picker's keyboard (KeyNames.KEYBOARD): [held]'s keys lit as a held key is; a tap gives [onKey] its code. */
     private inner class Keyboard(private val held: Set<Int>, private val onKey: (Int) -> Unit) : View(activity) {
         private val unit = activity.dp(KEY_UNIT_DP)
         private val keys = KeyNames.KEYBOARD.flatMapIndexed { row, codes ->
@@ -150,7 +134,7 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
                 if (painter.preview(canvas, k.control, x, y, unit / 2, now, k.units, held = k.code in held || k === down)) moving = true
             }
             if (moving) postInvalidateOnAnimation()
-            // A width not on screen loads now: drawn plain meanwhile, then again as a cap.
+            // A width not on screen isn't loaded yet.
             else if (keys.any { !painter.sprites.hasCap(it.control.light, it.units) }) postInvalidateDelayed(LOADING_MS)
         }
 
@@ -172,10 +156,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         }
     }
 
-    /**
-     * What [c] sends, how wide it is, how it presses (while touched, held till tapped again, or only after a long
-     * press) and which set it brings, the key itself at the top.
-     */
     fun options(c: Control) {
         close()
         val preview = KeyPreview(c)
@@ -223,7 +203,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         }
     }
 
-    /** A set the player made: its name, as it's typed, or the set gone. */
     fun set(key: String) {
         close()
         val name = EditText(activity).apply {
@@ -248,7 +227,7 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
             keys.removeSet(key)
             host.close()
         }
-        // At the top left: a floating keyboard (the vivo's, sideways) sits over the middle and the right.
+        // A floating keyboard (the vivo's, sideways) sits over the middle and the right.
         host.show("Set", SET_DP, "Close", delete, gravity = Gravity.TOP or Gravity.START) {
             add(label(activity, "Name", 15f, Factorio.MUTED), bottom = 4)
             add(stack(activity, Frame.SHALLOW, padding = 4) { add(name) })
@@ -257,7 +236,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         name.post { activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(name, 0) }
     }
 
-    /** A button that looks as a dropdown does: its value and a caret, a list or a keyboard behind it. */
     private fun dropdownLike(text: String, onClick: () -> Unit) = FButton(activity, text, size = 15f).apply {
         caret = true
         gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
@@ -265,13 +243,11 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
         setOnClickListener { onClick() }
     }
 
-    /** As Settings' rows: the name, then the control, all of a width. */
     private fun setting(title: String, control: View, wide: Boolean = true) = row(activity) {
         add(label(activity, title, 15f), width = 0, weight = 1f)
         add(control, if (wide) CONTROL_DP else LinearLayout.LayoutParams.WRAP_CONTENT, CONTROL_HEIGHT_DP)
     }
 
-    /** The key a dialog is about, as it is on screen. */
     private inner class KeyPreview(private val c: Control) : View(activity) {
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             val h = activity.dpi(PREVIEW_DP)
@@ -285,7 +261,6 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
     }
 
     private companion object {
-        /** A key's Press: 0 while touched, [STAYS_HELD], or held this long first (Keys.LONG_PRESSES). */
         const val STAYS_HELD = -1
         val PRESSES = listOf(0, STAYS_HELD) + Keys.LONG_PRESSES.toList()
 
@@ -295,13 +270,11 @@ class KeyPanels(private val activity: Activity, private val keys: PadLayout, pri
             else -> "Long press, ${seconds(press)}"
         }
 
-        /** 300 ms as "0.3 s", 1000 as "1 s". */
         fun seconds(ms: Int) = if (ms % 1000 == 0) "${ms / 1000} s" else "${ms / 1000f} s"
 
-        /** In dp: the picker's keyboard unit, a 1u key's width and height; its caps carry their own gaps. */
+        // Its caps carry their own gaps.
         const val KEY_UNIT_DP = 40f
         const val LOADING_MS = 100L
-        /** The dialogs' widths, in dp: the keyboard as wide as the phone, the others narrower. */
         const val PICKER_DP = 820
         const val OPTIONS_DP = 520
         const val SET_DP = 380

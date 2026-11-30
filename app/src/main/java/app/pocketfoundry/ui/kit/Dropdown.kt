@@ -26,7 +26,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setPadding(context.dpi(14), 0, context.dpi(30), 0)
         setOnClickListener {
-            // A tap on the button while the list is open closes it as the touch starts; the same tap mustn't reopen it.
+            // A tap on the button while the list is open closes it as the touch starts.
             val closedByThisTap = touchDown >= 0 && closedAt >= touchDown
             touchDown = -1
             if (!closedByThisTap) open()
@@ -56,7 +56,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
         }
         val scroll = ScrollView(context).apply { addView(list) }
         val frame = stack(context, Frame.PANEL, padding = 2) { add(scroll, height = 0, weight = 1f) }
-        // Not focusable: a focused popup brings back the system bars. Keys stay with this button (onKeyDown).
+        // A focused popup brings back the system bars.
         val window = PopupWindow(frame, width, WRAP, false)
         val at = IntArray(2).also { getLocationInWindow(it) }
         val room = rootView.height - at[1] - height - context.dpi(12)
@@ -64,7 +64,6 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
         if (frame.measuredHeight > room) {
             window.height = room.coerceAtLeast(context.dpi(130))
             scroll.keepScrollBar()
-            // Wider by the scroll bar's gap, so the items keep the button's width.
             window.width = width + scroll.paddingRight
             scroll.post { items.getOrNull(selected)?.let { scroll.scrollTo(0, it.top - (scroll.height - it.height) / 2) } }
         }
@@ -91,7 +90,6 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> highlight((highlighted - 1).coerceAtLeast(0))
             KeyEvent.KEYCODE_DPAD_DOWN -> highlight((highlighted + 1).coerceAtMost(items.lastIndex))
-            // Swallowed, so focus can't leave the button while the list is open.
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {}
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A ->
                 items.getOrNull(highlighted)?.performClick() ?: popup.dismiss()
@@ -102,7 +100,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
     }
 
     companion object {
-        /** The open list. It is a window of its own: hiding the screen it opened from leaves it showing. */
+        // Hiding the screen the list opened from leaves its window showing.
         private var showing: PopupWindow? = null
 
         fun dismissOpen(): Boolean {

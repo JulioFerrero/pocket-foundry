@@ -25,11 +25,7 @@ import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.screens.game.OverlayView
 import java.io.File
 
-/**
- * The controls' editor without a game (Settings -> Controls -> Edit layout): the layout of the controls chosen there,
- * over the newest save's picture. The screen is the game's, Android's own size and edge to edge, so what's placed here
- * sits in the game where it was put. Done or Back saves it and closes.
- */
+// The game's screen is Android's own size and edge to edge.
 class LayoutActivity : Activity() {
     private lateinit var view: ControllerView
     private val location = IntArray(2)
@@ -43,7 +39,6 @@ class LayoutActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setColorFilter(DIM, PorterDuff.Mode.SRC_ATOP)
         }
-        // No game: the overlay shows its rows empty, to be placed.
         val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
                                                      temperature = { null }, gpuLoad = null)).apply {
             keys = input == Input.KEYS
@@ -69,7 +64,6 @@ class LayoutActivity : Activity() {
         immersive()
     }
 
-    /** The newest save's picture, as the game would be behind the controls; grass without one. */
     private fun showBackdrop(backdrop: ImageView) {
         val paths = Paths(this)
         background("layout-backdrop", {
@@ -78,7 +72,6 @@ class LayoutActivity : Activity() {
         }) { picture -> picture.getOrNull()?.let(backdrop::setImageBitmap) }
     }
 
-    /** Every finger is the editor's (ControllerView.pointerDown), in its coordinates; while a window is up, its. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (view.panelOpen) return super.dispatchTouchEvent(event)
         view.getLocationInWindow(location)
@@ -95,7 +88,6 @@ class LayoutActivity : Activity() {
         return true
     }
 
-    /** Back closes a list or a window that's open, else saves and closes, as Done. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {

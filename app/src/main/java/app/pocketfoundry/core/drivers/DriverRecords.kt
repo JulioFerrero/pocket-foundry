@@ -8,21 +8,14 @@ import app.pocketfoundry.core.system.TAG
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * An ending holds for the runtime it happened on, a check for the version it was made for (DriverCheck): a new
- * runtime brings new drivers.
- */
 internal object DriverRecords {
     private const val CHOICE = "driver"
     private const val OPTIONS = "driverOptionsById"
     private const val GAMES = "driverGames"
     private const val CHECKS = "driverChecks"
-    /** The ids of the catalog's checkboxes ticked for each driver. */
     private const val SETTINGS = "driverSettings"
-    /** The Options field before each driver had its own: the driver in use gets it. */
     private const val OLD_OPTIONS = "driverOptions"
 
-    /** Null means following Drivers.recommended. */
     fun choice(context: Context): String? = Settings.prefs(context).getString(CHOICE, null)
 
     fun setChoice(context: Context, id: String?) = Settings.prefs(context).edit().putString(CHOICE, id).apply()
@@ -62,17 +55,14 @@ internal object DriverRecords {
 
     fun setCheck(context: Context, id: String, check: JSONObject) = update(context, CHECKS) { it.put(id, check) }
 
-    /** A removed driver's id comes back if the same file is imported again: it starts with nothing known. */
     fun remove(context: Context, id: String) {
         for (key in listOf(OPTIONS, GAMES, CHECKS, SETTINGS)) update(context, key) { it.remove(id) }
     }
 
-    /** A new build of [id]: how the old one played and what its check found don't hold for it. */
     fun forgetGames(context: Context, id: String) {
         for (key in listOf(GAMES, CHECKS)) update(context, key) { it.remove(id) }
     }
 
-    /** What's known about [from], and the choice of it, now belongs to [to]. */
     fun rename(context: Context, from: String, to: String) {
         if (choice(context) == from) setChoice(context, to)
         for (key in listOf(OPTIONS, GAMES, CHECKS, SETTINGS)) update(context, key) {

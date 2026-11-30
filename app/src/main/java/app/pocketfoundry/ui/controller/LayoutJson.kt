@@ -4,11 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/**
- * A set of controls in the saved layout (PadLayout), only what the player changed: places and sizes, controls removed
- * or added, latches and long presses, keys moved into or out of the drawer, what a key sends, its width and the set it
- * brings; and the keys the player made, whole. The rest follows the defaults when those change.
- */
+/** The defaults can change after a layout is saved. */
 internal object LayoutJson {
     fun write(controls: List<Control>): JSONObject {
         val json = JSONObject()
@@ -31,23 +27,15 @@ internal object LayoutJson {
         if (added.isNotEmpty()) json.put("added", JSONArray(added))
         changes(controls, { it.latch }, { it.defaultLatch })?.let { json.put("latch", it) }
         changes(controls.filter { it.longPressMs > 0 }) { it.longPressMs }?.let { json.put("long", it) }
-        // The drawer a key is in, by its id; out of the one it was in: an empty id.
         changes(controls.filter { it.drawer != it.defaultDrawer }) { it.drawer.orEmpty() }?.let { json.put("drawer", it) }
         val catalog = controls.filter { !it.own }
         changes(catalog.filter { !it.codes.contentEquals(it.defaultCodes) }) { JSONArray(it.codes.toList()) }
             ?.let { json.put("codes", it) }
         changes(catalog.filter { it.units != it.defaultUnits }) { it.units.toDouble() }?.let { json.put("units", it) }
-        // A key that brings nothing where it brought a set: an empty name.
         changes(catalog.filter { it.shows != it.defaultShows }) { it.shows.orEmpty() }?.let { json.put("shows", it) }
         return json
     }
 
-    /**
-     * [controls] as they are, every one, for a game's shared result (PadLayout.writeSnapshot): each shown one's place
-     * and size as the layout keeps them (x and y of the frame, size of its height), [pixels] on this screen (its middle,
-     * width and height; none for one in a drawer, which says its drawer), its width in keys, what a key sends and the
-     * set it brings, its latch and long press; and the ones the defaults show that were removed.
-     */
     fun snapshot(controls: List<Control>, pixels: (Control) -> IntArray): JSONObject {
         val shown = JSONArray()
         for (c in controls.filter { it.shown }) {
@@ -67,7 +55,6 @@ internal object LayoutJson {
 
     private fun fraction(value: Float) = (value * 10_000).roundToInt() / 10_000.0
 
-    /** Reads [json] whole, or throws; the returned step puts it on [controls], the keys the player made added to them. */
     fun read(json: JSONObject, controls: MutableList<Control>): () -> Unit {
         val ownJson = json.optJSONArray("own") ?: JSONArray()
         val own = (0 until ownJson.length()).map { i ->

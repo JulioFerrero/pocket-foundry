@@ -30,7 +30,7 @@ class StatsTest {
 
     @Test fun `trouble shows`() {
         assertTrue(Stat.FPS.worrying(20f, null))
-        assertFalse(Stat.FPS.worrying(0f, null))   // not drawing: no rate, nothing to worry about
+        assertFalse(Stat.FPS.worrying(0f, null))
         assertFalse(Stat.FPS.worrying(59f, null))
         assertTrue(Stat.FRAME.worrying(66f, null))
         assertTrue(Stat.RAM.worrying(2100f, 400f))
@@ -45,13 +45,12 @@ class StatsTest {
     }
 
     @Test fun `CPU use is the game's share of every core over about a second`() {
-        // 100 ticks a second, 8 cores: 200 ticks in a second is two cores of eight.
         assertEquals(25f, CpuUse.percent(200, 1_000_000_000, 100, 8), 0.01f)
         val use = CpuUse(clockTicks = 100, cores = 8)
         assertNull(use.add(1000, 0))
-        assertNull(use.add(1020, 250_000_000))                     // a quarter second says too little
+        assertNull(use.add(1020, 250_000_000))
         assertEquals(25f, use.add(1200, 1_000_000_000)!!, 0.01f)
-        assertNull(use.add(null, 1_250_000_000))                     // no game
+        assertNull(use.add(null, 1_250_000_000))
     }
 
     @Test fun `the GPU's load files read as phones write them`() {
@@ -80,7 +79,6 @@ class StatsTest {
     @Test fun `each core's load is its threads' time on it since the last look`() {
         val load = CoreLoad(cores = 4, clockTicks = 100)
         assertNull(load.add(mapOf(1 to (100L to 3), 2 to (50L to 0)), 0))
-        // In a second: thread 1 ran 80 ticks, last on core 3; thread 2 ran 20 on core 1; thread 3 is new, not counted.
         val loads = load.add(mapOf(1 to (180L to 3), 2 to (70L to 1), 3 to (500L to 2)), 1_000_000_000)!!
         assertEquals(listOf(0f, 20f, 0f, 80f), loads.toList())
     }

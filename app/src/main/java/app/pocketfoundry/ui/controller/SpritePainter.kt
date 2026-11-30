@@ -8,20 +8,14 @@ import app.pocketfoundry.core.controller.DpadDir
 import app.pocketfoundry.core.controller.PadAxis
 import app.pocketfoundry.core.controller.PadButton
 
-/**
- * Draws a control from its sprites: its base, then its cap at the frame its press has reached. A press runs the cap
- * down to the bottom and lights it; a release springs it back, or runs the press backwards if it hadn't bottomed out.
- */
 class SpritePainter(private val layout: PadLayout) {
     var sprites: SpriteSet? = null
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val src = Rect()
     private val dst = RectF()
-    /** Each moving thing's press: a control's cap, or a toolbar key's (by its [Tool]). */
     private val moves = HashMap<Any, Move>()
 
-    /** Null without the sprites; otherwise whether [c] is still moving, so another frame should follow. */
     fun draw(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, box: Boolean, now: Long,
              units: Float = c.units, held: Boolean = false): Boolean? {
         val set = sprites ?: return null
@@ -33,9 +27,7 @@ class SpritePainter(private val layout: PadLayout) {
                     still(canvas, set["trackpad"] ?: return null, x, y, size)
                     return false
                 }
-                // Mouse & keys' stands on smoked glass, as its trackpad and panels.
                 val base = (if (kind == Kind.KeyStick) set["stick-base-k"] else null) ?: set["stick-base"] ?: return null
-                // Mouse & keys' stick has no letter: it's W, A, S and D.
                 val own = when {
                     right -> set["stick-knob-r"]
                     kind == Kind.KeyStick -> set["stick-knob-k"]
@@ -47,7 +39,6 @@ class SpritePainter(private val layout: PadLayout) {
                 val click = if (right) PadButton.RIGHT_STICK else PadButton.LEFT_STICK
                 cap(canvas, c, knob, clicked(click), if (held) c.knobX else x, if (held) c.knobY else y, size, now)
             }
-            // The pad's box, its picture as wide as the box is: Mouse & keys' smoked glass, as its panels.
             Kind.Trackpad -> {
                 still(canvas, set["trackpad-k"] ?: set["trackpad"] ?: return null, x, y, size)
                 false
@@ -55,14 +46,12 @@ class SpritePainter(private val layout: PadLayout) {
             Kind.Dpad -> {
                 val base = set["dpad-base"] ?: return null
                 still(canvas, base, x, y, size)
-                // A diagonal still loading (ControlSprites.LATER) leans the cross towards its vertical meanwhile.
+                // A diagonal may still be loading (ControlSprites.LATER).
                 val strip = dpadStrip(c.dpad)?.let { set[it] }
                     ?: dpadStrip(c.dpad and (DpadDir.UP.bit or DpadDir.DOWN.bit))?.let { set[it] }
                 cap(canvas, c, strip ?: moves[c]?.strip?.takeUnless { it.bitmap.isRecycled } ?: set["dpad-up"] ?: return null,
                     c.dpad != 0, x, y, size, now)
             }
-            // Mouse & keys' keys: an IBM keycap of their width, pale for a letter, dark for the rest; PadPainter writes
-            // their name on it. Held while latched or open.
             is Kind.Key, is Kind.ToolKey, is Kind.Drawer -> {
                 val strip = set[CAPS[if (c.light) 1 else 0][Keys.widthIndex(units)]] ?: return null
                 strip.base?.let { set[it] }?.let { still(canvas, it, x, y, size) }
@@ -77,17 +66,14 @@ class SpritePainter(private val layout: PadLayout) {
         }
     }
 
-    /** Whether the keycap [light] or dark, [units] wide, is loaded; asking loads it (ControlSprites.LATER). */
     fun hasCap(light: Boolean, units: Float) = sprites?.get(CAPS[if (light) 1 else 0][Keys.widthIndex(units)]) != null
 
-    /** A keycap at rest, [light] or dark, [units] wide, [size] high: for what isn't a key, in the editor's list. */
     fun plainCap(canvas: Canvas, light: Boolean, units: Float, x: Float, y: Float, size: Float): Boolean {
         val strip = sprites?.get(CAPS[if (light) 1 else 0][Keys.widthIndex(units)]) ?: return false
         still(canvas, strip, x, y, size)
         return true
     }
 
-    /** Whether the on-screen button that clicks a stick is held. */
     private fun clicked(button: PadButton): Boolean {
         val controls = layout.shownControls
         for (i in controls.indices) {
@@ -106,10 +92,6 @@ class SpritePainter(private val layout: PadLayout) {
         canvas.drawBitmap(s.bitmap, src, dst, paint)
     }
 
-    /**
-     * The toolbar from its pieces, [tools] in its cells: the first cell's top-left at ([left], [top]), each [key]
-     * wide. Null without the sprites; otherwise whether a key is still moving.
-     */
     fun drawToolbar(canvas: Canvas, tools: List<Tool>, held: Array<Tool?>, adding: Boolean, left: Float, top: Float,
                     key: Float, now: Long): Boolean? {
         val set = sprites ?: return null
@@ -117,9 +99,8 @@ class SpritePainter(private val layout: PadLayout) {
         val start = set[row.optString("left")] ?: return null
         val middle = set[row.optString("middle")] ?: return null
         val end = set[row.optString("right")] ?: return null
-        // A key still loading (ControlSprites.LATER): the plain toolbar stands in until it's here.
+        // A key may still be loading (ControlSprites.LATER).
         for (i in tools.indices) if (set[TOOL_STRIPS.getValue(tools[i])] == null) return null
-        // Screen pixels per rendered pixel; the row's own origin is where its first cell starts, less its margin.
         val keySize = row.getDouble("keySize").toFloat()
         val k = key / keySize
         var x = left - (row.getDouble("firstKeyX").toFloat() - keySize / 2) * k
@@ -137,7 +118,6 @@ class SpritePainter(private val layout: PadLayout) {
         return moving
     }
 
-    /** A toolbar piece at its rendered size times [k], its top-left at ([x], [y]); returns where the next starts. */
     private fun piece(canvas: Canvas, s: Sprite, x: Float, y: Float, k: Float): Float {
         val w = s.frameW / s.ratio * k
         src.set(0, 0, s.frameW, s.frameH)
@@ -158,7 +138,7 @@ class SpritePainter(private val layout: PadLayout) {
             else move.start(Phase.RELEASE, 0, now)
         }
         move.down = down
-        // A press begun on sprites since let go (another size, or the game screen gone and back) goes on with these.
+        // The sprites a press began on may since be let go (another size, or the game screen gone and back).
         val strip = move.strip?.takeUnless { it.bitmap.isRecycled } ?: s
         val steps = ((now - move.since) * strip.fps / 1000).toInt()
         var index = 0
@@ -199,7 +179,6 @@ class SpritePainter(private val layout: PadLayout) {
             since = now
         }
 
-        /** How far into the press the cap is: the last press frame once it has bottomed out. */
         fun pressIndex(now: Long): Int {
             val strip = strip ?: return 0
             return if (phase == Phase.PRESS) (from + ((now - since) * strip.fps / 1000).toInt()).coerceAtMost(strip.press.lastIndex)
@@ -226,15 +205,12 @@ class SpritePainter(private val layout: PadLayout) {
     }
 
     companion object {
-        /** The press frames that travel down; let go before the bottom and the press runs back up. */
         private const val TRAVEL = 4
         private val STRIPS = mapOf(
             "A" to "a", "B" to "b", "X" to "x", "Y" to "y", "LB" to "lb", "RB" to "rb", "LT" to "lt", "RT" to "rt",
             "VIEW" to "view", "MENU" to "menu", "L3" to "l3", "R3" to "r3",
         )
-        // A key's Options wear the sliders of Adjust, the layout's.
         private val TOOL_STRIPS = Tool.entries.associateWith { "tool-" + (if (it == Tool.OPTIONS) Tool.ADJUST else it).name.lowercase() }
-        /** Mouse & keys' keycaps (art/controls/controls.py, keycap_scene): [light][width]. */
         val CAPS = arrayOf("slate", "pearl").map { tone -> Keys.WIDTHS.map { "kc-$tone-${Keys.widthName(it)}" } }
     }
 }

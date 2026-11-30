@@ -24,12 +24,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Factorio's benchmark of a save (Benchmark): its progress, then the updates a second, each run and the clocks the
- * phone allowed meanwhile, with a line to copy into a report.
- */
 class BenchmarkDialog(private val launcher: LauncherActivity) {
-    /** [onBack]: back to where it was opened, after stopping a run that's still going. */
     fun show(save: File, onBack: () -> Unit) {
         val stopped = AtomicBoolean(false)
         var copyText: String? = null
@@ -81,7 +76,6 @@ class BenchmarkDialog(private val launcher: LauncherActivity) {
         }
     }
 
-    /** "Cores 6-7: up to 2.44 GHz, allowed 1.40 to 2.44 of 4.32"; never held: "Cores 0-5: up to 3.53 of 3.53 GHz". */
     private fun clockLine(group: CpuClocks.Group): String {
         val peak = ghz(group.peakKhz)
         if (!group.capped) return "Cores ${group.cores}: up to $peak of ${ghz(group.topKhz)} GHz"
@@ -90,7 +84,6 @@ class BenchmarkDialog(private val launcher: LauncherActivity) {
         return "Cores ${group.cores}: up to $peak GHz, allowed $allowed of ${ghz(group.topKhz)}"
     }
 
-    /** One line for a report or the phones list. */
     private fun summary(r: Benchmark.Result): String {
         val held = r.clocks.filter { it.capped }.joinToString(", ") {
             "cores ${it.cores} allowed ${ghz(it.allowedKhz)}-${ghz(it.mostAllowedKhz)} of ${ghz(it.topKhz)} GHz"

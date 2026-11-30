@@ -1,6 +1,5 @@
 #!/bin/sh
-# Builds the APK. GNU patch goes first in PATH: Termux:X11's CMake applies
-# patches with `patch`, and Apple's silently skips them.
+# Termux:X11's CMake applies patches with `patch`, and Apple's silently skips them.
 set -e
 cd "$(dirname "$0")/.."
 PATH="$(brew --prefix gpatch)/libexec/gnubin:$PATH"

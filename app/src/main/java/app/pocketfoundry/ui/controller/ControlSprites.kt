@@ -14,57 +14,35 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/**
- * One picture of the controls' rendered look (assets/controls, made in Blender): a still base, or a cap's strip of
- * frames side by side. Its measures are in its own pixels, at the scale it was loaded.
- */
 class Sprite(
     val bitmap: Bitmap,
     val frames: Int,
     val frameW: Int,
     val frameH: Int,
-    /** The control's centre in a frame. */
     val cx: Float,
     val cy: Float,
-    /** The control's width and height: a circle's diameter, a pill's width and height. */
     val controlW: Float,
     val controlH: Float,
-    /** Its pixels per pixel of the picture as rendered: measures in [extra] are in those. */
     val ratio: Float,
     val press: IntArray,
     val release: IntArray,
     val held: Int,
     val fps: Int,
     val base: String?,
-    /** Its whole entry in sprites.json, for measures some sprites carry (the FPS counter's display). */
     val extra: JSONObject,
 )
 
-/**
- * The loaded sprites, and how the toolbar's pieces join (sprites.json's "toolbar", in rendered pixels). Some load the
- * first time they're asked for (ControlSprites.LATER): until then [get] says null and the caller draws what it has.
- */
 class SpriteSet internal constructor(internal val sprites: HashMap<String, Sprite>, val toolbar: JSONObject?,
                                      private val later: (String) -> Unit) {
     operator fun get(name: String): Sprite? = sprites[name] ?: null.also { later(name) }
 }
 
-/**
- * The rendered sprites, decoded off the main thread at the size the screen needs: they're drawn for a 1440-pixel
- * frame, so a smaller screen keeps a smaller copy. Kept as hardware bitmaps, in the GPU's memory only (84 MB of them
- * at 1440), so the rarely used ones (LATER) wait until they're needed, and all go when the game screen does.
- */
+/** As hardware bitmaps they're 84 MB of the GPU's memory at 1440. */
 object ControlSprites {
     private const val DIR = "controls"
-    /** Loads at or above this scale keep the pictures as rendered. */
     private const val STEP = 0.05f
-    /** The frame height the sprites were rendered for: the controls' sizes are fractions of it. */
     private const val DESIGN_FRAME = 1440f
-    /**
-     * Loaded when first asked for: the D-pad's diagonals, the layout editor's keys, Show, the toolbar's Adjust and Hide
-     * (the play tools are keys in the More drawer now), the right stick's knob, and Mouse & keys' keycaps, stick and
-     * trackpad, which the pad's players never see: but for the dark 1u cap, the pad's More and the keys in it.
-     */
+    // The pad's players never see Mouse & keys' keycaps, but for the dark 1u cap: the pad's More and the keys in it.
     private val LATER = setOf("dpad-up-left", "dpad-up-right", "dpad-down-left", "dpad-down-right",
                               "tool-add", "tool-remove", "tool-smaller", "tool-bigger", "tool-opacity", "tool-reset",
                               "tool-done", "tool-show", "tool-touch", "tool-adjust", "tool-hide", "stick-knob-r",
@@ -72,17 +50,14 @@ object ControlSprites {
         SpritePainter.CAPS.flatten() - SpritePainter.CAPS[0][0]
 
     private val worker = Executors.newSingleThreadExecutor()
-    // Main thread only, but for [loaded], which the worker's results reach through the main thread too.
     @Volatile private var loaded: SpriteSet? = null
     private var loadedScale = 0f
     private var wantedScale = 0f
-    /** Bumped by every new load and by [release]: a result from before is thrown away. */
     private var generation = 0
     private var entries: JSONObject? = null
     private val loading = HashSet<String>()
     private var ready: () -> Unit = {}
 
-    /** The sprites for a frame [frame] pixels tall, or null while they load; [ready] runs on the main thread after. */
     fun get(context: Context, frame: Float, ready: () -> Unit): SpriteSet? {
         this.ready = ready
         if (frame <= 0f) return loaded
@@ -114,7 +89,6 @@ object ControlSprites {
         return loaded
     }
 
-    /** The game screen went: its sprites go too, a moment later, once nothing draws them. */
     fun release() {
         val gone = loaded ?: return
         loaded = null
@@ -125,11 +99,10 @@ object ControlSprites {
         recycleLater(gone)
     }
 
-    /** A frame already drawn may still show [set]'s pictures: they go once it's surely been replaced. */
+    /** A frame already drawn may still show [set]'s pictures. */
     private fun recycleLater(set: SpriteSet) =
         mainHandler.postDelayed({ set.sprites.values.forEach { it.bitmap.recycle() } }, RECYCLE_DELAY_MS)
 
-    /** [name], one of LATER, loaded now that it's wanted. */
     private fun more(context: Context, name: String, scale: Float, made: Int) {
         val entry = entries?.optJSONObject(name) ?: return
         if (made != generation || !loading.add(name)) return
@@ -157,7 +130,7 @@ object ControlSprites {
         val sourceH = if (frames > 1) entry.getInt("frameH") else entry.getInt("h")
         val w = (sourceW * scale).roundToInt().coerceAtLeast(1)
         val h = (sourceH * scale).roundToInt().coerceAtLeast(1)
-        // Each frame shrunk into its own cell, so the frames stay whole pixels wide.
+        // Shrunk as one strip, the frames wouldn't stay whole pixels wide.
         val sized = if (w == sourceW && h == sourceH) source else {
             Bitmap.createBitmap(w * frames, h, Bitmap.Config.ARGB_8888).also { out ->
                 val canvas = Canvas(out)

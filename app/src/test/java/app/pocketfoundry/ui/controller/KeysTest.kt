@@ -82,7 +82,6 @@ class KeysTest {
         }
         val picked = KeyNames.ROWS.flatMap { it.toList() }
         assertTrue(listOf(KeyNames.MOUSE_LEFT, KeyNames.MOUSE_MIDDLE, KeyNames.MOUSE_RIGHT).all { it in picked })
-        // As wide as the keyboard's other rows.
         assertEquals(KeyNames.KEYBOARD[0].sumOf { it.second.toDouble() }, KeyNames.KEYBOARD.last().sumOf { it.second.toDouble() }, 0.001)
     }
 
@@ -140,7 +139,6 @@ class KeysTest {
         for (def in Keys.catalog) {
             when (def.kind) {
                 Kind.Key -> assertTrue(def.id, def.codes.isNotEmpty())
-                // The stick and the trackpad are their pictures.
                 Kind.KeyStick, Kind.Trackpad -> {}
                 else -> assertTrue(def.id, def.icon != null || def.label.isNotEmpty())
             }
@@ -295,7 +293,6 @@ class KeysTest {
         assertEquals(listOf("VIEW", Keys.DRAWER, "MENU"), row.map { it.id })
         assertTrue(row.all { it.defaultY == row[0].defaultY && it.anchor == Anchor.TOP })
         assertEquals(1f, row[0].defaultX + row[2].defaultX, 0.0001f)
-        // In the frame's heights: x is a part of its width, 2.2 of them.
         for ((a, b) in row.zipWithNext()) {
             val apart = (b.defaultX - a.defaultX) * 2.2f
             assertTrue(apart > (a.size * a.kind.reach + b.size * b.kind.reach) / 2)

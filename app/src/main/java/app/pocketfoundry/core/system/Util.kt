@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 const val TAG = "PocketFoundry"
 const val MIB = 1 shl 20
 
-// Lazy: unit tests load this file, and they have no main looper.
+// Unit tests load this file, and they have no main looper.
 val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
 fun <T> background(name: String, work: () -> T, onDone: (Result<T>) -> Unit) {
