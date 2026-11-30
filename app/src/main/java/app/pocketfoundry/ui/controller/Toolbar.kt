@@ -8,7 +8,8 @@ import kotlin.math.roundToInt
 
 enum class Tool { ADJUST, KEYBOARD, HIDE, SHOW, ADD, REMOVE, SMALLER, BIGGER, OPACITY, OPTIONS, TOUCH, RESET, DONE }
 
-class Toolbar(private val layout: PadLayout, private val painter: PadPainter) {
+/** [editing]: the layout editor is on. */
+class Toolbar(private val layout: PadLayout, private val painter: PadPainter, private val editing: () -> Boolean) {
     private val held = arrayOfNulls<Tool>(ControllerView.POINTER_IDS)
     private val box = RectF()
     private val rect = RectF()
@@ -17,10 +18,14 @@ class Toolbar(private val layout: PadLayout, private val painter: PadPainter) {
     private val solid = painter.fill
 
     val size get() = layout.frame * TOOL_SIZE
-    /** Mouse & keys' keys are along the top: its toolbar is at the bottom, over Factorio's quickbar. */
-    val top get() = if (layout.keysMode) layout.height - size - layout.frame * TOOLBAR_TOP else layout.frame * TOOLBAR_TOP
+    /**
+     * Mouse & keys' keys are along the top, and so are the pad's Map, More and Menu: the editor's toolbar is at the
+     * bottom, over Factorio's quickbar. Playing, the pad's Show or Keyboard is at the top, where More is.
+     */
+    val top get() = if (layout.keysMode || editing()) layout.height - size - layout.frame * TOOLBAR_TOP
+                    else layout.frame * TOOLBAR_TOP
 
-    /** A tool's touch area has a margin, unless a control is there: the Map button sits just below. */
+    /** A tool's touch area has a margin, unless a control is there. */
     fun press(id: Int, tools: List<Tool>, x: Float, y: Float, controlsShown: Boolean): Boolean {
         held[id] = hit(tools, x, y, 0f)
             ?: hit(tools, x, y, size * TOUCH_MARGIN)?.takeIf { !controlsShown || layout.controlAt(x, y) == null }
@@ -164,7 +169,6 @@ class Toolbar(private val layout: PadLayout, private val painter: PadPainter) {
         /** Mouse & keys' editor: Options opens the key picked's (KeyPanels.options), Touch the gestures' (KeyPanels.touch). */
         val EDITING_KEYS = listOf(Tool.ADD, Tool.REMOVE, Tool.SMALLER, Tool.BIGGER, Tool.OPACITY, Tool.OPTIONS, Tool.TOUCH,
                                   Tool.RESET, Tool.DONE)
-        val PLAYING = listOf(Tool.ADJUST, Tool.KEYBOARD, Tool.HIDE)
         val HIDDEN = listOf(Tool.SHOW)
         val PAD_IN_HAND = listOf(Tool.KEYBOARD)
         val NONE = emptyList<Tool>()

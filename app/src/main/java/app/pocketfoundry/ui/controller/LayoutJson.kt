@@ -2,6 +2,7 @@ package app.pocketfoundry.ui.controller
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * A set of controls in the saved layout (PadLayout), only what the player changed: places and sizes, controls removed
@@ -40,6 +41,31 @@ internal object LayoutJson {
         changes(catalog.filter { it.shows != it.defaultShows }) { it.shows.orEmpty() }?.let { json.put("shows", it) }
         return json
     }
+
+    /**
+     * [controls] as they are, every one, for a game's shared result (PadLayout.writeSnapshot): each shown one's place
+     * and size as the layout keeps them (x and y of the frame, size of its height), [pixels] on this screen (its middle,
+     * width and height; none for one in a drawer, which says its drawer), its width in keys, what a key sends and the
+     * set it brings, its latch and long press; and the ones the defaults show that were removed.
+     */
+    fun snapshot(controls: List<Control>, pixels: (Control) -> IntArray): JSONObject {
+        val shown = JSONArray()
+        for (c in controls.filter { it.shown }) {
+            val o = JSONObject().put("id", c.id).put("name", c.name)
+                .put("x", fraction(c.x)).put("y", fraction(c.y)).put("size", fraction(c.size * c.scale))
+            if (c.units != 1f) o.put("units", c.units.toDouble())
+            if (c.inDrawer) o.put("drawer", c.drawer) else o.put("px", JSONArray(pixels(c).toList()))
+            if (c.kind == Kind.Key && c.codes.isNotEmpty()) o.put("sends", c.label)
+            c.shows?.let { o.put("shows", it) }
+            if (c.latch) o.put("latch", true)
+            if (c.longPressMs > 0) o.put("longPressMs", c.longPressMs)
+            shown.put(o)
+        }
+        return JSONObject().put("controls", shown)
+            .put("removed", JSONArray(controls.filter { it.defaultShown && !it.shown }.map { it.id }))
+    }
+
+    private fun fraction(value: Float) = (value * 10_000).roundToInt() / 10_000.0
 
     /** Reads [json] whole, or throws; the returned step puts it on [controls], the keys the player made added to them. */
     fun read(json: JSONObject, controls: MutableList<Control>): () -> Unit {

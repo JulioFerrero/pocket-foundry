@@ -312,17 +312,36 @@ fun defaultControls() = listOf(
     Control("LT", Kind.Trigger(PadAxis.LEFT_TRIGGER), 0.17f, 0.42f, 0.085f, "xbox/*/LT", pill = true),
     Control("RB", Kind.Button(PadButton.RIGHT_SHOULDER), 0.83f, 0.42f, 0.085f, "xbox/*/RB", pill = true),
     Control("RT", Kind.Trigger(PadAxis.RIGHT_TRIGGER), 0.925f, 0.42f, 0.10f, "xbox/*/RT", pill = true),
-    Control("VIEW", Kind.Button(PadButton.BACK), 0.4715f, 0.18f, 0.085f, "xbox/*/windows", icon = Icon.VIEW, name = "Map"),
-    Control("MENU", Kind.Button(PadButton.START), 0.5285f, 0.18f, 0.085f, "steam-deck/*/menu", icon = Icon.MENU, name = "Menu"),
+    // Map, More and Menu in one row along the top, where the play toolbar was: More's drop-down has the tools.
+    Control("VIEW", Kind.Button(PadButton.BACK), 0.5f - TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, "xbox/*/windows", icon = Icon.VIEW,
+            name = "Map"),
+    Control("MENU", Kind.Button(PadButton.START), 0.5f + TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, "steam-deck/*/menu",
+            icon = Icon.MENU, name = "Menu"),
+    Control(Keys.DRAWER, Kind.Drawer(columns = 3), 0.5f, TOP_ROW_Y, 0.085f, glyph = null, label = "", name = "More",
+            keyIcon = KeyIcon.DOTS),
+    tool("edit", Tool.ADJUST, "Edit controls", KeyIcon.EDIT),
+    tool("keyboard", Tool.KEYBOARD, "Keyboard", KeyIcon.KEYBOARD),
+    tool("hide", Tool.HIDE, "Hide controls", KeyIcon.HIDE),
     Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.64f, 0.74f, 0.24f, "joycon/*/R-stick", label = "R", name = "R stick"),
     Control("L3", Kind.Button(PadButton.LEFT_STICK), 0.215f, 0.56f, 0.085f, "joycon/*/L-stick-press"),
     Control("R3", Kind.Button(PadButton.RIGHT_STICK), 0.785f, 0.56f, 0.085f, "joycon/*/R-stick-press"),
 )
+
+/** One of the play tools, in the pad's More drawer as in Mouse & keys' (Keys.catalog). */
+private fun tool(id: String, tool: Tool, name: String, icon: KeyIcon) =
+    Control(id, Kind.ToolKey(tool), 0f, 0f, Keys.KEY, glyph = null, label = "", name = name, keyIcon = icon,
+            defaultDrawer = Keys.DRAWER)
 
 /** A size the layout editor allows, for a control or the FPS counter. */
 fun editorScale(value: Float) = value.coerceIn(MIN_SCALE, MAX_SCALE)
 
 /** A, B, X and Y's diameter. */
 private const val FACE = 0.122f
+/**
+ * The top row's middle, where the toolbar's keys were (Toolbar), and its buttons' spacing, of the frame's width: 0.115
+ * of its height, a 0.03 gap between them.
+ */
+private const val TOP_ROW_Y = 0.0675f
+private const val TOP_ROW_PITCH = 0.0523f
 private const val MIN_SCALE = 0.6f
 private const val MAX_SCALE = 1.8f

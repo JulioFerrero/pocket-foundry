@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import app.pocketfoundry.core.controller.SavedLayout
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.floats
@@ -13,6 +14,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * The controls and where they sit on this screen: the layout the player saved, in a phone-shaped frame. The pad's
@@ -20,7 +22,7 @@ import kotlin.math.hypot
  * KeySets).
  */
 class PadLayout(private val context: Context, val keysMode: Boolean = false) {
-    private val prefs = context.getSharedPreferences("controller", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(SavedLayout.PREFS, Context.MODE_PRIVATE)
 
     /** Each set's controls, by its key, in the editor's order: the built-in sets, then the player's. */
     private val sets = LinkedHashMap<String, MutableList<Control>>()
@@ -75,6 +77,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         this.height = height
         frame = minOf(height.toFloat(), width / FRAME_ASPECT, context.dp(FRAME_MAX_DP))
         placeDrawer()
+        writeSnapshot()
     }
 
     fun refreshShown() {
@@ -220,7 +223,10 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     private fun drawerColumns() = drawerKeys.size.coerceIn(1, (openDrawer?.kind as? Kind.Drawer)?.columns ?: 1)
 
-    /** Under the drawer when it's in the top half, over it otherwise; its right edge at the drawer's. */
+    /**
+     * Under the drawer when it's in the top half, over it otherwise. Mouse & keys' has its right edge at the drawer's;
+     * the pad's More, in the middle of the top row between Map and Menu, drops its panel centred under it.
+     */
     private fun placeDrawer() {
         val drawer = openDrawer ?: return
         val r = drawerKeyRadius()
@@ -229,7 +235,8 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         val pad = r * drawerPad()
         val w = columns * r * cellWidth() + 2 * pad
         val h = rows * r * cellHeight() + 2 * pad
-        val left = (cx(drawer) + halfWidth(drawer) - w).coerceIn(0f, maxOf(0f, width - w))
+        val left = (if (keysMode) cx(drawer) + halfWidth(drawer) - w else cx(drawer) - w / 2)
+            .coerceIn(0f, maxOf(0f, width - w))
         val gap = r * 0.3f
         val top = if (cy(drawer) < height / 2f) cy(drawer) + radius(drawer) + gap else cy(drawer) - radius(drawer) - gap - h
         drawerPanel.set(left, top, left + w, top + h)
@@ -344,11 +351,37 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         counter?.let { json.put("counter", JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
         if (counterScale != 1f) json.put("counterScale", counterScale.toDouble())
         prefs.edit().putString(if (keysMode) KEYS_KEY else LAYOUT_KEY, json.toString()).apply()
+        writeSnapshot()
+    }
+
+    /**
+     * Every control as it is now, on this screen, for a game's shared result (SavedLayout.snapshot): see
+     * LayoutJson.snapshot; Mouse & keys' every set, and what its gestures send. Written as the layout is saved and as
+     * the screen's size changes, so a result has its game's layout as it ended, to draw again exactly.
+     */
+    private fun writeSnapshot() {
+        if (width == 0 || frame == 0f) return
+        val pixels = { c: Control ->
+            intArrayOf(cx(c).roundToInt(), cy(c).roundToInt(), (2 * halfWidth(c)).roundToInt(), (2 * radius(c)).roundToInt())
+        }
+        val json = if (keysMode) {
+            val each = JSONObject()
+            for ((key, controls) in sets) each.put(key, LayoutJson.snapshot(controls, pixels).put("title", title(key)))
+            val sends = JSONObject()
+            for (gesture in Gesture.entries) sends.put(gesture.id, KeyNames.label(gestures[gesture]))
+            JSONObject().put("sets", each).put("gestures", sends)
+        } else LayoutJson.snapshot(allControls, pixels)
+        json.put("screen", JSONArray(listOf(width, height))).put("frame", frame.roundToInt())
+            .put("opacity", opacity.toDouble()).put("hidden", hidden)
+        counter?.let { json.put("counter", JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
+        if (counterScale != 1f) json.put("counterScale", counterScale.toDouble())
+        prefs.edit().putString(if (keysMode) SavedLayout.SNAPSHOT_KEYS else SavedLayout.SNAPSHOT_PAD, json.toString())
+            .apply()
     }
 
     private companion object {
-        const val LAYOUT_KEY = "layout-edges"
-        const val KEYS_KEY = "layout-keys"
+        const val LAYOUT_KEY = SavedLayout.PAD
+        const val KEYS_KEY = SavedLayout.KEYS
         /** The ids of the keys the player makes: k1, k2. */
         const val OWN_KEY = "k"
         const val OLD_LAYOUT_KEY = "layout-hybrid"

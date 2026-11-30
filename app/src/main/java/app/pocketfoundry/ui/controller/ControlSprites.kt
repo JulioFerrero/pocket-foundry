@@ -61,14 +61,15 @@ object ControlSprites {
     /** The frame height the sprites were rendered for: the controls' sizes are fractions of it. */
     private const val DESIGN_FRAME = 1440f
     /**
-     * Loaded when first asked for: the D-pad's diagonals, the layout editor's keys, Show, the right stick's knob, and
-     * Mouse & keys' keycaps, stick and trackpad, which the pad's players never see.
+     * Loaded when first asked for: the D-pad's diagonals, the layout editor's keys, Show, the toolbar's Adjust and Hide
+     * (the play tools are keys in the More drawer now), the right stick's knob, and Mouse & keys' keycaps, stick and
+     * trackpad, which the pad's players never see: but for the dark 1u cap, the pad's More and the keys in it.
      */
     private val LATER = setOf("dpad-up-left", "dpad-up-right", "dpad-down-left", "dpad-down-right",
                               "tool-add", "tool-remove", "tool-smaller", "tool-bigger", "tool-opacity", "tool-reset",
-                              "tool-done", "tool-show", "tool-touch", "stick-knob-r", "stick-knob-k", "stick-base-k",
-                              "trackpad-k", "fps-panel-k", "fps-glass-k") +
-        SpritePainter.CAPS.flatten()
+                              "tool-done", "tool-show", "tool-touch", "tool-adjust", "tool-hide", "stick-knob-r",
+                              "stick-knob-k", "stick-base-k", "trackpad-k", "fps-panel-k", "fps-glass-k") +
+        SpritePainter.CAPS.flatten() - SpritePainter.CAPS[0][0]
 
     private val worker = Executors.newSingleThreadExecutor()
     // Main thread only, but for [loaded], which the worker's results reach through the main thread too.

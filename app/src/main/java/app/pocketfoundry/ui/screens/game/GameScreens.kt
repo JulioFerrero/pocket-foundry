@@ -25,6 +25,7 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.controller.ControllerView
 import app.pocketfoundry.core.controller.Gamepads
+import app.pocketfoundry.core.controller.InputUse
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.game.CpuBoost
 import app.pocketfoundry.core.game.FrameCounter
@@ -172,7 +173,8 @@ private class GameScreen(activity: MainActivity) {
                 if (it == KeySets.WINDOW) gestures.parkCursor()
             }
         }
-        takeKeysFirst(activity, pads::key)
+        // A real keyboard's keys are counted here, for the results: they reach X before the window.
+        takeKeysFirst(activity) { event -> InputUse.key(event); pads.key(event) }
         activity.window.callback = InputRouter(activity.window.callback, view, gestures, pads::key, pads::motion, launcher,
                                                panelOpen = { view.panelOpen }, closePanel = view::closePanel)
     }

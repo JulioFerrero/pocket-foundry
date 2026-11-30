@@ -102,6 +102,21 @@ class DriversTest {
         assertEquals("cpu", Drivers.recommend(listOf("turnip"), vulkan = true, gles) { true })
     }
 
+    @Test fun `the pick says which drivers it passed by, in the order they came`() {
+        val turnipOut = Drivers.pick(listOf("turnip", "freedreno"), vulkan = true, gles) { it == "turnip" }
+        assertEquals("freedreno", turnipOut.id)
+        assertEquals(listOf("turnip"), turnipOut.ahead)
+        assertEquals(emptyList<String>(), Drivers.pick(emptyList(), vulkan = true, gles) { false }.ahead)
+        // The speed test put MobileGlues first: nothing was passed by.
+        val faster = Drivers.pick(emptyList(), vulkan = true, gles, glesFaster = true) { false }
+        assertEquals("mobileglues", faster.id)
+        assertEquals(emptyList<String>(), faster.ahead)
+        // The CPU, last: every one of them.
+        val none = Drivers.pick(listOf("turnip"), vulkan = true, gles) { true }
+        assertEquals("cpu", none.id)
+        assertEquals(listOf("turnip", "phone", "mobileglues"), none.ahead)
+    }
+
     @Test fun `a driver that failed in a game sends the app's choice to MobileGlues`() {
         // #76: PanVK lost the GPU; the phone's driver, next in line, drew black textures there.
         assertEquals("mobileglues",

@@ -32,11 +32,12 @@ instead, **Trackpad** makes the whole screen a trackpad, and **Trackpad speed** 
 | RT, LT | Held with another button for more: RT + A builds a ghost, LT + map opens research. |
 | RB | Shoot. |
 | D-pad | Right rotates, down picks up items, up shows details on the map. |
-| The two under the toolbar | Map and game menu. |
+| The two along the top, either side of the dots | Map and game menu. |
 
-The toolbar at the top moves and resizes the buttons (pinch one), removes them and adds them back, fades or hides
-them all, and opens the phone's keyboard, for naming a save. **Settings -> Controls -> Edit layout** opens the same
-editor without a game, over your newest save's picture, for the controls chosen there. Faded to 0% they don't show but still work; the editor
+The dots at the top open the tools: **Edit controls** moves and resizes the buttons (pinch one), removes them and
+adds them back and fades them, its toolbar along the bottom; **Keyboard** opens the phone's keyboard, for naming a
+save; **Hide controls** hides them all, an eye at the top bringing them back. **Settings -> Controls -> Edit
+layout** opens the same editor without a game, over your newest save's picture, for the controls chosen there. Faded to 0% they don't show but still work; the editor
 shows them, and the percentage by its fade key. Back, or a controller's
 home button, opens the pause menu; the game freezes while it's off screen.
 
@@ -156,8 +157,10 @@ still works as the mouse too.
   the problem shows, then copy the Logs.
 - **Share results:** off until you say yes; Pocket Foundry asks once, after your first game. Then after each game it
   sends how it ran to reports.pocketfoundry.dev: the phone's model and the name it's sold under, its Android version,
-  the GPU, the driver and its version, Factorio's version, the resolution, sprites and graphics, Fast CPU, the FPS, the
-  minutes played and how the game ended, with the logs when it didn't end well: it didn't start, failed or stopped, it
+  the GPU, the driver and its version, whether you or the app chose it and why, what each driver's check and speed
+  test found, Factorio's version, the resolution, sprites and graphics, Fast CPU, the controls (pad or Mouse & keys,
+  where each of your buttons is and its size, the gamepads, keyboards and mice connected and how many presses came from each, never which
+  keys), the FPS, the minutes played and how the game ended, with the logs when it didn't end well: it didn't start, failed or stopped, it
   was quit after a minute or more still loading, or Android closed the app during it (sent at the app's next start). No
   saves, no account and nothing that names you, only a random id the install makes for itself, which Settings shows. It
   shows which driver plays best on each phone.
@@ -193,7 +196,7 @@ game itself isn't in there, and neither is the factorio.com login. Factorio save
 (`blueprint-storage-2.dat`) when the game quits.
 
 **Blueprint strings:** copy one on the phone, open Factorio's **Import string** and paste it from the phone keyboard's
-clipboard (the keyboard button on the toolbar). Factorio offers Import string and the blueprint library once a map is
+clipboard (**Keyboard**, under the dots at the top; in Mouse & keys, in the drawer). Factorio offers Import string and the blueprint library once a map is
 far enough along.
 
 ## Saves

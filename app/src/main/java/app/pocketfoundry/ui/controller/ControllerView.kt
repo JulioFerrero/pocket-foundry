@@ -37,8 +37,8 @@ class ControllerView(context: Context, private val input: Input, private val cou
         get() = layout.onSwitch
         set(value) { layout.onSwitch = value }
     private val painter = PadPainter(context, layout)
-    private val toolbar = Toolbar(layout, painter)
-    private val editor = LayoutEditor(layout, painter, toolbar, counter, ::haptic)
+    private val toolbar = Toolbar(layout, painter) { editor.active }
+    private val editor: LayoutEditor = LayoutEditor(layout, painter, toolbar, counter, ::haptic)
     /** Mouse & keys' editor's windows, over the game (KeyPanels). */
     private val panels = if (input == Input.KEYS) {
         KeyPanels(context as android.app.Activity, layout, painter) {
@@ -253,9 +253,8 @@ class ControllerView(context: Context, private val input: Input, private val cou
         // A real controller still needs the phone's keyboard, for typing names.
         padInHand -> Toolbar.PAD_IN_HAND
         layout.hidden -> Toolbar.HIDDEN
-        // Mouse & keys keeps the play tools in the drawer: its keys are where the toolbar was.
-        input == Input.KEYS -> Toolbar.NONE
-        else -> Toolbar.PLAYING
+        // The play tools are in the More drawer (Keys.DRAWER), the pad's and Mouse & keys'.
+        else -> Toolbar.NONE
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -279,8 +278,8 @@ class ControllerView(context: Context, private val input: Input, private val cou
             val opacity = if (editor.active) maxOf(layout.opacity, EDITING_OPACITY) else layout.opacity
             val faded = opacity < 1f
             val layer = if (faded) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt()) else 0
-            // Indexed: an iterator would be made every frame. Mouse & keys' drawers over the fade, never faded: the
-            // way to the editor is in one, as the pad's play toolbar is over it.
+            // Indexed: an iterator would be made every frame. The drawers over the fade, never faded: the way to the
+            // editor is in More, which shows even with the controls faded to 0.
             for (i in controls.indices) {
                 if (faded && controls[i].kind is Kind.Drawer) continue
                 if (painter.draw(canvas, sheet, controls[i], controls[i] === editor.selected, now)) moving = true

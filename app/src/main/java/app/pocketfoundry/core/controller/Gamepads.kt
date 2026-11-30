@@ -21,11 +21,13 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
     private val buttons = ButtonMap(context)
     private var inUse = false
     private var hat = 0
+    /** The gamepad whose sticks and hat [motion] is reading. */
+    private var moving: InputDevice? = null
 
     init {
         input.registerInputDeviceListener(this, mainHandler)
         // A handheld's own controls are in hand from the start.
-        if (gamepads(context).any { !it.isExternal }) used()
+        if (gamepads(context).any { !it.isExternal }) inHand()
     }
 
     fun key(event: KeyEvent): Boolean {
@@ -44,14 +46,14 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
                 else -> false
             }
             if (event.repeatCount == 0 && !analog) {
-                if (down) used()
+                if (down) used(device)
                 VirtualPad.axis(GAMEPAD, trigger, if (down) VirtualPad.AXIS_MAX else 0)
             }
             return true
         }
         val button = target.button ?: return false
         if (event.repeatCount > 0) return true
-        if (down) used()
+        if (down) used(device)
         VirtualPad.button(GAMEPAD, button, down)
         return true
     }
@@ -60,6 +62,7 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.actionMasked != MotionEvent.ACTION_MOVE) return false
         val device = event.device?.takeIf(::isGamepad) ?: return false
         val rightStickOnZ = device.getMotionRange(MotionEvent.AXIS_Z) != null
+        moving = device
         tilt(PadAxis.LEFT_X, event.getAxisValue(MotionEvent.AXIS_X))
         tilt(PadAxis.LEFT_Y, event.getAxisValue(MotionEvent.AXIS_Y))
         tilt(PadAxis.RIGHT_X, event.getAxisValue(if (rightStickOnZ) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX))
@@ -92,19 +95,25 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         onInUse(false)
     }
 
-    private fun used() {
+    /** A button of [device] pressed: counted for the results (InputUse), and the pad steps aside. */
+    private fun used(device: InputDevice) {
+        InputUse.count(InputUse.With.GAMEPAD, device)
+        inHand()
+    }
+
+    private fun inHand() {
         if (inUse) return
         inUse = true
         onInUse(true)
     }
 
     private fun tilt(axis: PadAxis, value: Float) {
-        if (abs(value) > 0.5f) used()
+        if (abs(value) > 0.5f) moving?.let { InputUse.saw(it); inHand() }
         VirtualPad.axis(GAMEPAD, axis, value)
     }
 
     private fun setHat(bits: Int) {
-        if (bits and hat.inv() != 0) used()
+        if (bits and hat.inv() != 0) moving?.let(::used)
         VirtualPad.dpad(GAMEPAD, hat, bits)
         hat = bits
     }
@@ -142,7 +151,7 @@ fun keyboardConnected(context: Context) = devices(context).any {
     !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
 }
 
-private fun devices(context: Context): Sequence<InputDevice> {
+internal fun devices(context: Context): Sequence<InputDevice> {
     val input = context.getSystemService(InputManager::class.java)
     return input.inputDeviceIds.asSequence().mapNotNull { input.getInputDevice(it) }
 }

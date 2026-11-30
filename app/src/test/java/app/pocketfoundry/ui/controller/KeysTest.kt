@@ -281,6 +281,52 @@ class KeysTest {
         assertTrue(controls.filter { it.id != "LB" }.all { it.shown })
     }
 
+    @Test fun `the pad's play tools are in its More drawer, which can't be removed`() {
+        val controls = defaultControls()
+        val more = controls.single { it.kind is Kind.Drawer }
+        val tools = controls.filter { it.kind is Kind.ToolKey }
+        assertEquals(listOf(Tool.ADJUST, Tool.KEYBOARD, Tool.HIDE), tools.map { (it.kind as Kind.ToolKey).tool })
+        assertTrue(tools.all { it.drawer == more.id && it.shown })
+        assertTrue(Keys.kept(more) && tools.all(Keys::kept))
+    }
+
+    @Test fun `Map, More and Menu share the top row, mirrored, a touch on one never landing on another`() {
+        val row = defaultControls().filter { it.id in setOf("VIEW", Keys.DRAWER, "MENU") }.sortedBy { it.defaultX }
+        assertEquals(listOf("VIEW", Keys.DRAWER, "MENU"), row.map { it.id })
+        assertTrue(row.all { it.defaultY == row[0].defaultY && it.anchor == Anchor.TOP })
+        assertEquals(1f, row[0].defaultX + row[2].defaultX, 0.0001f)
+        // In the frame's heights: x is a part of its width, 2.2 of them.
+        for ((a, b) in row.zipWithNext()) {
+            val apart = (b.defaultX - a.defaultX) * 2.2f
+            assertTrue(apart > (a.size * a.kind.reach + b.size * b.kind.reach) / 2)
+        }
+    }
+
+    @Test fun `a result's snapshot has every shown button where it is, the drawer's keys in it, the removed named`() {
+        val controls = defaultControls()
+        controls.first { it.id == "A" }.apply { x = 0.8f; y = 0.75f; scale = 1.5f }
+        controls.first { it.id == "L3" }.shown = false
+        val json = LayoutJson.snapshot(controls) { intArrayOf(1, 2, 3, 4) }
+        val shown = json.getJSONArray("controls").let { a -> List(a.length()) { a.getJSONObject(it) } }.associateBy { it.getString("id") }
+        assertEquals(controls.count { it.shown }, shown.size)
+        val a = shown.getValue("A")
+        assertEquals(0.8, a.getDouble("x"), 1e-9)
+        assertEquals(0.75, a.getDouble("y"), 1e-9)
+        assertEquals(0.183, a.getDouble("size"), 1e-9)
+        assertEquals("[1,2,3,4]", a.getJSONArray("px").toString())
+        assertEquals(Keys.DRAWER, shown.getValue("hide").getString("drawer"))
+        assertFalse(shown.getValue("hide").has("px"))
+        assertEquals("[\"L3\"]", json.getJSONArray("removed").toString())
+    }
+
+    @Test fun `a snapshot's key says what it sends`() {
+        val json = LayoutJson.snapshot(Keys.controls(KeySets.GAME)) { intArrayOf(0, 0, 0, 0) }
+        val ctrl = json.getJSONArray("controls").let { a -> List(a.length()) { a.getJSONObject(it) } }.first { it.getString("id") == "ctrl" }
+        assertEquals("Ctrl", ctrl.getString("sends"))
+        assertTrue(ctrl.getBoolean("latch"))
+        assertEquals(1.5, ctrl.getDouble("units"), 1e-9)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `a broken place is refused before anything changes`() {
         LayoutJson.read(JSONObject("""{"controls":{"q":[0.1,0.2]}}"""), Keys.controls(KeySets.GAME).toMutableList())

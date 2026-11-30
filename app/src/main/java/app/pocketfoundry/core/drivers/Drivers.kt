@@ -114,8 +114,11 @@ object Drivers {
         driver.origin != Origin.CATALOG || Route.of(driver).anyGpu || forThisGpu(driver) || toTry(driver)
 
     /** A choice that can't be used any more (a phone moved to another GPU, a driver removed) isn't one. */
-    fun chosen(context: Context): String =
-        DriverRecords.choice(context)?.takeIf { id -> find(context, id)?.let(::fits) == true } ?: recommended(context)
+    fun chosen(context: Context): String = playerChoice(context) ?: recommended(context)
+
+    /** The driver the player picked, while it can be used; null where the app picks (only the player sets it). */
+    private fun playerChoice(context: Context) =
+        DriverRecords.choice(context)?.takeIf { id -> find(context, id)?.let(::fits) == true }
 
     /** The player let the app download the driver list and drivers (Settings.driverDownloads). */
     fun downloads(context: Context) = Settings(context).driverDownloads == Settings.ON
@@ -125,7 +128,13 @@ object Drivers {
      * passed over for the next in line, and one that failed in a game for MobileGlues. With downloads off, only the
      * drivers already here count, the app's own among them.
      */
-    fun recommended(context: Context): String {
+    fun recommended(context: Context): String = recommendation(context).pick.id
+
+    /** [recommended], with what it went by: MobileGlues' [rival] and whether the speed test put it first. */
+    private class Recommendation(val pick: Pick, val mobileGlues: String?, val rival: String?, val glesFaster: Boolean,
+                                 val failedInGame: (String) -> Boolean)
+
+    private fun recommendation(context: Context): Recommendation {
         val (fitting, gles) = line(context)
         val vulkan = Gpu.hasVulkan(context)
         val failedInGame = { id: String -> DriverRecords.outcome(context, id) == Outcome.FAILED }
@@ -135,7 +144,42 @@ object Drivers {
         val rival = rival(fitting, vulkan, gles, isMali()) { passedOver(it) || failedInGame(it) }
         val glesFaster = rival != null && gles.firstOrNull()
             ?.let { faster(DriverCheck.speed(context, it), DriverCheck.speed(context, rival)) } == true
-        return recommend(fitting, vulkan, gles, glesFaster, failedInGame, passedOver)
+        return Recommendation(pick(fitting, vulkan, gles, glesFaster, failedInGame, passedOver), gles.firstOrNull(),
+                              rival, glesFaster, failedInGame)
+    }
+
+    /** Why the next game plays on [chosen]: the player's pick, or the app's with [words] that say what decided it. */
+    class Why(val byPlayer: Boolean, val words: String)
+
+    /**
+     * For a shared result (GameResults), read as the game starts: by its end, one that failed has moved the app's pick
+     * on. A Pixel 10 Pro XL played on its OpenGL ES at 31 to 39 FPS, where a Pixel 10 Pro played at 58 to 60 on its
+     * Vulkan, and its results couldn't say why it was there.
+     */
+    fun why(context: Context): Why {
+        if (playerChoice(context) != null) return Why(true, "")
+        val made = recommendation(context)
+        val pick = made.pick.id
+        val name = { id: String -> find(context, id)?.name ?: id }
+        // Those ahead of it in the line, and why each was passed by. One left only because another failed in a game
+        // has nothing of its own to say: that failure says it.
+        val passedBy = made.pick.ahead.mapNotNull { id ->
+            when {
+                made.failedInGame(id) -> "${name(id)} failed in a game"
+                DriverRecords.outcome(context, id) == Outcome.DIDNT_START -> "${name(id)} didn't start"
+                DriverCheck.passed(context, id) == false -> "${name(id)}'s check: ${DriverCheck.brief(context, id)}"
+                else -> null
+            }
+        }
+        val raced = made.rival != null && made.mobileGlues != null && pick in listOf(made.rival, made.mobileGlues) &&
+            DriverCheck.timed(context, made.rival) && DriverCheck.timed(context, made.mobileGlues)
+        val speedTest = when {
+            !raced -> null
+            made.glesFaster -> "the speed test drew ${name(made.mobileGlues!!)} faster than ${name(made.rival!!)}"
+            else -> "the speed test drew ${name(made.rival!!)} at least as fast as ${name(made.mobileGlues!!)}"
+        }
+        val reasons = listOfNotNull(speedTest) + passedBy
+        return Why(false, reasons.ifEmpty { listOf("first in line for this GPU") }.joinToString("; "))
     }
 
     private fun isMali() = Gpu.name?.contains("Mali", ignoreCase = true) == true
@@ -204,11 +248,19 @@ object Drivers {
      * those faster than its [rival] ([toTime]), so it comes first.
      */
     internal fun recommend(fitting: List<String>, vulkan: Boolean, gles: List<String>, glesFaster: Boolean = false,
-                           failedInGame: (String) -> Boolean = { false }, passedOver: (String) -> Boolean): String {
+                           failedInGame: (String) -> Boolean = { false }, passedOver: (String) -> Boolean): String =
+        pick(fitting, vulkan, gles, glesFaster, failedInGame, passedOver).id
+
+    /** What [recommend] picked, and the drivers [ahead] of it in its line: those it passed by (all, for the CPU). */
+    internal class Pick(val id: String, val ahead: List<String>)
+
+    internal fun pick(fitting: List<String>, vulkan: Boolean, gles: List<String>, glesFaster: Boolean = false,
+                      failedInGame: (String) -> Boolean = { false }, passedOver: (String) -> Boolean): Pick {
         val phone = listOfNotNull(PHONE.takeIf { vulkan })
         val line = (if (glesFaster) gles + fitting + phone else fitting + phone + gles).distinct()
         val usable = if (line.any { it !in gles && failedInGame(it) }) gles else line
-        return usable.firstOrNull { !passedOver(it) && !failedInGame(it) } ?: CPU
+        val id = usable.firstOrNull { !passedOver(it) && !failedInGame(it) } ?: CPU
+        return Pick(id, line.takeWhile { it != id })
     }
 
     fun record(context: Context, id: String, outcome: Outcome) =

@@ -359,7 +359,7 @@ object Session {
         this.game = game
         lastGame = null
         ScreenLog.add("game started")
-        if (!testing) GameResults.start(context, paths)
+        if (!testing) GameResults.start(context, paths, driver, input)
         setState(State.RUNNING)
         val app = context.applicationContext
         thread(name = "pocketfoundry-game-exit", isDaemon = true) { onGameExit(app, game, started.waitFor()) }

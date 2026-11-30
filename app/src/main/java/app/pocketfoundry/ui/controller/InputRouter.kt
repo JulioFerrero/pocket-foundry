@@ -4,6 +4,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Window
+import app.pocketfoundry.core.controller.InputUse
+import app.pocketfoundry.core.controller.InputUse.With
 
 /**
  * The game window's input. A finger on a control goes to [ControllerView], other fingers to [PointerGestures]. Keys
@@ -26,8 +28,10 @@ class InputRouter(
     private var forwarded = 0
     private val location = IntArray(2)
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent) =
-        motionFirst(event) || target.dispatchGenericMotionEvent(event)
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        InputUse.pointer(event)
+        return motionFirst(event) || target.dispatchGenericMotionEvent(event)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (panelOpen() && event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -79,8 +83,10 @@ class InputRouter(
         val box = controller.trackpadBoxAt(x, y)
         if (!box && controller.pointerDown(id, x, y)) {
             claimed = claimed.with(id)
+            InputUse.count(With.SCREEN_CONTROLS)
         } else {
             forwarded = forwarded.with(id)
+            InputUse.count(With.GAME_TOUCHES)
             gestures.down(id, event.getX(index), event.getY(index), box)
         }
     }
