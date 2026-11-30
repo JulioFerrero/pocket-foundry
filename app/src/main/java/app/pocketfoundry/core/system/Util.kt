@@ -55,6 +55,7 @@ fun File.sha256(): String {
 fun JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
 fun JSONArray.strings() = List(length()) { getString(it) }
 fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+fun JSONArray.ints() = IntArray(length()) { getInt(it) }
 
 object Uris {
     fun displayName(context: Context, uri: Uri): String? = query(context, uri, OpenableColumns.DISPLAY_NAME, Cursor::getString)

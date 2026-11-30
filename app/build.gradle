@@ -2,9 +2,9 @@ apply plugin: 'com.android.application'
 apply from: '../third_party/termux-x11/lorie/version.gradle'
 
 android {
-    namespace 'app.pocketfoundry'
+    namespace = 'app.pocketfoundry'
     compileSdk 36
-    ndkVersion termuxX11NdkVersion
+    ndkVersion = termuxX11NdkVersion
 
     defaultConfig {
         applicationId 'dev.pocketfoundry'
@@ -18,9 +18,9 @@ android {
     externalNativeBuild.cmake.path 'src/main/cpp/CMakeLists.txt'
 
     // Extracted native libraries are the only files an app may exec on Android 10+.
-    packaging.jniLibs.useLegacyPackaging true
+    packaging.jniLibs.useLegacyPackaging = true
     // Compressed code is 0.8 MB less to download, and Android unpacks a copy when it installs the app.
-    packaging.dex.useLegacyPackaging true
+    packaging.dex.useLegacyPackaging = true
     androidResources.localeFilters += ['en']
     // commons-compress brings commons-codec, whose classes R8 drops, but not its phonetic rules (0.1 MB of text).
     packaging.resources.excludes += 'org/apache/commons/codec/**'
@@ -49,14 +49,14 @@ android {
             }
         }
         buildTypes {
-            debug.signingConfig signingConfigs.pocketfoundry
-            release.signingConfig signingConfigs.pocketfoundry
+            debug.signingConfig = signingConfigs.pocketfoundry
+            release.signingConfig = signingConfigs.pocketfoundry
         }
     }
 
     buildTypes.release {
-        minifyEnabled true
-        shrinkResources true
+        minifyEnabled = true
+        shrinkResources = true
         proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
     }
 
@@ -69,6 +69,7 @@ android {
 dependencies {
     implementation project(':lorie')
     implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'org.apache.commons:commons-compress:1.28.0'
     testImplementation 'junit:junit:4.13.2'
     // Android's org.json is a stub in local tests: every method throws.
