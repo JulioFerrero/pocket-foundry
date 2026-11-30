@@ -31,7 +31,8 @@ enum class PadTarget(val title: String, val button: PadButton? = null, val trigg
  * places, or the launcher's A and B.
  */
 class ButtonMap(private val read: () -> String, private val write: (String) -> Unit) {
-    constructor(context: Context) : this({ Settings(context).controllerButtons }, { Settings(context).controllerButtons = it })
+    constructor(context: Context) : this(Settings(context))
+    private constructor(settings: Settings) : this({ settings.controllerButtons }, { settings.controllerButtons = it })
 
     private var raw: String? = null
     private var moves = JSONObject()

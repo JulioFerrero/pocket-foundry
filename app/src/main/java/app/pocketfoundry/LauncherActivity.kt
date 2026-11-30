@@ -148,6 +148,7 @@ class LauncherActivity : Activity() {
         stage?.resume()
         immersive()
         Session.addListener(sessionChanged)
+        Session.keepAlive(this)
         refresh()
     }
 

@@ -279,6 +279,18 @@ class KeysTest {
         assertTrue(controls.filter { it.id != "LB" }.all { it.shown })
     }
 
+    @Test fun `reading a layout again leaves one of each own key, and what it no longer changes back at its default`() {
+        val controls = Keys.controls(KeySets.GAME).toMutableList()
+        val moved = JSONObject("""{"own":[{"id":"k1","codes":[${KeyEvent.KEYCODE_G}]}],"controls":{"e":[0.7,0.6,1.2]}}""")
+        LayoutJson.read(moved, controls)()
+        LayoutJson.read(moved, controls)()
+        assertEquals(1, controls.count { it.own })
+        LayoutJson.read(JSONObject("""{"own":[{"id":"k1","codes":[${KeyEvent.KEYCODE_G}]}]}"""), controls)()
+        val e = controls.first { it.id == "e" }
+        assertEquals(e.defaultX, e.x, 0f)
+        assertEquals(1f, e.scale, 0f)
+    }
+
     @Test fun `the pad's play tools are in its More drawer, which can't be removed`() {
         val controls = defaultControls()
         val more = controls.single { it.kind is Kind.Drawer }

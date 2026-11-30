@@ -176,8 +176,8 @@ object Session {
                 val next = Drivers.chosen(context)
                 if (next != driver) {
                     // Driver downloads may have been turned on while it was checked.
-                    val name = Drivers.find(context, driver)?.name ?: driver
-                    val nextName = Drivers.find(context, next)?.name ?: next
+                    val name = Drivers.name(context, driver)
+                    val nextName = Drivers.name(context, next)
                     Log.i(TAG, if (DriverCheck.passed(found)) "$name passed, but $nextName comes first now: " +
                                    DriverCheck.summary(found)
                                else "$name can't play here: ${DriverCheck.summary(found)}")
@@ -189,7 +189,7 @@ object Session {
             checkNow(context, paths, other, gameEnvironment(context, paths, other), onStep)
             val faster = Drivers.chosen(context)
             if (faster == driver) return driver
-            Log.i(TAG, "${Drivers.find(context, faster)?.name ?: faster} drew the speed test faster: chosen")
+            Log.i(TAG, "${Drivers.name(context, faster)} drew the speed test faster: chosen")
         }
     }
 
@@ -198,7 +198,7 @@ object Session {
         if (!Runtime.isInstalled(context)) onStep("Getting ready", 0f)
         Runtime.prepare(context)
         if (xServer == null) startXServer(context, paths)
-        val name = Drivers.find(context, driver)?.name ?: driver
+        val name = Drivers.name(context, driver)
         return DriverCheck.check(context, paths, driver, environment) { step, done ->
             onStep("Checking $name: $step", done)
         }
@@ -284,7 +284,7 @@ object Session {
         val applied = if (testing) DriverCheck.Applied(environment)
                       else DriverCheck.apply(context, paths, driver, environment)
         if (!applied.opens) {
-            val name = Drivers.find(context, driver)?.name ?: driver
+            val name = Drivers.name(context, driver)
             AutoChanges.around(context, { "$name gives no OpenGL on this phone." }) {
                 Drivers.record(context, driver, Drivers.Outcome.DIDNT_START)
                 // Before 0.8.17 Mesa fell back to the CPU on its own, so a player may have picked one that "worked".
@@ -319,7 +319,18 @@ object Session {
         thread(name = "pocketfoundry-game-exit", isDaemon = true) { onGameExit(app, game, started.waitFor()) }
         watchForNoWindow(game, paths.gameLog)
         watchForFailure(game, paths.gameLog)
-        context.startForegroundService(Intent(context, GameService::class.java))
+        keepAlive(context)
+    }
+
+    fun keepAlive(context: Context) {
+        if (!inGame) return
+        try {
+            context.startForegroundService(Intent(context, GameService::class.java))
+        } catch (e: IllegalStateException) {
+            // Android 12 refuses a foreground service started from the background: the player left during the driver
+            // check.
+            Log.w(TAG, "The game's notification waits for the app to be seen", e)
+        }
     }
 
     private fun gameEnvironment(context: Context, paths: Paths, driver: String): Map<String, String> {
@@ -404,7 +415,7 @@ object Session {
         val failure = if (failed && !noWindow) GameEnding.failure(game.deviceLost, exit.signal, log) else null
         val stage = failure?.let { GameEnding.stage(log) }
         val settings = Settings(context)
-        val name = Drivers.find(context, game.driver)?.name ?: game.driver
+        val name = Drivers.name(context, game.driver)
         val why = when {
             failure != null -> GameEnding.sentence(name, failure, stage)
             noWindow -> "$name didn't start."
@@ -439,7 +450,7 @@ object Session {
         val result = if (quitLoading != null) GameResults.Outcome.QUIT_LOADING else outcome?.let(GameResults.Outcome::of)
         if (result != null) {
             val words = quitLoading ?: failure?.let {
-                GameEnding.sentence(Drivers.find(context, game.driver)?.name ?: game.driver, it, stage)
+                GameEnding.sentence(Drivers.name(context, game.driver), it, stage)
                     .let { ended -> lowered?.let { GameEnding.spritesLowered(ended, it) } ?: ended }
             } ?: gameError
             GameResults.finish(context, Paths(context), game.driver, result, words)

@@ -452,7 +452,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         if (entry != null && !Drivers.downloads(launcher)) {
             return say("Driver downloads are off: turn them on above.", error = true)
         }
-        val name = Drivers.find(launcher, id)?.name ?: id
+        val name = Drivers.name(launcher, id)
         useButton.isEnabled = false
         checkButton.isEnabled = false
         status.shown = false
@@ -499,7 +499,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         checkButton.isEnabled = false
         useButton.isEnabled = false
         status.shown = false
-        val name = Drivers.find(launcher, id)?.name ?: id
+        val name = Drivers.name(launcher, id)
         downloading.show("Checking $name", 0f)
         downloading.view.shown = true
         val show = { text: String, done: Float -> launcher.runOnUiThread { downloading.show(text, done) } }

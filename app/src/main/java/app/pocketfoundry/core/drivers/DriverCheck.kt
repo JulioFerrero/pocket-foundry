@@ -398,7 +398,7 @@ object DriverCheck {
     /** Before one game, a Galaxy S24's Phone's Vulkan crashed its check, then Phone's OpenGL ES its speed test. */
     private fun startLog(context: Context, paths: Paths, driver: String, what: String): Int {
         val log = paths.driverCheckLog
-        val name = Drivers.find(context, driver)?.name ?: driver
+        val name = Drivers.name(context, driver)
         val text = kept(if (log.exists()) log.readText() else "", LOG_KEEP) + "$PART$name, $what\n"
         log.writeText(text)
         return text.length

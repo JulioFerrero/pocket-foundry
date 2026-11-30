@@ -62,7 +62,7 @@ internal object LayoutJson {
             Keys.own(o.getString("id"), o.getJSONArray("codes").ints(), o.optDouble("units", 1.0).toFloat(),
                      o.optString("shows").ifEmpty { null })
         }
-        val all = controls + own
+        val all = controls.filterNot { it.own } + own
         val removed = json.optJSONArray("removed").strings()
         val added = json.optJSONArray("added").strings()
         val placed = json.optJSONObject("controls") ?: JSONObject()
@@ -80,16 +80,15 @@ internal object LayoutJson {
         val units = json.optJSONObject("units") ?: JSONObject()
         val shows = json.optJSONObject("shows") ?: JSONObject()
         return {
+            controls.removeAll { it.own }
             controls += own
             for ((c, placement) in placements) {
-                c.shown = when (c.id) {
-                    in removed -> false
-                    in added -> true
-                    else -> c.defaultShown
-                }
+                c.resetPlacement()
+                if (c.id in removed) c.shown = false
+                if (c.id in added) c.shown = true
                 c.latch = latch.optBoolean(c.id, c.defaultLatch)
                 c.longPressMs = long.optInt(c.id, 0)
-                c.drawer = if (drawer.has(c.id)) drawer.getString(c.id).ifEmpty { null } else c.defaultDrawer
+                if (drawer.has(c.id)) c.drawer = drawer.getString(c.id).ifEmpty { null }
                 sent[c]?.let { c.codes = it }
                 if (units.has(c.id)) c.units = units.getDouble(c.id).toFloat()
                 if (shows.has(c.id)) c.shows = shows.getString(c.id).ifEmpty { null }

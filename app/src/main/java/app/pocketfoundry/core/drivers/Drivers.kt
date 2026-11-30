@@ -50,6 +50,8 @@ object Drivers {
 
     fun find(context: Context, id: String?) = all(context).firstOrNull { it.id == id }
 
+    fun name(context: Context, id: String) = find(context, id)?.name ?: id
+
     fun version(context: Context, driver: Driver): String {
         val build = when (driver.origin) {
             Origin.APP -> Gpu.driverVersion?.let(::makersVersion) ?: "Android's own"
@@ -123,7 +125,7 @@ object Drivers {
         if (playerChoice(context) != null) return Why(true, "")
         val made = recommendation(context)
         val pick = made.pick.id
-        val name = { id: String -> find(context, id)?.name ?: id }
+        val name = { id: String -> name(context, id) }
         val passedBy = made.pick.ahead.mapNotNull { id ->
             when {
                 made.failedInGame(id) -> "${name(id)} failed in a game"

@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.controller.gamepads
@@ -85,6 +86,7 @@ class LogActivity : Activity() {
     }
     private val scroll by lazy { ScrollView(this).apply { addView(text) } }
     private var shown = ""
+    private var reading = false
     private val refresh: Runnable = Runnable {
         load()
         mainHandler.postDelayed(refresh, 2000)
@@ -130,7 +132,7 @@ class LogActivity : Activity() {
     private val lastGame: String?
         get() = Session.lastGame?.let { ending ->
             ending.closedBy ?: ending.failure?.let {
-                GameEnding.sentence(Drivers.find(this, ending.driver)?.name ?: ending.driver, it, ending.stage)
+                GameEnding.sentence(Drivers.name(this, ending.driver), it, ending.stage)
             } ?: ending.gameError
         }
 
@@ -150,7 +152,7 @@ class LogActivity : Activity() {
             send.isEnabled = false
             status.text = "Sending…"
             val played = ScreenLog.driver ?: Drivers.chosen(this)
-            val driver = Drivers.find(this, played)?.name ?: played
+            val driver = Drivers.name(this, played)
             val gpu = Gpu.name ?: "GPU unknown"
             val ending = lastGame
             val head = phone
@@ -268,15 +270,22 @@ class LogActivity : Activity() {
     }
 
     private fun load() {
-        val raw = phone + LOGS.joinToString("\n") { excerpt ->
-            val file = excerpt.log(paths)
-            "── ${file.name} ──\n" + excerpt.of(file)
+        if (reading) return
+        reading = true
+        background("logs", {
+            phone + LOGS.joinToString("\n") { excerpt ->
+                val file = excerpt.log(paths)
+                "── ${file.name} ──\n" + excerpt.of(file)
+            }
+        }) { result ->
+            reading = false
+            val raw = result.getOrNull()
+            if (raw == null || raw == shown || isDestroyed) return@background
+            val atBottom = !scroll.canScrollVertically(1)
+            shown = raw
+            text.text = colorize(raw)
+            if (atBottom) scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         }
-        if (raw == shown) return
-        val atBottom = !scroll.canScrollVertically(1)
-        shown = raw
-        text.text = colorize(raw)
-        if (atBottom) scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     /**
@@ -300,10 +309,41 @@ class LogActivity : Activity() {
     }
 
     private class Excerpt(val log: (Paths) -> File, val last: Int, val first: Int = 0) {
-        fun of(file: File): String = empty(file) ?: file.readLines().let { lines ->
-            val between = lines.size - first - last
-            if (between <= 0) lines else lines.take(first) + "… $between lines: Report sends them all …" + lines.takeLast(last)
-        }.joinToString("\n")
+        private var readStamp: Pair<Long, Long>? = null
+        private var excerpt = ""
+
+        @Synchronized
+        fun of(file: File): String {
+            empty(file)?.let {
+                readStamp = null
+                return it
+            }
+            val stamp = file.length() to file.lastModified()
+            if (stamp != readStamp) {
+                excerpt = read(file)
+                readStamp = stamp
+            }
+            return excerpt
+        }
+
+        private fun read(file: File): String {
+            val head = ArrayList<String>(first)
+            val tail = ArrayDeque<String>(last + 1)
+            var count = 0
+            file.useLines { lines ->
+                for (line in lines) {
+                    count++
+                    if (head.size < first) head += line
+                    else {
+                        tail.addLast(line)
+                        if (tail.size > last) tail.removeFirst()
+                    }
+                }
+            }
+            val between = count - head.size - tail.size
+            val marker = if (between > 0) listOf("… $between lines: Report sends them all …") else emptyList()
+            return (head + marker + tail).joinToString("\n")
+        }
 
         companion object {
             fun whole(file: File): String = empty(file) ?: file.readText().trimEnd()

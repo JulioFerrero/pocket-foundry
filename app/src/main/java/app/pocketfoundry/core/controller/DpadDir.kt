@@ -1,10 +1,12 @@
 package app.pocketfoundry.core.controller
 
-enum class DpadDir(val bit: Int, val button: PadButton, val dx: Float, val dy: Float) {
-    UP(1, PadButton.DPAD_UP, 0f, -1f),
-    DOWN(2, PadButton.DPAD_DOWN, 0f, 1f),
-    LEFT(4, PadButton.DPAD_LEFT, -1f, 0f),
-    RIGHT(8, PadButton.DPAD_RIGHT, 1f, 0f);
+import android.view.KeyEvent
+
+enum class DpadDir(val bit: Int, val button: PadButton, val keyCode: Int, val dx: Float, val dy: Float) {
+    UP(1, PadButton.DPAD_UP, KeyEvent.KEYCODE_DPAD_UP, 0f, -1f),
+    DOWN(2, PadButton.DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0f, 1f),
+    LEFT(4, PadButton.DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, -1f, 0f),
+    RIGHT(8, PadButton.DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, 1f, 0f);
 
     companion object {
         /** A for loop over a list allocates an iterator. */

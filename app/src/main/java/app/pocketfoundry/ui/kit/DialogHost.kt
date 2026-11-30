@@ -12,14 +12,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 class DialogHost(private val activity: Activity, private val onClosed: () -> Unit) {
-    private var scrim: View? = null
-    private var beforeDialog: View? = null
+    private class Shown(val scrim: View, val focusBefore: View?, val onDismiss: () -> Unit)
 
-    val isOpen get() = scrim != null
+    private val shown = ArrayList<Shown>()
+
+    val isOpen get() = shown.isNotEmpty()
 
     fun show(title: CharSequence, widthDp: Int, back: CharSequence, vararg actions: View, titleEnd: View? = null,
-             titleLongPress: (() -> Unit)? = null, onBack: () -> Unit = {}, gravity: Int = Gravity.CENTER,
-             build: LinearLayout.() -> Unit) {
+             titleLongPress: (() -> Unit)? = null, onBack: () -> Unit = {}, onDismiss: () -> Unit = {},
+             gravity: Int = Gravity.CENTER, build: LinearLayout.() -> Unit) {
         Dropdown.dismissOpen()
         val heading = heading(activity, title)
         titleLongPress?.let { action -> heading.setOnLongClickListener { action(); true } }
@@ -48,25 +49,36 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
             panel.translationY = if (bottom == null) 0f else minOf(0f, scrim.height - keyboard - bottom)
             insets
         }
-        beforeDialog = activity.currentFocus
-        content().descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        (activity.window.decorView as FrameLayout).add(scrim)
-        this.scrim = scrim
+        val under = shown.lastOrNull()
+        if (under != null) decor().removeView(under.scrim)
+        else content().descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        shown += Shown(scrim, if (under == null) activity.currentFocus else null, onDismiss)
+        decor().add(scrim)
         scrim.requestFocus()
     }
 
     fun close() {
-        // The keyboard would go on to what's under the dialog, and the game's screen takes typing too.
-        scrim?.findFocus()?.takeIf { it is EditText }?.let {
-            activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0)
+        val top = shown.removeLastOrNull()
+        if (top != null) {
+            // The keyboard would go on to what's under the dialog, and the game's screen takes typing too.
+            top.scrim.findFocus()?.takeIf { it is EditText }?.let {
+                activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0)
+            }
+            decor().removeView(top.scrim)
+            val under = shown.lastOrNull()
+            if (under != null) {
+                decor().add(under.scrim)
+                under.scrim.requestFocus()
+            } else {
+                content().descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                top.focusBefore?.takeIf { it.isShown }?.requestFocus()
+            }
+            top.onDismiss()
         }
-        content().descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
-        scrim?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        scrim = null
-        beforeDialog?.takeIf { it.isShown }?.requestFocus()
-        beforeDialog = null
         onClosed()
     }
+
+    private fun decor() = activity.window.decorView as FrameLayout
 
     private fun content() = activity.findViewById<ViewGroup>(android.R.id.content)
 

@@ -90,6 +90,7 @@ object ControlSprites {
     }
 
     fun release() {
+        ready = {}
         val gone = loaded ?: return
         loaded = null
         loadedScale = 0f

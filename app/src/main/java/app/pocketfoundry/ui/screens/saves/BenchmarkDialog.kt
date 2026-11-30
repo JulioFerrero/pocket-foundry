@@ -25,7 +25,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 class BenchmarkDialog(private val launcher: LauncherActivity) {
-    fun show(save: File, onBack: () -> Unit) {
+    fun show(save: File) {
         val stopped = AtomicBoolean(false)
         var copyText: String? = null
         val progress = Progress(launcher)
@@ -45,7 +45,7 @@ class BenchmarkDialog(private val launcher: LauncherActivity) {
         }
         copy.isEnabled = false
         launcher.host.show("Benchmark: ${save.nameWithoutExtension}", WIDTH, "Close", copy,
-                           onBack = { stopped.set(true); onBack() }) {
+                           onDismiss = { stopped.set(true) }) {
             add(progress.view)
             add(result, top = 8)
         }

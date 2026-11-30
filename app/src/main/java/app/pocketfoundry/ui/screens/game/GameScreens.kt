@@ -105,6 +105,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         if (activity !is MainActivity) return
         resumed = activity
         ScreenLog.add("game screen shown")
+        Session.keepAlive(activity)
         CpuBoost.start(activity)
         val screen = screens[activity]
         screen?.border?.apply()

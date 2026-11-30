@@ -46,11 +46,16 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
             }
             return true
         }
-        val button = target.button ?: return false
+        if (target.button == null) return false
         if (event.repeatCount > 0) return true
         if (down) used(device)
-        VirtualPad.button(GAMEPAD, button, down)
+        press(target, down)
         return true
+    }
+
+    private fun press(target: PadTarget, down: Boolean) {
+        target.trigger?.let { VirtualPad.axis(GAMEPAD, it, if (down) VirtualPad.AXIS_MAX else 0) }
+        target.button?.let { VirtualPad.button(GAMEPAD, it, down) }
     }
 
     fun motion(event: MotionEvent): Boolean {
@@ -63,11 +68,12 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         tilt(PadAxis.RIGHT_X, event.getAxisValue(if (rightStickOnZ) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX))
         tilt(PadAxis.RIGHT_Y, event.getAxisValue(if (rightStickOnZ) MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY))
         // A trigger without an analog axis reads as zero.
-        if (analogLeft(device)) tilt(PadAxis.LEFT_TRIGGER, maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
-                                                                 event.getAxisValue(MotionEvent.AXIS_BRAKE)))
-        if (analogRight(device)) tilt(PadAxis.RIGHT_TRIGGER, maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
-                                                                   event.getAxisValue(MotionEvent.AXIS_GAS)))
-        setHat(DpadDir.state(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), 0.5f))
+        val leftTo = if (analogLeft(device)) buttons.target(device.descriptor, KeyEvent.KEYCODE_BUTTON_L2)?.trigger else null
+        val rightTo = if (analogRight(device)) buttons.target(device.descriptor, KeyEvent.KEYCODE_BUTTON_R2)?.trigger else null
+        val left = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+        val right = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+        for (axis in TRIGGERS) triggerValue(axis, left, leftTo, right, rightTo)?.let { tilt(axis, it) }
+        setHat(device, DpadDir.state(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y), 0.5f))
         return true
     }
 
@@ -106,13 +112,28 @@ class Gamepads(private val context: Context, private val onHome: () -> Unit,
         VirtualPad.axis(GAMEPAD, axis, value)
     }
 
-    private fun setHat(bits: Int) {
-        if (bits and hat.inv() != 0) moving?.let(::used)
-        VirtualPad.dpad(GAMEPAD, hat, bits)
+    private fun setHat(device: InputDevice, bits: Int) {
+        val changed = bits xor hat
         hat = bits
+        for (dir in DpadDir.ALL) {
+            if (changed and dir.bit == 0) continue
+            val down = bits and dir.bit != 0
+            if (down) used(device)
+            buttons.target(device.descriptor, dir.keyCode)?.let { press(it, down) }
+        }
     }
 
     companion object {
+        private val TRIGGERS = arrayOf(PadAxis.LEFT_TRIGGER, PadAxis.RIGHT_TRIGGER)
+
+        internal fun triggerValue(axis: PadAxis, left: Float, leftTo: PadAxis?, right: Float, rightTo: PadAxis?): Float? =
+            when {
+                leftTo == axis && rightTo == axis -> maxOf(left, right)
+                leftTo == axis -> left
+                rightTo == axis -> right
+                else -> null
+            }
+
         // A pad may report a trigger on either of two axes.
         private fun analogLeft(device: InputDevice) = hasEither(device, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE)
         private fun analogRight(device: InputDevice) = hasEither(device, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS)

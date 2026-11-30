@@ -34,14 +34,16 @@ object GameImport {
         val started = System.nanoTime()
         val staging = paths.gameStaging
         staging.deleteRecursively()
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
-        ProgressInputStream(input, Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
-        refusal(paths, staging)?.let {
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
+            ProgressInputStream(input, Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
+            refusal(paths, staging)?.let { throw IOException(it) }
+            paths.game.deleteRecursively()
+            if (!staging.renameTo(paths.game)) throw IOException("Couldn't move the game into place")
+        } catch (e: Exception) {
             staging.deleteRecursively()
-            throw IOException(it)
+            throw e
         }
-        paths.game.deleteRecursively()
-        if (!staging.renameTo(paths.game)) throw IOException("Couldn't move the game into place")
         Log.i(TAG, "Imported the game in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
 

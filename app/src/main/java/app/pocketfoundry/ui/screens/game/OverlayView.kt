@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.view.RoundedCorner
 import android.view.View
 import android.widget.FrameLayout
@@ -51,8 +53,10 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
     var stats: List<Stat>
         get() = sampler.stats
         set(value) {
-            sampler.stats = value
-            rows = sampler.rows()
+            rows = synchronized(sampler) {
+                sampler.stats = value
+                sampler.rows()
+            }
             resize()
         }
     var aside = false
@@ -70,12 +74,19 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
             field = value
             invalidate()
         }
+    @Volatile private var sampling: Handler? = null
+    // Reading /proc takes a few milliseconds a tick, on the thread that also takes the game's touches.
     private val tick = object : Runnable {
         override fun run() {
-            sampler.tick(System.nanoTime())
-            rows = sampler.rows()
-            resize()
-            postDelayed(this, FrameRate.TICK_MS)
+            val next = synchronized(sampler) {
+                sampler.tick(System.nanoTime())
+                sampler.rows()
+            }
+            post {
+                rows = next
+                resize()
+            }
+            sampling?.postDelayed(this, FrameRate.TICK_MS)
         }
     }
 
@@ -110,14 +121,27 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
         invalidate()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        post(tick)
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) startSampling() else stopSampling()
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(tick)
+        stopSampling()
         super.onDetachedFromWindow()
+    }
+
+    private fun startSampling() {
+        if (sampling != null) return
+        val thread = HandlerThread("pocketfoundry-overlay").apply { start() }
+        sampling = Handler(thread.looper).apply { post(tick) }
+    }
+
+    private fun stopSampling() {
+        val handler = sampling ?: return
+        sampling = null
+        handler.removeCallbacks(tick)
+        handler.looper.quitSafely()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =

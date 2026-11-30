@@ -54,7 +54,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
     private val exportButton = button(launcher, "Export") { viewing?.let(::export) }
     private val deleteButton = button(launcher, "Delete") { viewing?.let(::confirmDelete) }
     private val benchmarkButton = button(launcher, "Benchmark") {
-        viewing?.let { save -> BenchmarkDialog(launcher).show(save) { show(save) } }
+        viewing?.let { save -> BenchmarkDialog(launcher).show(save) }
     }
     private val loadButton = button(launcher, "Load", Tone.GREEN, Arrow.RIGHT) { viewing?.let(::load) }
 
@@ -142,10 +142,10 @@ class SavesDialog(private val launcher: LauncherActivity) {
         val delete = button(launcher, "Delete", Tone.RED) {
             host.close()
             val gone = save.delete()
-            show()
+            listSaves(null)
             say(if (gone) "Deleted ${save.nameWithoutExtension}." else "Couldn't delete ${save.nameWithoutExtension}.")
         }
-        host.show("Delete ${save.nameWithoutExtension}?", 440, "Cancel", delete, onBack = { show(save) }) {
+        host.show("Delete ${save.nameWithoutExtension}?", 440, "Cancel", delete) {
             add(stack(launcher, Frame.SHALLOW, padding = 12, gap = 6) {
                 add(label(launcher, "Saved ${whenSaved(launcher, save)}", 16f, weight = 600))
                 add(label(launcher, "It's gone for good, unless it was exported first.", 14f, Factorio.MUTED))

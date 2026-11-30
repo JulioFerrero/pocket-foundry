@@ -152,14 +152,14 @@ class HomeScreen(private val launcher: LauncherActivity) {
                                        failure, ending.stage)
         ending.spritesLoweredTo?.let { return GameEnding.spritesLowered(what, it) }
         val next = Drivers.chosen(launcher)
-        if (next != ending.driver) return "$what Next game: ${Drivers.find(launcher, next)?.name ?: next}."
+        if (next != ending.driver) return "$what Next game: ${Drivers.name(launcher, next)}."
         val gles = Drivers.all(launcher).firstOrNull { it.entry?.kind == Catalog.Kind.GLES && it.id != next }
         return if (gles != null) "$what Try ${gles.name}: Settings -> Driver." else "$what See Logs."
     }
 
     private fun driverDidntStart(driver: String): String {
         val next = Drivers.chosen(launcher).takeIf { it != driver } ?: return "The graphics driver didn't start. See Logs."
-        return "${Drivers.find(launcher, driver)?.name} didn't start. Next game: ${Drivers.find(launcher, next)?.name}."
+        return "${Drivers.name(launcher, driver)} didn't start. Next game: ${Drivers.name(launcher, next)}."
     }
 
     private fun showRecent(saves: List<File>, idle: Boolean) {

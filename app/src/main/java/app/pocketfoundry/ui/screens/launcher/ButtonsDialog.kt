@@ -30,7 +30,7 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
             refresh()
         }
         launcher.host.show("Controller buttons", DIALOG_DP, "Close", reset,
-                           titleEnd = label(launcher, device.name, 15f, Factorio.MUTED)) {
+                           titleEnd = label(launcher, device.name, 15f, Factorio.MUTED), onDismiss = ::stopCapture) {
             add(stack(launcher, Frame.DEEP, padding = 10, gap = 6) {
                 for (targets in PadTarget.entries.chunked(COLUMNS)) {
                     add(row(launcher) {
@@ -55,6 +55,12 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
         waiting = target
         launcher.keyCapture = ::capture
         refresh()
+    }
+
+    private fun stopCapture() {
+        waiting = null
+        setKey = KeyEvent.KEYCODE_UNKNOWN
+        launcher.keyCapture = null
     }
 
     private fun stopWaiting() {

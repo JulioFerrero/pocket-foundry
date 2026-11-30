@@ -42,8 +42,14 @@ object Saves {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }) ?: throw IOException("Couldn't write ${save.name} to Downloads")
-            resolver.openOutputStream(item)!!.use { out -> save.inputStream().use { it.copyTo(out) } }
-            resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            try {
+                val out = resolver.openOutputStream(item) ?: throw IOException("Couldn't write ${save.name} to Downloads")
+                out.use { save.inputStream().use { input -> input.copyTo(it) } }
+                resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } catch (e: Exception) {
+                resolver.delete(item, null, null)
+                throw e
+            }
         }
         return folder
     }

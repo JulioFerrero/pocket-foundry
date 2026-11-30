@@ -24,7 +24,7 @@ class ChangesDialog(private val launcher: LauncherActivity, private val change: 
         }) {
             add(label(launcher, "${change.why} The next game tries what's below, which may play better.", 15f))
             add(stack(launcher, Frame.DEEP, padding = 10, gap = 6) {
-                if (driverChanged) add(line("Driver", driverName(change.before.driver), driverName(change.after.driver)))
+                if (driverChanged) add(line("Driver", Drivers.name(launcher, change.before.driver), Drivers.name(launcher, change.after.driver)))
                 if (change.before.sprites != change.after.sprites)
                     add(line("Sprite quality", Settings.spriteName(change.before.sprites), Settings.spriteName(change.after.sprites)))
             }, top = 10)
@@ -40,8 +40,6 @@ class ChangesDialog(private val launcher: LauncherActivity, private val change: 
         add(label(launcher, "  ->  ", 15f, Factorio.FAINT))
         add(label(launcher, to, 15f))
     }
-
-    private fun driverName(id: String) = Drivers.find(launcher, id)?.name ?: id
 
     private companion object {
         const val DIALOG_DP = 560
