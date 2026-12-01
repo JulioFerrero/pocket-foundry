@@ -70,7 +70,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
         }
         val actions = if (offerNothing) arrayOf(none, use) else arrayOf(use)
         host.show(title, PICKER_DP, "Cancel", *actions, titleEnd = sofar) {
-            add(stack(activity, Frame.DEEP, padding = 8) { add(keyboard) })
+            add(stack(activity, Frame.DEEP, padding = 8) { add(keyboard) }, weight = 1f)
         }
     }
 
@@ -106,7 +106,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
     }
 
     private inner class Keyboard(private val held: Set<Int>, private val onKey: (Int) -> Unit) : View(activity) {
-        private val unit = activity.dp(KEY_UNIT_DP)
+        private var unit = activity.dp(KEY_UNIT_DP)
         private val cells = KeyNames.KEYBOARD.flatMapIndexed { row, codes ->
             var x = 0f
             codes.mapNotNull { (code, units) ->
@@ -119,8 +119,14 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
         private val wide = KeyNames.KEYBOARD.maxOf { row -> row.sumOf { it.second.toDouble() } }.toFloat()
         private var down: Placed? = null
 
-        override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+        // A phone about 800 dp wide or 360 dp tall has no room for the whole keyboard at its size.
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            unit = minOf(activity.dp(KEY_UNIT_DP), room(widthSpec) / wide, room(heightSpec) / KeyNames.KEYBOARD.size)
             setMeasuredDimension((wide * unit).roundToInt(), (KeyNames.KEYBOARD.size * unit).roundToInt())
+        }
+
+        private fun room(spec: Int) =
+            if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED) Float.MAX_VALUE else MeasureSpec.getSize(spec).toFloat()
 
         override fun onDraw(canvas: Canvas) {
             val now = SystemClock.uptimeMillis()

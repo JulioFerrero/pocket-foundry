@@ -17,7 +17,6 @@ import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
-import app.pocketfoundry.ui.kit.dialogWidth
 import app.pocketfoundry.ui.kit.heading
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.listAndDetails
@@ -59,7 +58,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
             add(picture, height = 0, weight = 1f, top = 6)
             add(noPicture, top = 6)
         }
-        host.show("Saves", launcher.dialogWidth(WIDTH), "Close", importButton, exportButton, deleteButton,
+        host.show("Saves", WIDTH, "Close", importButton, exportButton, deleteButton,
                   benchmarkButton, loadButton) {
             listAndDetails(list, LIST_WIDTH, details, PANES_HEIGHT)
             add(status)

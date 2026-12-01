@@ -1,7 +1,6 @@
 package app.pocketfoundry.ui.kit
 
 import android.app.Activity
-import android.content.Context
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -11,10 +10,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-
-private const val DIALOG_MARGINS = 32
-
-fun Context.dialogWidth(widest: Int) = minOf(widest, screenWidthDp - DIALOG_MARGINS)
 
 class DialogHost(private val activity: Activity, private val onClosed: () -> Unit) {
     private class Shown(val scrim: View, val focusBefore: View?, val onDismiss: () -> Unit)
@@ -42,7 +37,7 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
             setBackgroundColor(0x99000000.toInt())
             setOnClickListener { close() }
             isFocusable = false
-            add(panel.apply { isClickable = true; isFocusable = false }, widthDp, WRAP, gravity,
+            add(panel.apply { isClickable = true; isFocusable = false }, minOf(widthDp, activity.screenWidthDp - 2 * SIDE_MARGIN), WRAP, gravity,
                 start = SCREEN_MARGIN, top = SCREEN_MARGIN, end = SCREEN_MARGIN, bottom = SCREEN_MARGIN)
         }
         // Full screen, Android makes no room for the keyboard. Android 10 doesn't tell full-screen windows where the
@@ -89,5 +84,6 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
 
     private companion object {
         const val SCREEN_MARGIN = 8
+        const val SIDE_MARGIN = 16
     }
 }

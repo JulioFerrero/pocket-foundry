@@ -26,7 +26,6 @@ import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
-import app.pocketfoundry.ui.kit.dialogWidth
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.listAndDetails
 import app.pocketfoundry.ui.kit.row
@@ -54,7 +53,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         viewing = Drivers.chosen(launcher)
         val phone = listOfNotNull(Gpu.name, "Android ${Catalog.android}").joinToString(" · ")
         val title = withNote(TITLE, phone, Factorio.FAINT, 15, gap = "   ")
-        host.show(title, launcher.dialogWidth(WIDTH), "Close", importButton, removeButton, checkButton, useButton,
+        host.show(title, WIDTH, "Close", importButton, removeButton, checkButton, useButton,
                   titleLongPress = ::toggleTestDrivers) {
             listAndDetails(list, LIST_WIDTH, details.view, PANES_HEIGHT)
             add(status)
