@@ -13,6 +13,7 @@ import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.Consent
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.floats
@@ -64,7 +65,7 @@ object GameResults {
         stopSampler()
         InputUse.reset()
         val settings = Settings(context)
-        if (settings.shareResults != Settings.ON) return
+        if (settings.shareResults != Consent.ON) return
         val why = Drivers.why(context)
         val controls = Controls.of(input, settings.touch, InputUse.connected(context))
         Settings.prefs(context).edit {
@@ -86,7 +87,7 @@ object GameResults {
     fun finish(context: Context, paths: Paths, driverId: String, outcome: Outcome, ending: String?) {
         val drawn = stopSampler()?.rates().orEmpty()
         Settings.prefs(context).edit { remove(KEPT) }
-        if (Settings(context).shareResults != Settings.ON) return
+        if (Settings(context).shareResults != Consent.ON) return
         // A next game, started straight away, writes over them.
         val log = readOrEmpty(paths.gameLog)
         val logs = if (outcome.withLogs) logs(paths) else null
@@ -101,7 +102,7 @@ object GameResults {
 
     /** After a game is swiped away, the app may be killed a second later. */
     fun keep(context: Context, driverId: String) {
-        if (Settings(context).shareResults != Settings.ON) return
+        if (Settings(context).shareResults != Consent.ON) return
         val kept = Kept(driverId, rates(), InputUse.snapshot())
         Settings.prefs(context).edit(commit = true) { putString(KEPT, kept.toJson().toString()) }
     }
@@ -110,7 +111,7 @@ object GameResults {
         val prefs = Settings.prefs(context)
         val text = prefs.getString(KEPT, null) ?: return
         prefs.edit { remove(KEPT) }
-        if (Settings(context).shareResults != Settings.ON) return
+        if (Settings(context).shareResults != Consent.ON) return
         runCatching {
             val kept = Kept.fromJson(text)
             val log = readOrEmpty(Paths(context).gameLog)

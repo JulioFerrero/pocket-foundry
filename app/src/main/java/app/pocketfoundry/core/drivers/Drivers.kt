@@ -96,7 +96,7 @@ object Drivers {
     internal fun playerChoice(context: Context) =
         DriverRecords.choice(context)?.takeIf { id -> find(context, id)?.let(::fits) == true }
 
-    fun downloads(context: Context) = Settings(context).driverDownloads == Settings.ON
+    fun downloads(context: Context) = Settings(context).driverDownloads == Settings.Consent.ON
 
     fun recommended(context: Context): String = Recommender.recommended(context)
 
@@ -201,7 +201,7 @@ object Drivers {
         DriverRecords.moveOldOptions(context, chosen(context))
     }
 
-    fun nextSprites(context: Context): String = GraphicsDefaults.nextSprites(context)
+    fun nextSprites(context: Context): Settings.SpriteQuality = GraphicsDefaults.nextSprites(context)
 
     fun environment(context: Context, id: String): Map<String, String> {
         val paths = Paths(context)

@@ -12,6 +12,7 @@ import android.os.HandlerThread
 import android.view.RoundedCorner
 import android.view.View
 import android.widget.FrameLayout
+import androidx.core.graphics.withTranslation
 import app.pocketfoundry.core.game.FrameRate
 import app.pocketfoundry.core.stats.Stat
 import app.pocketfoundry.core.stats.StatsSampler
@@ -44,7 +45,7 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
     private val graph = RectF()
 
     var anchored = true
-    var style: String = Settings.PANEL
+    var style = Settings.Overlay.PANEL
         set(value) {
             field = value
             look = OverlayStyle.of(value)
@@ -200,13 +201,12 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
 
     override fun onDraw(canvas: Canvas) {
         if (aside || rows.isEmpty()) return
-        canvas.save()
-        canvas.translate(padLeft.toFloat(), padTop.toFloat())
-        val suffix = if (keys) "-k" else ""
-        val rendered = if (look == OverlayStyle.PANEL && rows.size == 1) sprites?.getOrLoad("fps-panel$suffix") else null
-        if (rendered != null) drawRendered(canvas, rows[0], rendered, sprites?.getOrLoad("fps-glass$suffix"))
-        else look.draw(canvas, rows, boxWidth.toFloat(), boxHeight.toFloat(), paints)
-        canvas.restore()
+        canvas.withTranslation(padLeft.toFloat(), padTop.toFloat()) {
+            val suffix = if (keys) "-k" else ""
+            val rendered = if (look == OverlayStyle.PANEL && rows.size == 1) sprites?.getOrLoad("fps-panel$suffix") else null
+            if (rendered != null) drawRendered(canvas, rows[0], rendered, sprites?.getOrLoad("fps-glass$suffix"))
+            else look.draw(canvas, rows, boxWidth.toFloat(), boxHeight.toFloat(), paints)
+        }
     }
 
     private fun drawRendered(canvas: Canvas, row: StatsSampler.Row, panel: Sprite, glass: Sprite?) {

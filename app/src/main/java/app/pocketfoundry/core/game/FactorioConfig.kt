@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.drivers.Drivers.Compression
 
 object FactorioConfig {
@@ -52,7 +53,7 @@ object FactorioConfig {
 
     internal fun effects(light: Boolean, lightApplied: Boolean): Boolean? = if (light || lightApplied) !light else null
 
-    internal fun update(ini: String, readData: String, writeData: String, keyboard: Boolean, spriteQuality: String,
+    internal fun update(ini: String, readData: String, writeData: String, keyboard: Boolean, spriteQuality: SpriteQuality,
                         compression: Compression, textures: String?, effects: Boolean?, atlasCache: Boolean,
                         noGpuMemory: Boolean = false, lowVram: Boolean = false): String {
         var config = if (ini.startsWith("; version=")) ini else VERSION_HEADER
@@ -65,7 +66,7 @@ object FactorioConfig {
             config = setIni(config, "interface", "ui-scale-mode", "manual-display-points")
             config = setIni(config, "interface", "custom-proportional-ui-scale", "1.25")
         }
-        config = setIni(config, "graphics", "graphics-quality", Settings.gameQuality(spriteQuality))
+        config = setIni(config, "graphics", "graphics-quality", spriteQuality.gameQuality)
         for (key in listOf("gpu-accelerated-compression", "gpu-accelerated-mipmap-compression"))
             config = setIni(config, "graphics", key, (compression == Compression.GPU).toString())
         if (textures != null) config = setIni(config, "graphics", "texture-compression-level", textures)

@@ -1,11 +1,11 @@
 package app.pocketfoundry.ui.screens.launcher
 
+import androidx.core.net.toUri
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -184,7 +184,7 @@ class LogActivity : ComponentActivity() {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pocket Foundry logs", shown))
         val phone = Phone.label
         val what = lastGame
-        val url = Uri.parse("https://github.com/$REPOSITORY/issues/new").buildUpon()
+        val url = "https://github.com/$REPOSITORY/issues/new".toUri().buildUpon()
             .appendQueryParameter("template", "1-bug.yml")
             .appendQueryParameter("title", listOfNotNull("$phone, ${Gpu.name ?: "GPU unknown"}", what).joinToString(": "))
             .appendQueryParameter("phone", phone)
@@ -224,11 +224,11 @@ class LogActivity : ComponentActivity() {
         val formats = Gpu.textureFormats.joinToString(", ").ifEmpty { "none" }
         val settings = Settings(this)
         fun onOff(on: Boolean) = if (on) "on" else "off"
-        val chosen = listOf("${settings.frameRate} FPS", "sprites ${settings.spriteQuality}",
+        val chosen = listOf("${settings.frameRate} FPS", "sprites ${settings.spriteQuality.id}",
                             "graphics " + if (settings.lightGraphics) "light" else "full",
                             "overlay " + settings.overlayStyle.let { style ->
-                                if (style == Settings.OVERLAY_OFF) style
-                                else "$style: " + settings.overlayStats.joinToString(" ") { it.label }
+                                if (style == Settings.Overlay.OFF) style.id
+                                else "${style.id}: " + settings.overlayStats.joinToString(" ") { it.label }
                             },
                             "pause in background ${onOff(settings.pauseInBackground)}",
                             "detailed logs ${onOff(settings.detailedLogs)}",

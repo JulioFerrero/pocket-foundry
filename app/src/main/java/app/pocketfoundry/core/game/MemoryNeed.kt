@@ -3,10 +3,11 @@ package app.pocketfoundry.core.game
 import android.content.Context
 import androidx.core.content.edit
 import app.pocketfoundry.core.drivers.Drivers
-import app.pocketfoundry.core.logs.MemoryWatch
+import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.MIB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.json.JSONObject
 import java.io.File
 import java.util.zip.ZipFile
@@ -42,17 +43,17 @@ object MemoryNeed {
         val mapHeavy get() = mapMb * 2 > neededMb
     }
 
-    fun check(context: Context, save: File?, sprites: String = Drivers.nextSprites(context)): Check {
+    fun check(context: Context, save: File?, sprites: SpriteQuality = Drivers.nextSprites(context)): Check {
         val paths = Paths(context)
         val cached = Settings(context).fastStart && paths.atlasCache.exists()
         val map = mapMb(save)
-        return Check(freeMb(MemoryWatch.read(File("/proc/meminfo"))),
+        return Check(freeMb(KernelFiles.keyValues(File("/proc/meminfo"))),
                      neededMb(spaceAge(paths), sprites, cached) + map, map)
     }
 
-    fun warned(context: Context, save: File?, sprites: String, mark: Boolean = false): Boolean {
+    fun warned(context: Context, save: File?, sprites: SpriteQuality, mark: Boolean = false): Boolean {
         val prefs = Settings.prefs(context)
-        val key = "${save?.name ?: "main menu"}|$sprites"
+        val key = "${save?.name ?: "main menu"}|${sprites.id}"
         val seen = prefs.getStringSet(WARNED, emptySet()).orEmpty()
         if (mark && key !in seen) prefs.edit { putStringSet(WARNED, seen + key) }
         return key in seen
@@ -82,15 +83,15 @@ object MemoryNeed {
 
     private val CHUNK = Regex("level\\.dat\\d+")
 
-    internal fun neededMb(spaceAge: Boolean, sprites: String, cached: Boolean): Long {
-        val high = sprites == Settings.HIGH
+    internal fun neededMb(spaceAge: Boolean, sprites: SpriteQuality, cached: Boolean): Long {
+        val high = sprites == SpriteQuality.HIGH
         val building = when {
             spaceAge && high -> SPACE_AGE_HIGH
             spaceAge -> SPACE_AGE_MEDIUM
             high -> BASE_HIGH
             else -> BASE_MEDIUM
         }
-        val sized = if (sprites == Settings.LOW) building * LOW else building.toDouble()
+        val sized = if (sprites == SpriteQuality.LOW) building * LOW else building.toDouble()
         return (if (cached) sized * CACHED else sized).toLong()
     }
 

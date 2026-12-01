@@ -1,5 +1,7 @@
 package app.pocketfoundry.ui.kit
 
+import androidx.core.net.toUri
+import androidx.core.graphics.drawable.toDrawable
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -12,11 +14,9 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.net.Uri
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.Spanned
@@ -189,7 +189,7 @@ fun buttonBar(context: Context, back: CharSequence, onBack: () -> Unit, vararg a
 }
 
 fun groove(context: Context) = View(context).apply {
-    background = LayerDrawable(arrayOf(ColorDrawable(0x10FFFFFF), ColorDrawable(Factorio.FRAME))).apply {
+    background = LayerDrawable(arrayOf(0x10FFFFFF.toDrawable(), Factorio.FRAME.toDrawable())).apply {
         setLayerInsetBottom(1, context.dpi(1))
     }
 }
@@ -265,7 +265,7 @@ fun TextView.say(text: CharSequence, error: Boolean = false) {
 fun link(context: Context, text: CharSequence, url: String, size: Float = 14f) = label(context, text, size, Factorio.LINK).apply {
     paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
     setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(Tone.GREY.glow, Factorio.LINK)))
-    setOnClickListener { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    setOnClickListener { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
 }
 
 fun withNote(text: CharSequence, note: CharSequence, color: Int = 0xFF3A3A3A.toInt(), sizeSp: Int = 13, gap: String = "  "): CharSequence =

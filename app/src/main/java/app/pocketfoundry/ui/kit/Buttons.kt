@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import androidx.core.graphics.withClip
 
 enum class Arrow { NONE, LEFT, RIGHT }
 
@@ -101,17 +102,16 @@ open class ButtonDrawable(context: Context, tone: Tone, private val arrow: Arrow
             else -> tone.face
         }
         canvas.drawPath(path, paint)
-        canvas.save()
-        canvas.clipPath(path)
-        paint.shader = sides
-        canvas.drawRect(face, paint)
-        paint.shader = null
-        val line = 2 * density
-        paint.color = if (pressed) shown.dark else shown.light
-        canvas.drawRect(face.left, face.top, face.right, face.top + line, paint)
-        paint.color = SHADOW
-        canvas.drawRect(face.left, face.bottom - line * 0.75f, face.right, face.bottom, paint)
-        canvas.restore()
+        canvas.withClip(path) {
+            paint.shader = sides
+            canvas.drawRect(face, paint)
+            paint.shader = null
+            val line = 2 * density
+            paint.color = if (pressed) shown.dark else shown.light
+            canvas.drawRect(face.left, face.top, face.right, face.top + line, paint)
+            paint.color = SHADOW
+            canvas.drawRect(face.left, face.bottom - line * 0.75f, face.right, face.bottom, paint)
+        }
         if (caret) {
             paint.color = 0xFF1E1E1E.toInt()
             canvas.drawPath(caretPath, paint)

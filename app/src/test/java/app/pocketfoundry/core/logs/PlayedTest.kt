@@ -5,6 +5,8 @@ import app.pocketfoundry.core.controller.InputUse
 import app.pocketfoundry.core.controller.InputUse.With
 import app.pocketfoundry.core.drivers.SpeedTest
 import app.pocketfoundry.core.logs.GameResults.Outcome
+import app.pocketfoundry.core.system.Settings.SpriteQuality
+import app.pocketfoundry.core.system.Settings.Touch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -22,12 +24,12 @@ class PlayedTest {
                        drawn: List<Float> = emptyList(), controls: Controls = Controls.fromJson(null),
                        layout: JSONObject? = null, used: JSONObject? = null) =
         Played(outcome, ending, "Phone's Vulkan", "Zink · Adreno 740", choice, listOf(vulkan), "Adreno 740",
-               "2.0.72 (build 84292, linux64, full)", "1920x864", 60, "high", lightGraphics = false, fastCpu = true,
+               "2.0.72 (build 84292, linux64, full)", "1920x864", 60, SpriteQuality.HIGH, lightGraphics = false, fastCpu = true,
                drawn = drawn, android = "15", controls = controls, layout = layout, used = used)
 
     @Test fun `a played game's results keep the keys Grafana reads`() {
         val json = played(drawn = sixtyFps, choice = DriverChoice("vulkan", false, "it passed its check"),
-                          controls = Controls.of(Input.PAD, "box", JSONArray(listOf(gamepad)))).toJson()
+                          controls = Controls.of(Input.PAD, Touch.BOX, JSONArray(listOf(gamepad)))).toJson()
         assertEquals(setOf("outcome", "ending", "driver", "driverVersion", "chosenBy", "chosenWhy", "drivers", "gpu",
                            "factorio", "resolution", "frameRate", "sprites", "graphics", "fastCpu", "fps", "fpsLow",
                            "minutesDrawn", "android", "controls", "touch", "layout", "connected", "used"),
@@ -37,6 +39,7 @@ class PlayedTest {
         assertEquals(0.8, json.getDouble("minutesDrawn"), 0.0)
         assertEquals("app", json.getString("chosenBy"))
         assertEquals("it passed its check", json.getString("chosenWhy"))
+        assertEquals("high", json.getString("sprites"))
         assertEquals("full", json.getString("graphics"))
         assertEquals("pad", json.getString("controls"))
         assertEquals("box", json.getString("touch"))
@@ -52,7 +55,7 @@ class PlayedTest {
         val used = InputUse.counted(mapOf(With.SCREEN_CONTROLS to 412), listOf("8BitDo Ultimate 2C Wireless (2dc8:301a)"))
         val played = played(ending = "Factorio closed: out of memory", drawn = sixtyFps,
                             choice = DriverChoice("vulkan", false, "it passed its check"),
-                            controls = Controls.of(Input.PAD, "box", JSONArray(listOf(gamepad))), layout = layout,
+                            controls = Controls.of(Input.PAD, Touch.BOX, JSONArray(listOf(gamepad))), layout = layout,
                             used = used)
         assertEquals("Phone's Vulkan (played): Adreno 740", played.group)
         assertEquals("""
@@ -80,7 +83,7 @@ class PlayedTest {
     }
 
     @Test fun `the controls and the driver's choice, kept while a game runs, read back as they were`() {
-        val controls = Controls.fromJson(Controls.of(Input.KEYS, "trackpad", JSONArray(listOf(gamepad))).toJson().toString())
+        val controls = Controls.fromJson(Controls.of(Input.KEYS, Touch.TRACKPAD, JSONArray(listOf(gamepad))).toJson().toString())
         assertEquals(Input.KEYS, controls.input)
         assertEquals("Controls: mouse & keys, touch trackpad", controls.line())
         assertEquals(1, controls.connected.length())

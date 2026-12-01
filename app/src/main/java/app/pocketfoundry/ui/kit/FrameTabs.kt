@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.withSave
 
 @SuppressLint("ViewConstructor")
 class FrameTabs(context: Context, private val labels: List<String>, private val frame: Frame,
@@ -50,16 +51,16 @@ class FrameTabs(context: Context, private val labels: List<String>, private val 
         val from = start(selected)
         val to = from + if (vertical) tab else widths[selected]
         if (vertical) face.set(0f, from, 2f * width, to) else face.set(from, 0f, to, 2f * height)
-        canvas.save()
-        if (vertical) canvas.clipRect(0f, from, width.toFloat(), to) else canvas.clipRect(from, 0f, to, height.toFloat())
-        val sheet = GuiSprites.get(app)
-        if (sheet != null) {
-            frame.sprites(sheet).draw(canvas, face, corner, sprite)
-        } else {
-            paint.color = frame.fill
-            canvas.drawRect(face, paint)
+        canvas.withSave {
+            if (vertical) canvas.clipRect(0f, from, width.toFloat(), to) else canvas.clipRect(from, 0f, to, height.toFloat())
+            val sheet = GuiSprites.get(app)
+            if (sheet != null) {
+                frame.sprites(sheet).draw(canvas, face, corner, sprite)
+            } else {
+                paint.color = frame.fill
+                canvas.drawRect(face, paint)
+            }
         }
-        canvas.restore()
         val centre = (text.ascent() + text.descent()) / 2
         labels.forEachIndexed { i, label ->
             text.color = if (i == selected) Factorio.TEXT else Factorio.MUTED

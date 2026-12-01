@@ -6,6 +6,7 @@ import app.pocketfoundry.core.game.MemoryNeed
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.message
@@ -31,9 +32,9 @@ class MemoryWarningDialog(private val launcher: LauncherActivity, private val sa
             host.close()
             then()
         }
-        val low = if (sprites == Settings.LOW || check.mapHeavy) null else button(launcher, "Lower to Low", tone = Tone.GREEN) {
+        val low = if (sprites == SpriteQuality.LOW || check.mapHeavy) null else button(launcher, "Lower to Low", tone = Tone.GREEN) {
             Settings(launcher).apply {
-                spriteQuality = Settings.LOW
+                spriteQuality = SpriteQuality.LOW
                 graphicsChosen = true
             }
             host.close()
@@ -44,7 +45,7 @@ class MemoryWarningDialog(private val launcher: LauncherActivity, private val sa
                   else "Android may close it while it loads."
         val help = when {
             check.mapHeavy -> "Most of it is this save's map, which lower sprites wouldn't make up for."
-            low != null -> "Low sprites need about ${megabytes(MemoryNeed.check(launcher, save, Settings.LOW).neededMb)}. " +
+            low != null -> "Low sprites need about ${megabytes(MemoryNeed.check(launcher, save, SpriteQuality.LOW).neededMb)}. " +
                 "Closing other apps frees memory too."
             else -> "Closing other apps frees memory."
         }

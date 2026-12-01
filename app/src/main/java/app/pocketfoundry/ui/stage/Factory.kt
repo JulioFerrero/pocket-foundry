@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.math.PI
@@ -79,29 +81,29 @@ class Factory(private val graphics: File) : Drawing() {
     override fun draw(canvas: Canvas, width: Int, height: Int, time: Double) {
         val f = (floor(time * fps).toLong() % LOOP).toInt()
         canvas.drawColor(GROUND)
-        canvas.save()
-        cover(canvas, width, height, W.toFloat(), H.toFloat())
-        for (i in GRASS.indices) put(canvas, grass, GRASS[i], i % GRASS_ACROSS * 4 + 2f, i / GRASS_ACROSS * 4 + 2f)
-        for (x in ASSEMBLERS) put(canvas, amShadow, 0, x, ASSEMBLER_Y, shade)
-        for (x in LABS) put(canvas, labShadow, 0, x, LAB_Y, shade)
-        for (belt in belts) drawBelt(canvas, belt, f)
-        for (s in gearInserters) drawPlatform(canvas, s)
-        for (k in ASSEMBLERS.indices) {
-            put(canvas, amBase, 0, ASSEMBLERS[k], ASSEMBLER_Y)
-            put(canvas, amAnim, (k * 23 + f * 2 / 3) % 64, ASSEMBLERS[k], ASSEMBLER_Y)
+        canvas.withSave {
+            cover(canvas, width, height, W.toFloat(), H.toFloat())
+            for (i in GRASS.indices) put(canvas, grass, GRASS[i], i % GRASS_ACROSS * 4 + 2f, i / GRASS_ACROSS * 4 + 2f)
+            for (x in ASSEMBLERS) put(canvas, amShadow, 0, x, ASSEMBLER_Y, shade)
+            for (x in LABS) put(canvas, labShadow, 0, x, LAB_Y, shade)
+            for (belt in belts) drawBelt(canvas, belt, f)
+            for (s in gearInserters) drawPlatform(canvas, s)
+            for (k in ASSEMBLERS.indices) {
+                put(canvas, amBase, 0, ASSEMBLERS[k], ASSEMBLER_Y)
+                put(canvas, amAnim, (k * 23 + f * 2 / 3) % 64, ASSEMBLERS[k], ASSEMBLER_Y)
+            }
+            for (x in TOP_POLES) put(canvas, pole, 0, x, ASSEMBLER_Y)
+            for (s in plateInserters) drawPlatform(canvas, s)
+            for (s in scienceInserters) drawPlatform(canvas, s)
+            for (x in BOTTOM_POLES) put(canvas, pole, 0, x, BOTTOM_POLE_Y)
+            for (k in LABS.indices) {
+                put(canvas, labPatch, 0, LABS[k], LAB_Y)
+                put(canvas, lab, (k * 13 + f * 33 / 96) % 33, LABS[k], LAB_Y)
+            }
+            for (s in inserters) drawArm(canvas, s, f)
+            drawWires(canvas)
+            for (r in robots) drawRobot(canvas, r, f)
         }
-        for (x in TOP_POLES) put(canvas, pole, 0, x, ASSEMBLER_Y)
-        for (s in plateInserters) drawPlatform(canvas, s)
-        for (s in scienceInserters) drawPlatform(canvas, s)
-        for (x in BOTTOM_POLES) put(canvas, pole, 0, x, BOTTOM_POLE_Y)
-        for (k in LABS.indices) {
-            put(canvas, labPatch, 0, LABS[k], LAB_Y)
-            put(canvas, lab, (k * 13 + f * 33 / 96) % 33, LABS[k], LAB_Y)
-        }
-        for (s in inserters) drawArm(canvas, s, f)
-        drawWires(canvas)
-        for (r in robots) drawRobot(canvas, r, f)
-        canvas.restore()
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), vignette(width, height))
     }
 
@@ -153,10 +155,7 @@ class Factory(private val graphics: File) : Drawing() {
     private fun drawWires(c: Canvas) {
         for (wire in wires) {
             line.color = 0x4F1E1810
-            c.save()
-            c.translate(44f, 150f)
-            c.drawPath(wire, line)
-            c.restore()
+            c.withTranslation(44f, 150f) { c.drawPath(wire, line) }
             line.color = 0xFF965C34.toInt()
             c.drawPath(wire, line)
         }
@@ -195,12 +194,11 @@ class Factory(private val graphics: File) : Drawing() {
         val dx = topX - bottomX
         val dy = topY - bottomY
         val length = maxOf(4f, hypot(dx, dy))
-        c.save()
-        c.translate((topX + bottomX) / 2, (topY + bottomY) / 2)
-        c.rotate((atan2(dx, -dy) * 180 / PI).toFloat())
-        dst.set(-width / 2, -length / 2, width / 2, length / 2)
-        c.drawBitmap(sheet, null, dst, paint)
-        c.restore()
+        c.withTranslation((topX + bottomX) / 2, (topY + bottomY) / 2) {
+            c.rotate((atan2(dx, -dy) * 180 / PI).toFloat())
+            dst.set(-width / 2, -length / 2, width / 2, length / 2)
+            c.drawBitmap(sheet, null, dst, paint)
+        }
     }
 
     private fun wires(): Array<Path> {

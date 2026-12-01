@@ -4,7 +4,7 @@ import android.content.Context
 import app.pocketfoundry.core.drivers.Catalog
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.runtime.Program
-import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import java.io.File
 
 object GameEnding {
@@ -45,14 +45,14 @@ object GameEnding {
      * free, as "OTHER" ("o-kill"). A 3.7 GB Redmi 12C ran out of memory loading Space Age's Medium sprites on Phone's
      * OpenGL ES, and a Galaxy S21 FE High ones on Turnip twice: Low is a quarter of their atlases' memory.
      */
-    fun lowerSprites(sprites: String, stage: Stage?, forMemory: Boolean, maybeMemory: Boolean): String? =
-        Settings.lower(sprites)?.takeIf { forMemory || maybeMemory && stage in LOADING }
+    fun lowerSprites(sprites: SpriteQuality, stage: Stage?, forMemory: Boolean, maybeMemory: Boolean): SpriteQuality? =
+        sprites.lower?.takeIf { forMemory || maybeMemory && stage in LOADING }
 
-    fun lowerSprites(sprites: String, stage: Stage?, failure: Failure?) =
+    fun lowerSprites(sprites: SpriteQuality, stage: Stage?, failure: Failure?) =
         lowerSprites(sprites, stage, forMemory = failure == Failure.OUT_OF_MEMORY,
                      maybeMemory = failure == Failure.LOST_GPU)
 
-    fun spritesLowered(ended: String, to: String) = "$ended The next game loads ${Settings.spriteName(to)} sprites."
+    fun spritesLowered(ended: String, to: SpriteQuality) = "$ended The next game loads ${to.label} sprites."
 
     fun sentence(driverName: String, failure: Failure, stage: Stage?) =
         listOfNotNull(if (failure == Failure.OUT_OF_MEMORY) "The phone" else driverName, failure.words, stage?.words)
@@ -63,7 +63,7 @@ object GameEnding {
 
     class Verdict(val ending: Session.Ending, val outcome: Drivers.Outcome?)
 
-    fun verdict(driver: String, played: Played, sprites: String, log: () -> String): Verdict {
+    fun verdict(driver: String, played: Played, sprites: SpriteQuality, log: () -> String): Verdict {
         val exit = played.exit
         val failed = !played.quit && exit.status != 0
         // A game killed by a signal before its window opened had its driver crash starting.

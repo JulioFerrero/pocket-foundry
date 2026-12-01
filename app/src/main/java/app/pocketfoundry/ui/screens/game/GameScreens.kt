@@ -174,7 +174,7 @@ private class GameScreen(activity: MainActivity) {
 
     fun showOverlay(activity: MainActivity) {
         val style = settings.overlayStyle
-        overlay.shown = style != Settings.OVERLAY_OFF
+        overlay.shown = style != Settings.Overlay.OFF
         overlay.border = activity.dpi(settings.border)
         if (!overlay.shown) return
         overlay.style = style

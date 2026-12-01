@@ -27,6 +27,8 @@ import app.pocketfoundry.core.runtime.Sdl
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.ScreenControls
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.mainHandler
@@ -42,7 +44,7 @@ object Session {
     class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean,
                  val failure: GameEnding.Failure? = null, val stage: GameEnding.Stage? = null,
                  val closedBy: String? = null, private val closedForMemory: Boolean = false,
-                 val gameError: String? = null, val spritesLoweredTo: String? = null) {
+                 val gameError: String? = null, val spritesLoweredTo: SpriteQuality? = null) {
         val spritesLowered get() = spritesLoweredTo != null
         val outOfMemory get() = closedForMemory || failure == GameEnding.Failure.OUT_OF_MEMORY
     }
@@ -279,7 +281,7 @@ object Session {
         val applied = withCheck(context, paths, driver, testing)
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
-        val low = settings.spriteQuality == Settings.LOW
+        val low = settings.spriteQuality == SpriteQuality.LOW
         writeConfig(context, paths, driver, route, applied, settings.fastStart, low)
         val environment = if (low) LowSprites.over(applied.environment, paths.lowSprites.path) else applied.environment
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
@@ -305,7 +307,7 @@ object Session {
         val controller = gamepadConnected(context)
         return when {
             keyboardConnected(context) && !controller -> Input.KEYBOARD
-            !controller && (settings.controls == Settings.KEYS ||
+            !controller && (settings.controls == ScreenControls.MOUSE_AND_KEYS ||
                             DebugEnv.read(context, "app")["keyboard"] == "1") -> Input.KEYS
             else -> Input.PAD
         }
@@ -446,8 +448,8 @@ object Session {
         val failure = ending.failure
         val lowered = ending.spritesLoweredTo
         if (lowered != null) {
-            ScreenLog.add("the game ${failure?.words} with ${Settings.spriteName(settings.spriteQuality)} sprites, " +
-                          "${ending.stage?.words}: the next game loads ${Settings.spriteName(lowered)} sprites on the " +
+            ScreenLog.add("the game ${failure?.words} with ${settings.spriteQuality.label} sprites, " +
+                          "${ending.stage?.words}: the next game loads ${lowered.label} sprites on the " +
                           "same driver")
             settings.spriteQuality = lowered
         } else if (failure != null) {

@@ -10,7 +10,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.kit.DialogHost
@@ -24,9 +23,9 @@ import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.dp
 import app.pocketfoundry.ui.kit.dpi
 import app.pocketfoundry.ui.kit.label
-import app.pocketfoundry.ui.kit.pad
 import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.stack
+import app.pocketfoundry.ui.kit.textField
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -205,14 +204,9 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
 
     fun set(key: String) {
         close()
-        val name = EditText(activity).apply {
+        val name = textField(activity, size = 17f).apply {
             setText(padLayout.title(key))
             setSelectAllOnFocus(true)
-            textSize = 17f
-            setTextColor(Factorio.TEXT)
-            background = null
-            pad(horizontal = 8, vertical = 6)
-            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI

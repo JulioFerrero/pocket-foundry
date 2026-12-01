@@ -90,7 +90,7 @@ class PointerGestures(activity: MainActivity, private val padMode: Boolean, priv
     }
 
     fun parkCursor() {
-        if (settings.touch == Settings.TRACKPAD || fingers.isNotEmpty()) return
+        if (settings.touch == Settings.Touch.TRACKPAD || fingers.isNotEmpty()) return
         mainHandler.removeCallbacks(park)
         park.run()
     }
@@ -152,7 +152,7 @@ class PointerGestures(activity: MainActivity, private val padMode: Boolean, priv
         mainHandler.removeCallbacks(park)
         downX = x
         downY = y
-        trackpad = box || settings.touch == Settings.TRACKPAD
+        trackpad = box || settings.touch == Settings.Touch.TRACKPAD
         speed = settings.trackpadSpeed / 100f
         val buttons = target.heldButtons()
         carrying = buttons.isNotEmpty()

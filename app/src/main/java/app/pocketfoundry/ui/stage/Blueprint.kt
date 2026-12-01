@@ -7,6 +7,9 @@ import android.graphics.Path
 import android.graphics.PathEffect
 import android.graphics.PathMeasure
 import android.graphics.RectF
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -81,26 +84,26 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
 
     override fun draw(canvas: Canvas, width: Int, height: Int, time: Double) {
         this.time = time
-        canvas.save()
-        cover(canvas, width, height, W, H)
-        canvas.drawRect(0f, 0f, W, H, background)
-        grid(canvas, 16, 0.09f)
-        grid(canvas, 64, 0.18f)
-        for (belt in belts) drawBelt(canvas, belt)
-        for (i in 0 until COLUMNS) drawAssembler(canvas, i)
-        for (i in 0 until COLUMNS) drawLab(canvas, i)
-        for (s in inserters) drawInserter(canvas, s)
-        for (i in 0 until COLUMNS - 1) {
-            drawPole(canvas, poleX(i), TOP_POLES, topPoleStep(i))
-            drawPole(canvas, poleX(i), BOTTOM_POLES, bottomPoleStep(i))
+        canvas.withSave {
+            cover(canvas, width, height, W, H)
+            canvas.drawRect(0f, 0f, W, H, background)
+            grid(canvas, 16, 0.09f)
+            grid(canvas, 64, 0.18f)
+            for (belt in belts) drawBelt(canvas, belt)
+            for (i in 0 until COLUMNS) drawAssembler(canvas, i)
+            for (i in 0 until COLUMNS) drawLab(canvas, i)
+            for (s in inserters) drawInserter(canvas, s)
+            for (i in 0 until COLUMNS - 1) {
+                drawPole(canvas, poleX(i), TOP_POLES, topPoleStep(i))
+                drawPole(canvas, poleX(i), BOTTOM_POLES, bottomPoleStep(i))
+            }
+            for (i in 0 until COLUMNS - 2) {
+                drawWire(canvas, poleX(i), TOP_POLES, maxOf(topPoleStep(i), topPoleStep(i + 1)))
+                drawWire(canvas, poleX(i), BOTTOM_POLES, maxOf(bottomPoleStep(i), bottomPoleStep(i + 1)))
+            }
+            for (d in drones) drawDrone(canvas, d)
+            canvas.drawRect(0f, 0f, W, H, vignette)
         }
-        for (i in 0 until COLUMNS - 2) {
-            drawWire(canvas, poleX(i), TOP_POLES, maxOf(topPoleStep(i), topPoleStep(i + 1)))
-            drawWire(canvas, poleX(i), BOTTOM_POLES, maxOf(bottomPoleStep(i), bottomPoleStep(i + 1)))
-        }
-        for (d in drones) drawDrone(canvas, d)
-        canvas.drawRect(0f, 0f, W, H, vignette)
-        canvas.restore()
     }
 
     private fun welcomeAt(step: Int) = 0.2 + 0.1 * step
@@ -128,18 +131,16 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
         canvas.drawRect(0f, belt.y - 8, W, belt.y + 8, fill(0xD9142840.toInt(), b))
         canvas.drawLines(belt.edges, stroke(LINE, b, 1.2f))
         val shift = (ARROW_GAP * frac(SPEED * time / ARROW_GAP)).toFloat()
-        canvas.save()
-        canvas.translate(if (belt.east) shift else -shift, 0f)
-        canvas.drawLine(-ARROW_GAP, belt.y, W + ARROW_GAP, belt.y, stroke(AMBER, b * 0.3f, 9f, arrows))
-        canvas.restore()
+        canvas.withTranslation(if (belt.east) shift else -shift, 0f) {
+            canvas.drawLine(-ARROW_GAP, belt.y, W + ARROW_GAP, belt.y, stroke(AMBER, b * 0.3f, 9f, arrows))
+        }
         for (k in 0 until LENGTH / GAP) {
             val along = ((k * GAP + SPEED * time) % LENGTH).toFloat()
             val shown = shown(belt, belt.workers[k % PER_SWING], along)
             if (shown <= 0f) continue
-            canvas.save()
-            canvas.translate(if (belt.east) X0 + along else X1 - along, belt.y)
-            drawItem(canvas, belt.item, b * shown)
-            canvas.restore()
+            canvas.withTranslation(if (belt.east) X0 + along else X1 - along, belt.y) {
+                drawItem(canvas, belt.item, b * shown)
+            }
         }
     }
 
@@ -163,59 +164,55 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
 
     private fun drawAssembler(canvas: Canvas, i: Int) {
         val step = assemblerStep(i)
-        canvas.save()
-        canvas.translate(columnX(i), ASSEMBLER_Y)
-        ghost(step, machineGhost)?.let { canvas.drawRect(machine, it) }
-        ghost(step, gearGhost)?.let { canvas.drawPath(machineGear, it) }
-        val b = built(step)
-        if (b > 0f) {
-            canvas.drawRect(machine, fill(BODY, b))
-            canvas.drawRect(machine, stroke(LINE, b, 1.5f))
-            canvas.drawRect(5f, 5f, 43f, 43f, stroke(LINE, b * 0.4f, 1f))
-            canvas.drawRect(39f, 5f, 44f, 10f, fill(AMBER, b * pulse(time + i * 0.9, 2.4, 0.3f, 1f)))
-            canvas.rotate((360 * frac((time + i * 0.7) / 6)).toFloat(), MACHINE / 2, MACHINE / 2)
-            canvas.drawPath(machineGear, stroke(LINE, b, 1.4f))
-            canvas.drawCircle(MACHINE / 2, MACHINE / 2, 3f, fill(LINE, b))
+        canvas.withTranslation(columnX(i), ASSEMBLER_Y) {
+            ghost(step, machineGhost)?.let { canvas.drawRect(machine, it) }
+            ghost(step, gearGhost)?.let { canvas.drawPath(machineGear, it) }
+            val b = built(step)
+            if (b > 0f) {
+                canvas.drawRect(machine, fill(BODY, b))
+                canvas.drawRect(machine, stroke(LINE, b, 1.5f))
+                canvas.drawRect(5f, 5f, 43f, 43f, stroke(LINE, b * 0.4f, 1f))
+                canvas.drawRect(39f, 5f, 44f, 10f, fill(AMBER, b * pulse(time + i * 0.9, 2.4, 0.3f, 1f)))
+                canvas.rotate((360 * frac((time + i * 0.7) / 6)).toFloat(), MACHINE / 2, MACHINE / 2)
+                canvas.drawPath(machineGear, stroke(LINE, b, 1.4f))
+                canvas.drawCircle(MACHINE / 2, MACHINE / 2, 3f, fill(LINE, b))
+            }
         }
-        canvas.restore()
     }
 
     private fun drawLab(canvas: Canvas, i: Int) {
         val step = labStep(i)
-        canvas.save()
-        canvas.translate(columnX(i), LAB_Y)
-        ghost(step, machineGhost)?.let { canvas.drawPath(lab, it) }
-        val b = built(step)
-        if (b > 0f) {
-            canvas.drawPath(lab, fill(BODY, b))
-            canvas.drawPath(lab, stroke(LINE, b, 1.5f))
-            canvas.drawCircle(MACHINE / 2, MACHINE / 2, 13f, stroke(LINE, b * 0.5f, 1f))
-            canvas.drawCircle(MACHINE / 2, MACHINE / 2, 7f, fill(0xFF7DCAED.toInt(), b * pulse(time + i * 0.8, 3.0, 0.35f, 0.95f)))
+        canvas.withTranslation(columnX(i), LAB_Y) {
+            ghost(step, machineGhost)?.let { canvas.drawPath(lab, it) }
+            val b = built(step)
+            if (b > 0f) {
+                canvas.drawPath(lab, fill(BODY, b))
+                canvas.drawPath(lab, stroke(LINE, b, 1.5f))
+                canvas.drawCircle(MACHINE / 2, MACHINE / 2, 13f, stroke(LINE, b * 0.5f, 1f))
+                canvas.drawCircle(MACHINE / 2, MACHINE / 2, 7f, fill(0xFF7DCAED.toInt(), b * pulse(time + i * 0.8, 3.0, 0.35f, 0.95f)))
+            }
         }
-        canvas.restore()
     }
 
     private fun drawInserter(canvas: Canvas, s: Inserter) {
-        canvas.save()
-        canvas.translate(s.x, s.y)
-        ghost(s.step, inserterGhost)?.let { canvas.drawRect(inserterBase, it) }
-        val b = built(s.step)
-        if (b > 0f) {
-            canvas.drawRect(inserterBase, fill(0x266EA0E6, b))
-            canvas.drawRect(inserterBase, stroke(LINE, b, 1f))
-            val c = frac(SPEED * time / SWING_LENGTH + s.phase).toFloat()
-            canvas.save()
-            canvas.rotate(angle(c))
-            canvas.drawLine(0f, 0f, 0f, s.reach, stroke(AMBER, b, 2.5f, cap = Paint.Cap.ROUND))
-            canvas.drawLine(-4f, s.reach, 4f, s.reach, stroke(AMBER, b, 2f))
-            if (c < DROP) {
-                canvas.translate(0f, s.reach)
-                drawItem(canvas, s.belt.item, b)
+        canvas.withTranslation(s.x, s.y) {
+            ghost(s.step, inserterGhost)?.let { canvas.drawRect(inserterBase, it) }
+            val b = built(s.step)
+            if (b > 0f) {
+                canvas.drawRect(inserterBase, fill(0x266EA0E6, b))
+                canvas.drawRect(inserterBase, stroke(LINE, b, 1f))
+                val c = frac(SPEED * time / SWING_LENGTH + s.phase).toFloat()
+                canvas.withRotation(angle(c)) {
+                    canvas.drawLine(0f, 0f, 0f, s.reach, stroke(AMBER, b, 2.5f, cap = Paint.Cap.ROUND))
+                    canvas.drawLine(-4f, s.reach, 4f, s.reach, stroke(AMBER, b, 2f))
+                    if (c < DROP) {
+                        canvas.translate(0f, s.reach)
+                        drawItem(canvas, s.belt.item, b)
+                    }
+                }
+                canvas.drawCircle(0f, 0f, 2.5f, fill(LINE, b))
             }
-            canvas.restore()
-            canvas.drawCircle(0f, 0f, 2.5f, fill(LINE, b))
         }
-        canvas.restore()
     }
 
     private fun angle(c: Float) = when {
@@ -241,31 +238,26 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
     private fun drawWire(canvas: Canvas, x: Float, y: Float, step: Int) {
         val b = built(step)
         if (b <= 0f) return
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.drawPath(wire, stroke(AMBER, b * 0.55f, 1f))
-        canvas.restore()
+        canvas.withTranslation(x, y) { canvas.drawPath(wire, stroke(AMBER, b * 0.55f, 1f)) }
     }
 
     private fun drawDrone(canvas: Canvas, d: Drone) {
         d.measure.getPosTan(frac((time - d.begin) / d.seconds).toFloat() * d.measure.length, pos, tan)
         val angle = (atan2(tan[1], tan[0]) * 180 / PI).toFloat()
-        canvas.save()
-        canvas.translate(pos[0] + 16, pos[1] + 22)
-        canvas.rotate(angle)
-        canvas.drawOval(-8f, -5f, 8f, 5f, fill(0x47000000, 1f))
-        canvas.restore()
-        canvas.save()
-        canvas.translate(pos[0], pos[1])
-        canvas.rotate(angle)
-        canvas.drawRoundRect(-6f, -4.5f, 6f, 4.5f, 2f, 2f, fill(LINE, 1f))
-        val rotor = stroke(LINE, 1f, 1f)
-        canvas.drawCircle(-6f, -6f, 3.2f, rotor)
-        canvas.drawCircle(6f, -6f, 3.2f, rotor)
-        canvas.drawCircle(-6f, 6f, 3.2f, rotor)
-        canvas.drawCircle(6f, 6f, 3.2f, rotor)
-        canvas.drawCircle(6f, 0f, 1.6f, fill(AMBER, 1f))
-        canvas.restore()
+        canvas.withTranslation(pos[0] + 16, pos[1] + 22) {
+            canvas.rotate(angle)
+            canvas.drawOval(-8f, -5f, 8f, 5f, fill(0x47000000, 1f))
+        }
+        canvas.withTranslation(pos[0], pos[1]) {
+            canvas.rotate(angle)
+            canvas.drawRoundRect(-6f, -4.5f, 6f, 4.5f, 2f, 2f, fill(LINE, 1f))
+            val rotor = stroke(LINE, 1f, 1f)
+            canvas.drawCircle(-6f, -6f, 3.2f, rotor)
+            canvas.drawCircle(6f, -6f, 3.2f, rotor)
+            canvas.drawCircle(-6f, 6f, 3.2f, rotor)
+            canvas.drawCircle(6f, 6f, 3.2f, rotor)
+            canvas.drawCircle(6f, 0f, 1.6f, fill(AMBER, 1f))
+        }
     }
 
     /** `step` would allocate. */

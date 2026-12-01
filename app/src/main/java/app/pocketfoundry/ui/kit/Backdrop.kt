@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.kit
 
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,7 +41,7 @@ class Backdrop(context: Context, dim: Int = DIM, private val soft: Boolean = fal
         val h = maxOf(1, picture.height * w / picture.width)
         val pixels = IntArray(w * h)
         val blurredRows = IntArray(w * h)
-        Bitmap.createScaledBitmap(picture, w, h, true).getPixels(pixels, 0, w, 0, 0, w, h)
+        picture.scale(w, h).getPixels(pixels, 0, w, 0, 0, w, h)
         repeat(BLUR_PASSES) {
             for (row in 0 until h) blurLine(pixels, blurredRows, row * w, 1, w)
             for (column in 0 until w) blurLine(blurredRows, pixels, column, w, h)

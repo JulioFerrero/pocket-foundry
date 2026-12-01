@@ -8,7 +8,7 @@ import android.app.ApplicationExitInfo.REASON_SIGNALED
 import android.app.ApplicationExitInfo.REASON_USER_REQUESTED
 import app.pocketfoundry.core.game.GameEnding.Stage
 import app.pocketfoundry.core.game.LastRun.Exit
-import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,18 +61,18 @@ class LastRunTest {
 
     @Test fun `Android closing the app for memory with High sprites lowers them, whenever`() {
         // A Galaxy Tab S9 at 2560x1600, three times.
-        assertEquals(Settings.MEDIUM, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, Settings.HIGH))
-        assertEquals(Settings.MEDIUM, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.PLAYING, Settings.HIGH))
-        assertEquals(Settings.LOW, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, Settings.MEDIUM))
-        assertNull(LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, Settings.LOW))
+        assertEquals(SpriteQuality.MEDIUM, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, SpriteQuality.HIGH))
+        assertEquals(SpriteQuality.MEDIUM, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.PLAYING, SpriteQuality.HIGH))
+        assertEquals(SpriteQuality.LOW, LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, SpriteQuality.MEDIUM))
+        assertNull(LastRun.lowerSprites(exit(REASON_LOW_MEMORY), Stage.SPRITES, SpriteQuality.LOW))
     }
 
     @Test fun `closed without a word of memory, it lowers them only while they load`() {
         // A OnePlus Ace 3 Pro's ColorOS, and a Redmi K50i that kept no record.
-        assertEquals(Settings.MEDIUM, LastRun.lowerSprites(exit(REASON_OTHER, description = "[UNKNOWN] o-kill(109)"),
-                                                           Stage.SPRITES, Settings.HIGH))
-        assertEquals(Settings.MEDIUM, LastRun.lowerSprites(null, Stage.TEXTURES, Settings.HIGH))
-        assertNull(LastRun.lowerSprites(exit(REASON_OTHER), Stage.PLAYING, Settings.HIGH))
-        assertNull(LastRun.lowerSprites(exit(REASON_CRASH_NATIVE, 11), Stage.SPRITES, Settings.HIGH))
+        assertEquals(SpriteQuality.MEDIUM, LastRun.lowerSprites(exit(REASON_OTHER, description = "[UNKNOWN] o-kill(109)"),
+                                                           Stage.SPRITES, SpriteQuality.HIGH))
+        assertEquals(SpriteQuality.MEDIUM, LastRun.lowerSprites(null, Stage.TEXTURES, SpriteQuality.HIGH))
+        assertNull(LastRun.lowerSprites(exit(REASON_OTHER), Stage.PLAYING, SpriteQuality.HIGH))
+        assertNull(LastRun.lowerSprites(exit(REASON_CRASH_NATIVE, 11), Stage.SPRITES, SpriteQuality.HIGH))
     }
 }

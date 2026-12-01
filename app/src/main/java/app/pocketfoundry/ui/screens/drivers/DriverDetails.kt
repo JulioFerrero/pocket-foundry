@@ -1,5 +1,7 @@
 package app.pocketfoundry.ui.screens.drivers
 
+import androidx.core.view.isNotEmpty
+import androidx.core.view.isEmpty
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
@@ -162,7 +164,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
             fact("Settings", offered.filter { it.id in ticked }.joinToString(", ") { it.label }.ifEmpty { "Default" })
         }
         DriverRecords.options(launcher, id).takeIf { it.isNotEmpty() }?.let { fact("Options", it) }
-        if (facts.childCount == 0) facts.add(label(launcher, "Nothing else runs with it.", 14f, Factorio.FAINT))
+        if (facts.isEmpty()) facts.add(label(launcher, "Nothing else runs with it.", 14f, Factorio.FAINT))
     }
 
     private fun fact(what: String, value: CharSequence) = facts.add(row(launcher, Gravity.TOP) {
@@ -252,7 +254,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
             })
             if (setting.about.isNotEmpty()) checkboxes.add(label(launcher, setting.about, 13f, Factorio.FAINT))
         }
-        checkboxes.shown = checkboxes.childCount > 0
+        checkboxes.shown = checkboxes.isNotEmpty()
         options.setText(DriverRecords.options(launcher, driver.id))
     }
 

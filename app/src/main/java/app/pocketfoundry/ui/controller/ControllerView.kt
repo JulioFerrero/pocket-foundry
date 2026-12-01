@@ -103,7 +103,7 @@ class ControllerView(activity: Activity, private val input: Input, private val c
     fun trackpadBoxAt(x: Float, y: Float): Boolean {
         if (!controlsShown || editor.active) return false
         if (layout.controlAt(x, y)?.kind is Kind.Trackpad) return true
-        if (settings.touch != Settings.BOX) return false
+        if (settings.touch != Settings.Touch.BOX) return false
         val pad = layout.shownControls.firstOrNull { it.kind.isRightStick } ?: return false
         // The pad is wider than the stick it stands for.
         val r = layout.radius(pad)
@@ -238,7 +238,7 @@ class ControllerView(activity: Activity, private val input: Input, private val c
         val tools = tools()
         if (tools.isEmpty() && !controlsShown) return
         val sheet = GuiSprites.get(context)
-        painter.box = settings.touch == Settings.BOX
+        painter.box = settings.touch == Settings.Touch.BOX
         if (editor.active) canvas.drawColor(EDITOR_SHADE)
         takeSprites()
         val now = SystemClock.uptimeMillis()

@@ -30,12 +30,15 @@ class LayoutActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         edgeToEdge()
         val settings = Settings(this)
-        val input = if (settings.controls == Settings.KEYS) Input.KEYS else Input.PAD
+        val input = when (settings.controls) {
+            Settings.ScreenControls.GAMEPAD -> Input.PAD
+            Settings.ScreenControls.MOUSE_AND_KEYS -> Input.KEYS
+        }
         val backdrop = Backdrop(this)
         val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
                                                      temperature = { null }, gpuLoad = null)).apply {
             keys = input == Input.KEYS
-            shown = settings.overlayStyle != Settings.OVERLAY_OFF
+            shown = settings.overlayStyle != Settings.Overlay.OFF
             style = settings.overlayStyle
             stats = settings.overlayStats
         }

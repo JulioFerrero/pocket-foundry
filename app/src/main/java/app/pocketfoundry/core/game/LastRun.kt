@@ -10,6 +10,7 @@ import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 
 /**
  * Short of memory, Android's low-memory killer closes the app, the only process of the two it knows, and the game goes
@@ -63,7 +64,7 @@ object LastRun {
         if (lowered != null) AutoChanges.around(context, { ended }) { settings.spriteQuality = lowered }
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
-                               (lowered?.let { " · the next game loads ${Settings.spriteName(it)} sprites on the same driver" } ?: ""))
+                               (lowered?.let { " · the next game loads ${it.label} sprites on the same driver" } ?: ""))
         return ended?.let {
             Session.Ending(driver, null, false, closedBy = lowered?.let { to -> GameEnding.spritesLowered(it, to) } ?: it,
                            closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
@@ -75,7 +76,7 @@ object LastRun {
      * A phone that doesn't report its memory kills, or its maker's own killer, closes the app without saying it was for
      * memory.
      */
-    internal fun lowerSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: String) =
+    internal fun lowerSprites(exit: Exit?, stage: GameEnding.Stage?, sprites: SpriteQuality) =
         GameEnding.lowerSprites(sprites, stage, forMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
                                 maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
 

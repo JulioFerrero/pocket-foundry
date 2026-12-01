@@ -1,5 +1,6 @@
 package app.pocketfoundry
 
+import androidx.core.net.toUri
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -138,7 +139,7 @@ class LauncherActivity : ComponentActivity() {
     private fun checkBuild() {
         checked = true
         if (isStock) return
-        val github = button(this, "GitHub", Tone.GREEN, Arrow.RIGHT) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB))) }
+        val github = button(this, "GitHub", Tone.GREEN, Arrow.RIGHT) { startActivity(Intent(Intent.ACTION_VIEW, GITHUB.toUri())) }
         host.show("Modified copy", 460, "Continue", github) {
             message("This isn't the official Pocket Foundry", "Someone changed it, and their code runs with your saves and " +
                     "factorio.com login. The real one is free on GitHub.")
@@ -251,7 +252,7 @@ class LauncherActivity : ComponentActivity() {
     }
 
     fun editLayout() {
-        if (!Session.live || (Session.input == Input.KEYS) != (settings.controls == Settings.KEYS)) {
+        if (!Session.live || (Session.input == Input.KEYS) != (settings.controls == Settings.ScreenControls.MOUSE_AND_KEYS)) {
             startActivity(Intent(this, LayoutActivity::class.java))
             return
         }
@@ -292,7 +293,7 @@ class LauncherActivity : ComponentActivity() {
             importingNow = false
             error = failure
             refresh()
-            if (failure == null && settings.driverDownloads == Settings.ASK) questions.askDriverDownloads()
+            if (failure == null && settings.driverDownloads == Settings.Consent.ASK) questions.askDriverDownloads()
         }
         refresh()
     }
@@ -336,7 +337,7 @@ class LauncherActivity : ComponentActivity() {
     private fun finding() = "Finding the driver for your ${Gpu.name ?: "GPU"}"
 
     fun turnOnDriverDownloads(onStep: (String, Float) -> Unit = { _, _ -> }, then: () -> Unit = {}) {
-        settings.driverDownloads = Settings.ON
+        settings.driverDownloads = Settings.Consent.ON
         fetchDrivers(onStep, then)
     }
 

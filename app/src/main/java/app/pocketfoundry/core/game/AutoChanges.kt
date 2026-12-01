@@ -4,10 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.json.JSONObject
 
 object AutoChanges {
-    data class Setup(val driver: String, val sprites: String)
+    data class Setup(val driver: String, val sprites: SpriteQuality)
 
     class Change(val before: Setup, val after: Setup, val why: String)
 
@@ -46,8 +47,9 @@ object AutoChanges {
 
     private fun clear(context: Context) = Settings.prefs(context).edit { remove(KEY) }
 
-    private fun json(setup: Setup) = JSONObject().put("driver", setup.driver).put("sprites", setup.sprites)
-    private fun setupOf(json: JSONObject) = Setup(json.getString("driver"), json.getString("sprites"))
+    private fun json(setup: Setup) = JSONObject().put("driver", setup.driver).put("sprites", setup.sprites.id)
+    private fun setupOf(json: JSONObject) =
+        Setup(json.getString("driver"), Settings.choiceOf(json.getString("sprites"), SpriteQuality.HIGH))
 
     private const val KEY = "autoChange"
 }

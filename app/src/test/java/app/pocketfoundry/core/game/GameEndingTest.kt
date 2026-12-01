@@ -5,7 +5,7 @@ import app.pocketfoundry.core.game.GameEnding.Failure
 import app.pocketfoundry.core.game.GameEnding.Played
 import app.pocketfoundry.core.game.GameEnding.Stage
 import app.pocketfoundry.core.runtime.Program
-import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,20 +56,20 @@ class GameEndingTest {
     }
 
     @Test fun `out of memory lowers the sprites a step whenever, a lost GPU only while they load`() {
-        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.PLAYING, Failure.OUT_OF_MEMORY))
-        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, Failure.LOST_GPU))
-        assertEquals(Settings.MEDIUM, GameEnding.lowerSprites(Settings.HIGH, Stage.TEXTURES, Failure.LOST_GPU))
-        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.PLAYING, Failure.LOST_GPU))
-        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.STARTING, Failure.LOST_GPU))
+        assertEquals(SpriteQuality.MEDIUM, GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.PLAYING, Failure.OUT_OF_MEMORY))
+        assertEquals(SpriteQuality.MEDIUM, GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.SPRITES, Failure.LOST_GPU))
+        assertEquals(SpriteQuality.MEDIUM, GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.TEXTURES, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.PLAYING, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.STARTING, Failure.LOST_GPU))
     }
 
     @Test fun `Medium goes to Low, and Low, a crash or no failure passes the driver over as before`() {
         // A 3.7 GB Redmi 12C ran out of memory loading Space Age's Medium sprites.
-        assertEquals(Settings.LOW, GameEnding.lowerSprites(Settings.MEDIUM, Stage.SPRITES, Failure.OUT_OF_MEMORY))
-        assertEquals(Settings.LOW, GameEnding.lowerSprites(Settings.MEDIUM, Stage.SPRITES, Failure.LOST_GPU))
-        assertNull(GameEnding.lowerSprites(Settings.LOW, Stage.SPRITES, Failure.OUT_OF_MEMORY))
-        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, Failure.CRASHED))
-        assertNull(GameEnding.lowerSprites(Settings.HIGH, Stage.SPRITES, null))
+        assertEquals(SpriteQuality.LOW, GameEnding.lowerSprites(SpriteQuality.MEDIUM, Stage.SPRITES, Failure.OUT_OF_MEMORY))
+        assertEquals(SpriteQuality.LOW, GameEnding.lowerSprites(SpriteQuality.MEDIUM, Stage.SPRITES, Failure.LOST_GPU))
+        assertNull(GameEnding.lowerSprites(SpriteQuality.LOW, Stage.SPRITES, Failure.OUT_OF_MEMORY))
+        assertNull(GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.SPRITES, Failure.CRASHED))
+        assertNull(GameEnding.lowerSprites(SpriteQuality.HIGH, Stage.SPRITES, null))
     }
 
     @Test fun `in a sentence, out of memory the phone's`() {
@@ -79,7 +79,7 @@ class GameEndingTest {
                      GameEnding.sentence("Zink + Turnip", Failure.OUT_OF_MEMORY, Stage.SPRITES))
         assertEquals("Phone's Vulkan lost the GPU loading sprites. The next game loads Low sprites.",
                      GameEnding.spritesLowered(GameEnding.sentence("Phone's Vulkan", Failure.LOST_GPU, Stage.SPRITES),
-                                               Settings.LOW))
+                                               SpriteQuality.LOW))
     }
 
     private val unread = { fail("the log was read"); "" }
@@ -90,7 +90,7 @@ class GameEndingTest {
 
     @Test fun `a game the player quit ran, whatever its exit`() {
         for (status in listOf(0, 137)) {
-            val verdict = GameEnding.verdict("turnip", played(status, quit = true), Settings.HIGH, unread)
+            val verdict = GameEnding.verdict("turnip", played(status, quit = true), SpriteQuality.HIGH, unread)
             assertEquals(Outcome.RAN, verdict.outcome)
             assertNull(verdict.ending.exit)
             assertNull(GameEnding.describe(verdict.ending, "Turnip"))
@@ -98,7 +98,7 @@ class GameEndingTest {
     }
 
     @Test fun `a game killed by a signal before its window opened didn't start, without reading the log`() {
-        val verdict = GameEnding.verdict("panvk", played(139, windowOpened = false), Settings.HIGH, unread)
+        val verdict = GameEnding.verdict("panvk", played(139, windowOpened = false), SpriteQuality.HIGH, unread)
         assertEquals(Outcome.DIDNT_START, verdict.outcome)
         assertTrue(verdict.ending.noWindow)
         assertEquals("PanVK didn't start.", GameEnding.cause(verdict.ending, "PanVK"))
@@ -106,20 +106,20 @@ class GameEndingTest {
     }
 
     @Test fun `a lost GPU loading High sprites lowers them and stops on the same driver`() {
-        val verdict = GameEnding.verdict("panvk", played(137, deviceLost = true), Settings.HIGH) {
+        val verdict = GameEnding.verdict("panvk", played(137, deviceLost = true), SpriteQuality.HIGH) {
             "  14.745 Parallel sprite loader initialized (threads: 4)"
         }
         assertEquals(Outcome.STOPPED, verdict.outcome)
         assertEquals(Failure.LOST_GPU, verdict.ending.failure)
         assertEquals(Stage.SPRITES, verdict.ending.stage)
-        assertEquals(Settings.MEDIUM, verdict.ending.spritesLoweredTo)
+        assertEquals(SpriteQuality.MEDIUM, verdict.ending.spritesLoweredTo)
         assertEquals("PanVK lost the GPU loading sprites.", GameEnding.cause(verdict.ending, "PanVK"))
         assertEquals("PanVK lost the GPU loading sprites. The next game loads Medium sprites.",
                      GameEnding.describe(verdict.ending, "PanVK"))
     }
 
     @Test fun `a crash in the game fails the driver`() {
-        val verdict = GameEnding.verdict("turnip", played(139), Settings.MEDIUM) {
+        val verdict = GameEnding.verdict("turnip", played(139), SpriteQuality.MEDIUM) {
             "  90.0 Factorio initialised\n 300.1 Factorio crashed. Generating symbolized stacktrace"
         }
         assertEquals(Outcome.FAILED, verdict.outcome)
@@ -129,19 +129,19 @@ class GameEndingTest {
     }
 
     @Test fun `Factorio stopping by itself is the game's doing, not the driver's`() {
-        val verdict = GameEnding.verdict("turnip", played(1), Settings.HIGH) {
+        val verdict = GameEnding.verdict("turnip", played(1), SpriteQuality.HIGH) {
             "   0.152 Error Util.cpp:81: Duplicate mod elevated-rails.\n"
         }
         assertEquals(Outcome.STOPPED, verdict.outcome)
         assertNull(verdict.ending.failure)
         assertNull(GameEnding.cause(verdict.ending, "Turnip"))
         assertEquals("Factorio stopped: Duplicate mod elevated-rails.", GameEnding.describe(verdict.ending, "Turnip"))
-        val unknown = GameEnding.verdict("turnip", played(1), Settings.HIGH) { "" }
+        val unknown = GameEnding.verdict("turnip", played(1), SpriteQuality.HIGH) { "" }
         assertEquals("Factorio stopped unexpectedly (1).", GameEnding.describe(unknown.ending, "Turnip"))
     }
 
     @Test fun `a test program's ending isn't kept against the driver`() {
-        assertNull(GameEnding.verdict("turnip", played(139, testing = true), Settings.HIGH) { "" }.outcome)
+        assertNull(GameEnding.verdict("turnip", played(139, testing = true), SpriteQuality.HIGH) { "" }.outcome)
     }
 
     @Test fun `what Android said when it closed the app is the whole story`() {
@@ -151,19 +151,19 @@ class GameEndingTest {
     }
 
     @Test fun `Home says what the next game plays on, or what to try`() {
-        val failed = GameEnding.verdict("panvk", played(139), Settings.LOW) { "Factorio crashed" }.ending
+        val failed = GameEnding.verdict("panvk", played(139), SpriteQuality.LOW) { "Factorio crashed" }.ending
         assertEquals("Next game: Turnip.", GameEnding.advice(failed, "Turnip") { fail(); null })
         assertEquals("Try MobileGlues: Settings -> Driver.", GameEnding.advice(failed, null) { "MobileGlues" })
         assertEquals("See Logs.", GameEnding.advice(failed, null) { null })
-        val unstarted = GameEnding.verdict("panvk", played(139, windowOpened = false), Settings.LOW, unread).ending
+        val unstarted = GameEnding.verdict("panvk", played(139, windowOpened = false), SpriteQuality.LOW, unread).ending
         assertEquals("See Logs.", GameEnding.advice(unstarted, null) { fail(); null })
     }
 
     @Test fun `lowered sprites and Factorio's own errors need no advice`() {
-        val lowered = GameEnding.verdict("panvk", played(137), Settings.HIGH) { "" }.ending
-        assertEquals(Settings.MEDIUM, lowered.spritesLoweredTo)
+        val lowered = GameEnding.verdict("panvk", played(137), SpriteQuality.HIGH) { "" }.ending
+        assertEquals(SpriteQuality.MEDIUM, lowered.spritesLoweredTo)
         assertNull(GameEnding.advice(lowered, "Turnip") { "MobileGlues" })
-        val error = GameEnding.verdict("panvk", played(1), Settings.HIGH) { "Error Util.cpp:81: Duplicate mod" }.ending
+        val error = GameEnding.verdict("panvk", played(1), SpriteQuality.HIGH) { "Error Util.cpp:81: Duplicate mod" }.ending
         assertNull(GameEnding.advice(error, "Turnip") { "MobileGlues" })
     }
 }

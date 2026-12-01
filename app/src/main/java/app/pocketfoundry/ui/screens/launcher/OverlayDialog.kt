@@ -11,6 +11,7 @@ import app.pocketfoundry.core.stats.StatsSampler.Cluster
 import app.pocketfoundry.core.stats.StatsSampler.Row
 import app.pocketfoundry.core.stats.StatsSource
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.Overlay
 import app.pocketfoundry.ui.kit.Backdrop
 import app.pocketfoundry.ui.kit.Choice
 import app.pocketfoundry.ui.kit.Factorio
@@ -40,9 +41,8 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         add(off, WRAP, WRAP, Gravity.CENTER)
         addOnLayoutChangeListener { box, _, _, _, _, _, _, _, _ -> fit(box.width, box.height) }
     }
-    private val styles = listOf(Settings.OVERLAY_OFF) + Settings.OVERLAY_STYLES
-    private val style = Choice(launcher, styles.map { it.replaceFirstChar(Char::uppercase) }, width = 86) {
-        settings.overlayStyle = styles[it]
+    private val style = Choice(launcher, Overlay.entries.map { it.label }, width = 86) {
+        settings.overlayStyle = Overlay.entries[it]
         refresh()
     }
     private val gpuShared = GpuLoad.find() != null
@@ -89,18 +89,18 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
     }
 
     private fun refresh() {
-        val styleId = settings.overlayStyle
+        val chosen = settings.overlayStyle
         val stats = settings.overlayStats
-        style.selected = styles.indexOf(styleId).coerceAtLeast(0)
+        style.selected = chosen.ordinal
         refreshing = true
         checks.forEach { (stat, box) -> box.isChecked = stat in stats }
         refreshing = false
         checks.getValue(Stat.GPU).alpha = if (gpuShared) 1f else 0.4f
-        val on = styleId != Settings.OVERLAY_OFF
+        val on = chosen != Overlay.OFF
         preview.shown = on
         off.shown = !on
         if (on) {
-            preview.style = styleId
+            preview.style = chosen
             preview.stats = stats
             fit(previewBox.width, previewBox.height)
         }

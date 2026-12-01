@@ -348,11 +348,11 @@ internal enum class OverlayStyle(private val numberSp: Float, private val detail
     protected fun sizeText(p: OverlayPaints) = p.sizeText(numberSp, detailSp)
 
     companion object {
-        fun of(id: String) = when (id) {
-            Settings.STRIP -> STRIP
-            Settings.MINIMAL -> MINIMAL
-            Settings.GRAPHS -> GRAPHS
-            else -> PANEL
+        fun of(style: Settings.Overlay) = when (style) {
+            Settings.Overlay.STRIP -> STRIP
+            Settings.Overlay.MINIMAL -> MINIMAL
+            Settings.Overlay.GRAPHS -> GRAPHS
+            Settings.Overlay.PANEL, Settings.Overlay.OFF -> PANEL
         }
 
         const val WIDTH_DP = 132f

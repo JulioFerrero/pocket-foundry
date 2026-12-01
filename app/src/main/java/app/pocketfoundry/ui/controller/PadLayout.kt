@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import androidx.core.content.edit
 import app.pocketfoundry.core.controller.SavedLayout
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
@@ -17,7 +18,7 @@ import kotlin.math.roundToInt
 
 class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     private val prefs = context.getSharedPreferences(SavedLayout.PREFS, Context.MODE_PRIVATE)
-    private val savedKey = if (keysMode) KEYS_KEY else LAYOUT_KEY
+    private val savedKey = if (keysMode) SavedLayout.KEYS_LAYOUT else SavedLayout.PAD_LAYOUT
     private val snapshotKey = if (keysMode) SavedLayout.SNAPSHOT_KEYS else SavedLayout.SNAPSHOT_PAD
 
     private val sets = LinkedHashMap<String, MutableList<Control>>()
@@ -78,7 +79,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     }
 
     private fun catalogKeys(set: String) =
-        Keys.controls(set, trackpad = Settings(context).touch == Settings.BOX).toMutableList()
+        Keys.controls(set, trackpad = Settings(context).touch == Settings.Touch.BOX).toMutableList()
 
     fun switchTo(target: String) {
         if (target == set || target !in sets) return
@@ -286,21 +287,21 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     private fun moveOldLayout() {
         val old = prefs.getString(OLD_LAYOUT_KEY, null) ?: return
-        if (!prefs.contains(LAYOUT_KEY)) try {
+        if (!prefs.contains(SavedLayout.PAD_LAYOUT)) try {
             val json = JSONObject(old)
             val carried = JSONObject().put("opacity", json.optDouble("opacity", DEFAULT_OPACITY.toDouble()))
                 .put("hidden", json.optBoolean("hidden", false)).put("controls", JSONObject())
-            prefs.edit().putString(LAYOUT_KEY, carried.toString()).apply()
+            prefs.edit { putString(SavedLayout.PAD_LAYOUT, carried.toString()) }
         } catch (e: Exception) {
             Log.w(TAG, "The old controller layout is unreadable: $old", e)
         }
-        prefs.edit().remove(OLD_LAYOUT_KEY).apply()
+        prefs.edit { remove(OLD_LAYOUT_KEY) }
     }
 
     fun save() {
         val json = if (keysMode) LayoutJson.writeSets(sets, ownTitles, gestures) else LayoutJson.writePad(allControls)
         LayoutJson.putCommon(json, this)
-        prefs.edit().putString(savedKey, json.toString()).apply()
+        prefs.edit { putString(savedKey, json.toString()) }
         writeSnapshot()
     }
 
@@ -310,15 +311,13 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
                    else LayoutJson.snapshot(allControls, ::pixels)
         LayoutJson.putScreen(json, this)
         LayoutJson.putCommon(json, this)
-        prefs.edit().putString(snapshotKey, json.toString()).apply()
+        prefs.edit { putString(snapshotKey, json.toString()) }
     }
 
     private fun pixels(c: Control) =
         intArrayOf(cx(c).roundToInt(), cy(c).roundToInt(), (2 * halfWidth(c)).roundToInt(), (2 * radius(c)).roundToInt())
 
     private companion object {
-        const val LAYOUT_KEY = SavedLayout.PAD
-        const val KEYS_KEY = SavedLayout.KEYS
         const val OWN_KEY = "k"
         const val OLD_LAYOUT_KEY = "layout-hybrid"
         const val DEFAULT_OPACITY = 0.8f

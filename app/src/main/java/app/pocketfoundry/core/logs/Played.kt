@@ -6,6 +6,8 @@ import app.pocketfoundry.core.controller.SavedLayout.Snapshot
 import app.pocketfoundry.core.controller.SavedLayout.SnapshotControl
 import app.pocketfoundry.core.drivers.SpeedTest
 import app.pocketfoundry.core.logs.GameResults.Outcome
+import app.pocketfoundry.core.system.Settings.SpriteQuality
+import app.pocketfoundry.core.system.Settings.Touch
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -21,7 +23,7 @@ internal class Played(
     val factorio: String,
     val resolution: String,
     val frameRate: Int,
-    val sprites: String,
+    val sprites: SpriteQuality,
     val lightGraphics: Boolean,
     val fastCpu: Boolean,
     drawn: List<Float>,
@@ -50,7 +52,7 @@ internal class Played(
         .put("factorio", factorio)
         .put("resolution", resolution)
         .put("frameRate", frameRate)
-        .put("sprites", sprites)
+        .put("sprites", sprites.id)
         .put("graphics", if (lightGraphics) "light" else "full")
         .put("fastCpu", fastCpu)
         .put("fps", fps)
@@ -164,7 +166,7 @@ internal class Controls(val input: Input?, val mode: String, val touch: String, 
         JSONObject().put("input", input?.name).put("mode", mode).put("touch", touch).put("connected", connected)
 
     companion object {
-        fun of(input: Input, touch: String, connected: JSONArray) = Controls(input, modeWords(input), touch, connected)
+        fun of(input: Input, touch: Touch, connected: JSONArray) = Controls(input, modeWords(input), touch.id, connected)
 
         fun fromJson(text: String?): Controls {
             val json = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()

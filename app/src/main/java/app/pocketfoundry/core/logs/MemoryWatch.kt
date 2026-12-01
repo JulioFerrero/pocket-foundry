@@ -49,7 +49,5 @@ class MemoryWatch private constructor() {
                 (gameSwapKb?.takeIf { it >= 1024 }?.let { " (+${it / 1024} MB swapped)" } ?: "") +
                 ", phone free ${freeKb / 1024} MB" +
                 (swapFreeKb?.let { ", swap free ${it / 1024} MB" } ?: "")
-
-        internal fun read(file: File): Map<String, Long> = KernelFiles.keyValues(file)
     }
 }

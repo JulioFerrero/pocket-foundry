@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.controller
 
+import androidx.core.graphics.createBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -157,7 +158,7 @@ object ControlSprites {
         val h = (sourceH * scale).roundToInt().coerceAtLeast(1)
         // Shrunk as one strip, the frames wouldn't stay whole pixels wide.
         val sized = if (w == sourceW && h == sourceH) source else {
-            Bitmap.createBitmap(w * frames, h, Bitmap.Config.ARGB_8888).also { out ->
+            createBitmap(w * frames, h).also { out ->
                 val canvas = Canvas(out)
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                 for (f in 0 until frames) {

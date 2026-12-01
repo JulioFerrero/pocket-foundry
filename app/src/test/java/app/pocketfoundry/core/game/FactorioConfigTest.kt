@@ -1,7 +1,7 @@
 package app.pocketfoundry.core.game
 
 import app.pocketfoundry.core.drivers.Drivers.Compression
-import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +12,7 @@ class FactorioConfigTest {
     private fun update(ini: String, keyboard: Boolean = false, compression: Compression = Compression.GPU,
                        textures: String? = null, effects: Boolean? = null, atlasCache: Boolean = true,
                        noGpuMemory: Boolean = false, lowVram: Boolean = false) =
-        FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, "normal", compression, textures, effects,
+        FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, SpriteQuality.MEDIUM, compression, textures, effects,
                               atlasCache, noGpuMemory, lowVram)
 
     private fun value(ini: String, section: String, key: String) = ini.lines()
@@ -74,14 +74,14 @@ class FactorioConfigTest {
         assertEquals("manual-display-points", value(config, "interface", "ui-scale-mode"))
         assertEquals("true", value(config, "graphics", "gpu-accelerated-compression"))
         assertEquals("true", value(config, "graphics", "gpu-accelerated-mipmap-compression"))
-        assertEquals("normal", value(config, "graphics", "graphics-quality"))
+        assertEquals("medium", value(config, "graphics", "graphics-quality"))
     }
 
     @Test fun `Low sprites tell Factorio Medium, its own sprites the layer makes smaller`() {
-        val low = FactorioConfig.update("", "/game/data", "/game/write", false, Settings.LOW, Compression.CPU, null, null,
+        val low = FactorioConfig.update("", "/game/data", "/game/write", false, SpriteQuality.LOW, Compression.CPU, null, null,
                                         true)
         assertEquals("medium", value(low, "graphics", "graphics-quality"))
-        val high = FactorioConfig.update("", "/game/data", "/game/write", false, Settings.HIGH, Compression.CPU, null,
+        val high = FactorioConfig.update("", "/game/data", "/game/write", false, SpriteQuality.HIGH, Compression.CPU, null,
                                          null, true)
         assertEquals("high", value(high, "graphics", "graphics-quality"))
     }
@@ -91,7 +91,7 @@ class FactorioConfigTest {
                             "[graphics]\ngraphics-quality=high\nmax-texture-size=4096\n")
         assertTrue(config.startsWith("; version=11\n"))
         assertEquals("es", value(config, "general", "locale"))
-        assertEquals("normal", value(config, "graphics", "graphics-quality"))
+        assertEquals("medium", value(config, "graphics", "graphics-quality"))
         assertEquals("4096", value(config, "graphics", "max-texture-size"))
     }
 

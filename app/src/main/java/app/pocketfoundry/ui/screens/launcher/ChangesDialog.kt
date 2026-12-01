@@ -26,7 +26,7 @@ class ChangesDialog(private val launcher: LauncherActivity, private val change: 
             add(stack(launcher, Frame.DEEP, padding = 10, gap = 6) {
                 if (driverChanged) add(line("Driver", Drivers.name(launcher, change.before.driver), Drivers.name(launcher, change.after.driver)))
                 if (change.before.sprites != change.after.sprites)
-                    add(line("Sprite quality", Settings.spriteName(change.before.sprites), Settings.spriteName(change.after.sprites)))
+                    add(line("Sprite quality", change.before.sprites.label, change.after.sprites.label))
             }, top = 10)
             if (driverChanged && !Settings(launcher).graphicsChosen)
                 add(label(launcher, "Resolution and graphics follow the new driver's speed test.", 13f, Factorio.FAINT), top = 8)

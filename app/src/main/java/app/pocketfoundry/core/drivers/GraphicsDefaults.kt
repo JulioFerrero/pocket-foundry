@@ -4,6 +4,7 @@ import android.content.Context
 import app.pocketfoundry.core.drivers.Drivers.CPU
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.X11Prefs
 
 internal object GraphicsDefaults {
@@ -23,18 +24,18 @@ internal object GraphicsDefaults {
     }
 
     /** High ran a vivo X200 Ultra out of memory on MobileGlues, and the check can't measure it. */
-    private fun sprites(context: Context, driver: String, cpu: Boolean): String {
+    private fun sprites(context: Context, driver: String, cpu: Boolean): SpriteQuality {
         val gles = Route.of(Paths(context), driver, Catalog.get(context).find(driver)) == Route.MOBILEGLUES
         val room = highSpritesFit(DriverCheck.freeMemory(context, driver), DriverCheck.textureCost(context, driver))
-        return if (cpu || gles || !room) Settings.MEDIUM else Settings.HIGH
+        return if (cpu || gles || !room) SpriteQuality.MEDIUM else SpriteQuality.HIGH
     }
 
     /** A driver not checked yet may well get High. */
-    fun nextSprites(context: Context): String {
+    fun nextSprites(context: Context): SpriteQuality {
         val settings = Settings(context)
         val driver = Drivers.chosen(context)
         if (settings.graphicsChosen || settings.graphicsDriver == driver) return settings.spriteQuality
-        if (driver != CPU && DriverCheck.brief(context, driver) == null) return Settings.HIGH
+        if (driver != CPU && DriverCheck.brief(context, driver) == null) return SpriteQuality.HIGH
         return sprites(context, driver, driver == CPU)
     }
 

@@ -1,10 +1,10 @@
 package app.pocketfoundry.ui.screens.launcher
 
+import androidx.core.graphics.drawable.toDrawable
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.format.DateUtils
 import android.view.Gravity
@@ -157,7 +157,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         setOnClickListener { launcher.play(save) }
     }
 
-    private fun pressable() = RippleDrawable(ColorStateList.valueOf(Factorio.INSET_LIGHT), null, ColorDrawable(Color.WHITE))
+    private fun pressable() = RippleDrawable(ColorStateList.valueOf(Factorio.INSET_LIGHT), null, Color.WHITE.toDrawable())
 
     private fun confirmQuit() {
         val save = Saves.newest(paths)

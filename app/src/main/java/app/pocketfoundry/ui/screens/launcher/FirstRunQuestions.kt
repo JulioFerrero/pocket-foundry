@@ -7,6 +7,7 @@ import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.saves.OldApp
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.Consent
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.button
@@ -18,18 +19,18 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
     private val host = launcher.host
 
     fun askNext() {
-        if (GameImport.installedVersion(launcher) != null && settings.driverDownloads == Settings.ASK) askDriverDownloads()
-        else if (settings.played && settings.shareResults == Settings.ASK) askShareResults()
+        if (GameImport.installedVersion(launcher) != null && settings.driverDownloads == Consent.ASK) askDriverDownloads()
+        else if (settings.played && settings.shareResults == Consent.ASK) askShareResults()
         else offerOldSaves()
     }
 
     // F-Droid asks that anything that sends data is off until the player says yes, and saying no is as easy.
     private fun askShareResults() {
         val share = button(launcher, "Share", Tone.GREEN) {
-            settings.shareResults = Settings.ON
+            settings.shareResults = Consent.ON
             host.close()
         }
-        host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Settings.OFF }) {
+        host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Consent.OFF }) {
             message("Share how your games run?", "After each game: your phone's model, GPU and driver, the game's " +
                 "settings, its FPS and how it ended, with the logs if it didn't end well. No saves, nothing that names you. " +
                 "It helps pick the right driver for every phone.", link(launcher, "Privacy", Reports.PRIVACY))
@@ -46,7 +47,7 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
             launcher.turnOnDriverDownloads()
         }
         host.show("More drivers", 460, "Not now", download, onBack = {
-            settings.driverDownloads = Settings.OFF
+            settings.driverDownloads = Consent.OFF
             launcher.refresh()
         }) {
             message("Connect to the internet to download more drivers?",

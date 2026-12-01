@@ -5,8 +5,8 @@ import org.json.JSONObject
 
 object SavedLayout {
     const val PREFS = "controller"
-    const val PAD = "layout-edges"
-    const val KEYS = "layout-keys"
+    const val PAD_LAYOUT = "layout-edges"
+    const val KEYS_LAYOUT = "layout-keys"
     const val SNAPSHOT_PAD = "snapshot-pad"
     const val SNAPSHOT_KEYS = "snapshot-keys"
 

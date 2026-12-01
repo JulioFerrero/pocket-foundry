@@ -15,6 +15,8 @@ import app.pocketfoundry.ui.kit.GuiSheet
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.dp
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 
 class PadPainter(private val context: Context, private val layout: PadLayout) {
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -104,11 +106,10 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         fill.shader = chipShade
         canvas.drawRoundRect(box, radius, radius, fill)
         fill.shader = null
-        canvas.save()
-        canvas.clipRect(box.left, box.top, box.right, box.top + px(2f))
-        fill.color = CHIP_LIT
-        canvas.drawRoundRect(box, radius, radius, fill)
-        canvas.restore()
+        canvas.withClip(box.left, box.top, box.right, box.top + px(2f)) {
+            fill.color = CHIP_LIT
+            canvas.drawRoundRect(box, radius, radius, fill)
+        }
     }
 
     fun note(canvas: Canvas, words: String, left: Float, y: Float, size: Float) {
@@ -259,11 +260,10 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         val shape = signs.getOrPut(sign) { PathParser.createPathFromPathData(sign.path) }
         icon.color = colour
         icon.strokeWidth = sign.stroke
-        canvas.save()
-        canvas.translate(x - size / 2, y - size / 2)
-        canvas.scale(size / KeyIcon.BOX, size / KeyIcon.BOX)
-        canvas.drawPath(shape, icon)
-        canvas.restore()
+        canvas.withTranslation(x - size / 2, y - size / 2) {
+            canvas.scale(size / KeyIcon.BOX, size / KeyIcon.BOX)
+            canvas.drawPath(shape, icon)
+        }
     }
 
     private fun drawStick(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
@@ -300,10 +300,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         for (dir in DpadDir.ALL) {
             if (c.dpad and dir.bit == 0) continue
             armRect(dir, x, y, arm, arm, r + 1)
-            canvas.save()
-            canvas.clipRect(rect)
-            bevelSlot(true, y - r, y + r) { canvas.drawPath(cross, it) }
-            canvas.restore()
+            canvas.withClip(rect) { bevelSlot(true, y - r, y + r) { canvas.drawPath(cross, it) } }
         }
         fill.color = DPAD_HUB
         canvas.drawCircle(x, y, arm * 0.42f, fill)

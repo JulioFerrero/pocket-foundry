@@ -1,10 +1,10 @@
 package app.pocketfoundry.ui.kit
 
+import androidx.core.graphics.drawable.toDrawable
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
@@ -75,7 +75,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
             closedAt = SystemClock.uptimeMillis()
             if (showing === window) showing = null
         }
-        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         window.showAsDropDown(this, 0, context.dpi(2))
         popup = window
         showing = window

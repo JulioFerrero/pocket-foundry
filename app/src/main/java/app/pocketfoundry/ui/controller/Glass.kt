@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.controller
 
+import androidx.core.graphics.withSave
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -7,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.core.graphics.withTranslation
 import app.pocketfoundry.ui.kit.dp
 
 class Glass(private val context: Context) {
@@ -24,11 +26,11 @@ class Glass(private val context: Context) {
         path.reset()
         path.addRoundRect(box, radius, radius, Path.Direction.CW)
         // A shadow under the sheet would darken the glass.
-        canvas.save()
-        canvas.clipOutPath(path)
-        shadow.setShadowLayer(context.dp(SHADOW_BLUR_DP), context.dp(SHADOW_X_DP), context.dp(SHADOW_Y_DP), SHADOW)
-        canvas.drawPath(path, shadow)
-        canvas.restore()
+        canvas.withSave {
+            clipOutPath(path)
+            shadow.setShadowLayer(context.dp(SHADOW_BLUR_DP), context.dp(SHADOW_X_DP), context.dp(SHADOW_Y_DP), SHADOW)
+            drawPath(path, shadow)
+        }
         val h = box.height()
         if (shadersFor != h) {
             shadersFor = h
@@ -37,17 +39,16 @@ class Glass(private val context: Context) {
             rimShader = LinearGradient(0f, 0f, 0f, h, intArrayOf(RIM_LIT, 0, 0, RIM_SHADE),
                                        floatArrayOf(0f, lit, 1f - lit, 1f), Shader.TileMode.CLAMP)
         }
-        canvas.save()
-        canvas.translate(box.left, box.top)
-        rect.set(0f, 0f, box.width(), h)
-        fill.shader = fillShader
-        canvas.drawRoundRect(rect, radius, radius, fill)
-        val edge = context.dp(RIM_DP)
-        rect.inset(edge / 2, edge / 2)
-        rim.strokeWidth = edge
-        rim.shader = rimShader
-        canvas.drawRoundRect(rect, radius - edge / 2, radius - edge / 2, rim)
-        canvas.restore()
+        canvas.withTranslation(box.left, box.top) {
+            rect.set(0f, 0f, box.width(), h)
+            fill.shader = fillShader
+            canvas.drawRoundRect(rect, radius, radius, fill)
+            val edge = context.dp(RIM_DP)
+            rect.inset(edge / 2, edge / 2)
+            rim.strokeWidth = edge
+            rim.shader = rimShader
+            canvas.drawRoundRect(rect, radius - edge / 2, radius - edge / 2, rim)
+        }
     }
 
     private companion object {

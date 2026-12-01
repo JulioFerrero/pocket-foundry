@@ -17,6 +17,11 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.ResolutionScale
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.Consent
+import app.pocketfoundry.core.system.Settings.Overlay
+import app.pocketfoundry.core.system.Settings.ScreenControls
+import app.pocketfoundry.core.system.Settings.SpriteQuality
+import app.pocketfoundry.core.system.Settings.Touch
 import app.pocketfoundry.core.system.WEBSITE
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.LauncherActivity
@@ -56,12 +61,12 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val fastStart = label(launcher, FAST_START, 15f)
     private val shareResultsLabel = label(launcher, "", 15f)
     private val driverDownloadsLabel = label(launcher, "", 15f)
-    private val shareResults = checkBox(launcher, settings.shareResults == Settings.ON) { on ->
-        settings.shareResults = if (on) Settings.ON else Settings.OFF
+    private val shareResults = checkBox(launcher, settings.shareResults == Consent.ON) { on ->
+        settings.shareResults = if (on) Consent.ON else Consent.OFF
     }
-    private val driverDownloads = checkBox(launcher, settings.driverDownloads == Settings.ON) { on ->
-        if (on == (settings.driverDownloads == Settings.ON)) return@checkBox
-        if (on) launcher.turnOnDriverDownloads() else settings.driverDownloads = Settings.OFF
+    private val driverDownloads = checkBox(launcher, settings.driverDownloads == Consent.ON) { on ->
+        if (on == (settings.driverDownloads == Consent.ON)) return@checkBox
+        if (on) launcher.turnOnDriverDownloads() else settings.driverDownloads = Consent.OFF
     }
     private val resolution = Dropdown(launcher, resolutionNames()) {
         x11.resolutionScale = x11.resolutionScales[it]
@@ -75,8 +80,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val frameRate = Choice(launcher, Settings.FRAME_RATES.map { "$it FPS" }) {
         Runtime.setFrameRate(launcher, Settings.FRAME_RATES[it])
     }
-    private val sprites = Dropdown(launcher, Settings.SPRITE_QUALITIES.map { it.replaceFirstChar(Char::uppercase) }) {
-        settings.spriteQuality = Settings.SPRITE_QUALITIES[it]
+    private val sprites = Dropdown(launcher, SpriteQuality.entries.map { it.label }) {
+        settings.spriteQuality = SpriteQuality.entries[it]
         settings.graphicsChosen = true
     }
     private val graphics = Choice(launcher, listOf("Full", "Light")) {
@@ -84,11 +89,11 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         settings.graphicsChosen = true
     }
     private val controls = Choice(launcher, listOf("Gamepad", "Mouse & keys"), width = 132) {
-        settings.controls = Settings.CONTROLS[it]
+        settings.controls = ScreenControls.entries[it]
     }
     private val touch = Choice(launcher, listOf("Direct", "Trackpad", "Box"), width = 96) {
-        settings.touch = Settings.TOUCHES[it]
-        trackpadSpeedRow.shown = settings.touch != Settings.DIRECT
+        settings.touch = Touch.entries[it]
+        trackpadSpeedRow.shown = settings.touch != Touch.DIRECT
     }
     private val trackpadSpeed = Dropdown(launcher, Settings.TRACKPAD_SPEEDS.map(::speedName)) {
         settings.trackpadSpeed = Settings.TRACKPAD_SPEEDS[it]
@@ -210,8 +215,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
 
     private fun showOverlay() {
         val style = settings.overlayStyle
-        val what = if (style == Settings.OVERLAY_OFF) "Off"
-            else style.replaceFirstChar(Char::uppercase) + " · " + settings.overlayStats.joinToString(" ") { it.label }
+        val what = if (style == Overlay.OFF) "Off"
+            else style.label + " · " + settings.overlayStats.joinToString(" ") { it.label }
         overlayLabel.text = withNote("Overlay", what, Factorio.FAINT)
     }
 
@@ -245,21 +250,21 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         resolution.selected = scales.indexOf(ResolutionScale.nearest(scales, x11.resolutionScale))
         border.selected = BORDERS.indexOfFirst { it.first == settings.border }.coerceAtLeast(0)
         frameRate.selected = Settings.FRAME_RATES.indexOf(settings.frameRate)
-        sprites.selected = Settings.SPRITE_QUALITIES.indexOf(settings.spriteQuality).coerceAtLeast(0)
+        sprites.selected = settings.spriteQuality.ordinal
         graphics.selected = if (settings.lightGraphics) LIGHT else FULL
-        touch.selected = Settings.TOUCHES.indexOf(settings.touch).coerceAtLeast(0)
-        controls.selected = Settings.CONTROLS.indexOf(settings.controls).coerceAtLeast(0)
+        touch.selected = settings.touch.ordinal
+        controls.selected = settings.controls.ordinal
         trackpadSpeed.selected = Settings.TRACKPAD_SPEEDS.indexOf(settings.trackpadSpeed).coerceAtLeast(0)
-        trackpadSpeedRow.shown = settings.touch != Settings.DIRECT
+        trackpadSpeedRow.shown = settings.touch != Touch.DIRECT
         longPress.selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0)
         showOverlay()
         showFastStart()
         note.shown = Session.inGame
         credit.shown = !Session.inGame
         importAgain.isEnabled = !Session.inGame && idle
-        driverDownloads.isChecked = settings.driverDownloads == Settings.ON
+        driverDownloads.isChecked = settings.driverDownloads == Consent.ON
         showDriverDownloads()
-        shareResults.isChecked = settings.shareResults == Settings.ON
+        shareResults.isChecked = settings.shareResults == Consent.ON
         showShareResults()
         val pad = gamepads(launcher).any()
         controllerButtons.isEnabled = pad
