@@ -2,12 +2,12 @@
 set -euo pipefail
 . "$RUNTIME/toolchain.sh"
 
-# Debian's Vulkan headers are older than the built Mesa's.
 SRC=$WORK/hybris
 LIB=$PREFIX/lib/hybris
 
 unpack "$RUNTIME/hybris/libhybris" "$SRC"
 unpack "$RUNTIME/hybris/android-headers" "$SRC/headers"
+# Debian's Vulkan headers are older than the built Mesa's.
 MESA=$RUNTIME/mesa/src
 mkdir -p "$SRC/headers/include" "$SRC/headers/src/vulkan/registry"
 cp -R "$MESA/include/vulkan" "$MESA/include/vk_video" "$SRC/headers/include/"
@@ -23,10 +23,11 @@ python3 tools/generate-device-create-sizes.py "$SRC/headers/src/vulkan/registry/
 sed -i -E 's/VK_(BASE|COMPUTE|GRAPHICS)_VERSION_/VK_VERSION_/g' $sizes
 for guard in $(grep -oE 'defined\(VK_[A-Za-z0-9_]+\)' $sizes | sort -u | sed -E 's/defined\((.*)\)/\1/'); do
     case $guard in VK_ENABLE_BETA_EXTENSIONS|VK_USE_PLATFORM_*) continue ;; esac
-    grep -rq "#define $guard " "$SRC/headers/include/vulkan" || { echo "$sizes: the headers don't define $guard"; exit 1; }
+    grep -rq "#define $guard " "$SRC/headers/include/vulkan" ||
+        { echo "$sizes: the headers don't define $guard"; exit 1; }
 done
 
-# As taowen/arlinux-rootfs builds it (tools/build/linux-gpu.sh). MobileGlues uses EGL and GLES and draws offscreen.
+# As taowen/arlinux-rootfs builds it (tools/build/linux-gpu.sh).
 cd hybris
 export PKG_CONFIG_PATH=$SRC/arlinux/graphics-protocols CPPFLAGS="-I$SRC/headers/include"
 NOCONFIGURE=1 ./autogen.sh
@@ -35,6 +36,7 @@ NOCONFIGURE=1 ./autogen.sh
     --enable-adreno-quirks --enable-mali-quirks --enable-property-cache \
     --with-default-hybris-ld-library-path=/vendor/lib64/egl:/vendor/lib64/hw:/vendor/lib64:/system/lib64:/system_ext/lib64
 make -C common -j"$(nproc)" SUBDIRS=. libhybris-common.la
+# MobileGlues uses EGL and GLES and draws offscreen.
 dirs="common/q libsync platforms/common properties hardware ui gralloc vulkan egl glesv2"
 for dir in $dirs; do make -C $dir -j"$(nproc)"; done
 

@@ -6,7 +6,8 @@ VERSION=2.44
 PATCHES=$RUNTIME/glibc/termux-patches
 SRC=$WORK/glibc-$VERSION
 
-grep -q "^#define VERSION \"$VERSION\"" "$RUNTIME/glibc/src/version.h" || { echo "src isn't glibc $VERSION" >&2; exit 1; }
+grep -q "^#define VERSION \"$VERSION\"" "$RUNTIME/glibc/src/version.h" ||
+    { echo "src isn't glibc $VERSION" >&2; exit 1; }
 unpack "$RUNTIME/glibc/src" "$SRC"
 cd "$SRC"
 
