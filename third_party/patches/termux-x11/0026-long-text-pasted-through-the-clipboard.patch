@@ -11,7 +11,7 @@
              return replaceText(text, false);
          }
  
-@@ -610,6 +614,26 @@
+@@ -610,6 +614,30 @@
          activity.mInputHandler.refreshInputDevices();
      }
  
@@ -22,11 +22,15 @@
 +    boolean pasteThroughClipboard(CharSequence text) {
 +        if (!clipboardSyncEnabled)
 +            return false;
-+        clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Foundry", text));
-+        // Android doesn't tell the window that set the clip.
-+        ClipDescription desc = clipboard.getPrimaryClipDescription();
-+        if (desc != null)
-+            lastClipboardTimestamp = desc.getTimestamp();
++        // Gboard pastes 20,000 characters of a longer clip: a clip that starts with them holds the rest.
++        CharSequence clip = clipboard.getText();
++        if (clip == null || !clip.toString().startsWith(text.toString())) {
++            clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Foundry", text));
++            // Android doesn't tell the window that set the clip.
++            ClipDescription desc = clipboard.getPrimaryClipDescription();
++            if (desc != null)
++                lastClipboardTimestamp = desc.getTimestamp();
++        }
 +        sendClipboardAnnounce(mNativeContext);
 +        sendKeyEvent(0, KeyEvent.KEYCODE_CTRL_LEFT, true);
 +        sendKeyEvent(0, KeyEvent.KEYCODE_V, true);
@@ -38,7 +42,7 @@
      // It is used in native code
      void setClipboardText(String text) {
          clipboard.setPrimaryClip(ClipData.newPlainText("X11 clipboard", text));
-@@ -630,8 +654,9 @@
+@@ -630,8 +658,9 @@
          // A requesting X11 client blocks on a SelectionNotify, so this must always answer, even
          // with an empty string, or the request is left unresolved.
          sendClipboardEvent(mNativeContext, text.getBytes(UTF_8));
