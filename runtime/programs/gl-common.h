@@ -86,6 +86,7 @@ static int glx_error(Display *display, XErrorEvent *event)
 
 static int glx_open(Glx *glx, Display *display, int width, int height, int on_screen)
 {
+    XSetErrorHandler(glx_error);
     static const int config_attributes[] = {
         GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT,
         GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_DOUBLEBUFFER, True, None,
@@ -94,12 +95,12 @@ static int glx_open(Glx *glx, Display *display, int width, int height, int on_sc
     GLXFBConfig *config = glXChooseFBConfig(display, DefaultScreen(display), config_attributes, &configs);
     CreateContextAttribs create =
         (CreateContextAttribs)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
-    if (!config || !configs || !create) {
+    XVisualInfo *visual = config && configs ? glXGetVisualFromFBConfig(display, config[0]) : NULL;
+    if (!visual || !create) {
         say("no OpenGL configuration");
         return 0;
     }
     // The game makes its window this way.
-    XVisualInfo *visual = glXGetVisualFromFBConfig(display, config[0]);
     Window root = RootWindow(display, visual->screen);
     XSetWindowAttributes window_attributes = {
         .colormap = XCreateColormap(display, root, visual->visual, AllocNone),
@@ -116,7 +117,6 @@ static int glx_open(Glx *glx, Display *display, int width, int height, int on_sc
         GLX_CONTEXT_MAJOR_VERSION_ARB, 3, GLX_CONTEXT_MINOR_VERSION_ARB, 3,
         GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB, None,
     };
-    XSetErrorHandler(glx_error);
     GLXContext context = create(display, config[0], NULL, True, context_attributes);
     XSync(display, False);
     if (!context || !glXMakeCurrent(display, window, context)) {
