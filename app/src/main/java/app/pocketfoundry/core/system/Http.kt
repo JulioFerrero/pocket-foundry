@@ -8,10 +8,8 @@ import java.net.URL
 object Http {
     private const val TIMEOUT_MS = 15_000
 
-    fun get(url: String, accept: String? = null, timeoutMs: Int = TIMEOUT_MS): ByteArray {
-        val headers = if (accept != null) mapOf("Accept" to accept) else emptyMap()
-        return connect(url, timeoutMs, headers) { connection -> connection.inputStream.use { it.readBytes() } }
-    }
+    fun get(url: String, timeoutMs: Int = TIMEOUT_MS): ByteArray =
+        connect(url, timeoutMs) { connection -> connection.inputStream.use { it.readBytes() } }
 
     fun download(url: String, file: File, onPercent: (Int) -> Unit) = connect(url) { connection ->
         ProgressInputStream(connection.inputStream, connection.contentLengthLong, onPercent).use { input ->

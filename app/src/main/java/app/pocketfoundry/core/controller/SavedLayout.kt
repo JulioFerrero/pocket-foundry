@@ -16,8 +16,6 @@ object SavedLayout {
         const val FRAME = "frame"
         const val OPACITY = "opacity"
         const val HIDDEN = "hidden"
-        const val COUNTER = "counter"
-        const val COUNTER_SCALE = "counterScale"
         const val SETS = "sets"
         const val TITLE = "title"
         const val GESTURES = "gestures"
