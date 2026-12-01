@@ -1,5 +1,6 @@
 package app.pocketfoundry.core.drivers
 
+import app.pocketfoundry.core.drivers.DriverCheck.Drawing
 import app.pocketfoundry.core.drivers.DriverCheck.Found
 import app.pocketfoundry.core.drivers.DriverCheck.Result
 import org.json.JSONObject
@@ -74,6 +75,48 @@ class DriverCheckTest {
         val tried = mutableListOf<List<String>>()
         assertEquals(Found.Failed, DriverCheck.search { tried += it; if (it.isEmpty()) Result.WRONG else Result.HUNG })
         assertEquals(2, tried.size)
+    }
+
+    private class Drawer(vararg val answers: Drawing) {
+        val drawn = mutableListOf<Map<String, String>>()
+        val notes = mutableListOf<String>()
+        fun search(phone: Boolean) = DriverCheck.drawSearch(mapOf("A" to "1"), phone, { notes += it }) { _, env ->
+            drawn += env
+            answers.getOrElse(drawn.size - 1) { answers.last() }
+        }
+    }
+
+    private val noTimelines = Drawing(Result.FAILED, "zink: KHR_timeline_semaphore is required")
+
+    @Test fun `the phone's driver without timeline semaphores draws again under Khronos's layer, and keeps it`() {
+        val drawer = Drawer(noTimelines, Drawing(Result.RIGHT, "drivercheck: right"))
+        val drawn = drawer.search(phone = true)
+        assertEquals(Found.Right(emptyList()), drawn.found)
+        assertEquals(true, drawn.timelines)
+        assertEquals(listOf(mapOf("A" to "1"), mapOf("A" to "1", "VK_INSTANCE_LAYERS" to DriverCheck.TIMELINE_LAYER)),
+                     drawer.drawn)
+        assertEquals(listOf("off: nothing", "with Khronos's timeline semaphore layer", "off: nothing"), drawer.notes)
+        assertEquals("drivercheck: right", drawn.firstRun)
+    }
+
+    @Test fun `only the phone's driver has Khronos's layer to try`() {
+        val drawer = Drawer(noTimelines)
+        val drawn = drawer.search(phone = false)
+        assertEquals(Found.Failed, drawn.found)
+        assertEquals(false, drawn.timelines)
+        assertEquals(everyTry.size, drawer.drawn.size)
+        assertEquals(noTimelines.output, drawn.firstRun)
+    }
+
+    @Test fun `a driver Zink gives no OpenGL 3_3 is asked for it anyway, once`() {
+        val noGl33 = Drawing(Result.NO_OPENGL, "drivercheck: no OpenGL 3.3 context")
+        val drawer = Drawer(noGl33, Drawing(Result.WRONG, "drivercheck: wrong"), Drawing(Result.RIGHT, "right"))
+        val drawn = drawer.search(phone = false)
+        assertEquals(Found.Right(first), drawn.found)
+        assertEquals(true, drawn.openGL33)
+        assertEquals("3.3", drawer.drawn[1]["MESA_GL_VERSION_OVERRIDE"])
+        assertEquals("3.3", drawer.drawn[2]["MESA_GL_VERSION_OVERRIDE"])
+        assertEquals("drivercheck: wrong", drawn.firstRun)
     }
 
     private fun saved(vararg pairs: Pair<String, Any>) =

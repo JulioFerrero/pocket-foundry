@@ -159,7 +159,11 @@ object DriverCheck {
         if (!Route.of(paths, driver).checked) return timeOnly(context, paths, driver, environment, onStep)
         ScreenLog.add("driver check: drawing a test picture")
         val start = CheckLog.start(context, paths, driver, "check")
-        val drawn = drawSearch(paths, driver, environment, onStep)
+        val drawn = drawSearch(environment + Route.of(paths, driver).withoutStandIns(environment),
+                               Drivers.isPhone(driver), { CheckLog.note(paths, it) }) { step, drawing ->
+            onStep("drawing", 0.3f * steps.indexOf(step) / steps.size)
+            draw(paths, driver, drawing)
+        }
         onStep("drawing", 0.3f)
         val found = drawn.found
         var record = CheckRecord(version(context, driver), off = (found as? Found.Right)?.off.orEmpty(),
@@ -174,36 +178,35 @@ object DriverCheck {
         return keep(context, paths, driver, start, withMemory(record, CheckLog.since(paths, start)), onStep)
     }
 
-    private class Drawn(val found: Found, val timelines: Boolean, val openGL33: Boolean, val firstRun: String)
+    internal class Drawn(val found: Found, val timelines: Boolean, val openGL33: Boolean, val firstRun: String)
 
-    private class Drawing(val result: Result, val output: String)
+    internal class Drawing(val result: Result, val output: String)
 
-    private fun drawSearch(paths: Paths, driver: String, environment: Map<String, String>,
-                           onStep: (String, Float) -> Unit): Drawn {
-        var base = environment + Route.of(paths, driver).withoutStandIns(environment)
+    internal fun drawSearch(environment: Map<String, String>, phone: Boolean, note: (String) -> Unit,
+                            draw: (List<String>, Map<String, String>) -> Drawing): Drawn {
+        var base = environment
         var timelines = false
         var openGL33 = false
         var firstRun = ""
         val found = search { step ->
-            onStep("drawing", 0.3f * steps.indexOf(step) / steps.size)
             val attempt = {
-                CheckLog.note(paths, OFF + step.joinToString(", ").ifEmpty { "nothing" })
-                draw(paths, driver, hiding(base, step))
+                note(OFF + step.joinToString(", ").ifEmpty { "nothing" })
+                draw(step, hiding(base, step))
             }
             var drawing = attempt()
             // A driver from before Vulkan 1.2 has no timeline semaphores (a Huawei P40's Mali-G76 r18p0). Only the
             // phone's driver has Khronos's layer beside it.
-            if ((drawing.result == Result.FAILED || drawing.result == Result.NO_OPENGL) && !timelines &&
-                Drivers.isPhone(driver) && NO_TIMELINES in drawing.output) {
+            if ((drawing.result == Result.FAILED || drawing.result == Result.NO_OPENGL) && !timelines && phone &&
+                NO_TIMELINES in drawing.output) {
                 timelines = true
                 base = withTimelines(base)
-                CheckLog.note(paths, "with Khronos's timeline semaphore layer")
+                note("with Khronos's timeline semaphore layer")
                 drawing = attempt()
             }
             if (drawing.result == Result.NO_OPENGL && !openGL33 && NO_OPENGL_33 in drawing.output) {
                 openGL33 = true
                 base = withOpenGL33(base)
-                CheckLog.note(paths, "asking for OpenGL 3.3 anyway")
+                note("asking for OpenGL 3.3 anyway")
                 drawing = attempt()
             }
             if (firstRun.isEmpty()) firstRun = drawing.output
