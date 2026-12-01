@@ -50,7 +50,7 @@ object Catalog {
         val gpus = json.optJSONArray("gpus")?.strings().orEmpty()
         val family = json.optJSONObject("family")?.optString("name").orEmpty()
         val familyGpus = json.optJSONObject("family")?.optJSONArray("gpus")?.strings().orEmpty()
-        val androidMin = json.optJSONObject("android")?.optInt("min") ?: 0
+        val androidMin = androidMin(json)
         val env = json.optJSONObject("env").toMap()
         val settings = json.optJSONArray("settings")?.objects().orEmpty().map {
             Setting(it.getString("id"), it.getString("label"), it.optString("about"), it.optJSONObject("env").toMap())
@@ -84,8 +84,8 @@ object Catalog {
 
     @Volatile var status: String? = null
         private set
-
-    val fetched get() = status?.startsWith(FETCHED) == true
+    @Volatile var fetched = false
+        private set
 
     fun get(context: Context): Contents = contents ?: read(Paths(context)).also { contents = it }
 
@@ -109,15 +109,16 @@ object Catalog {
             staged.writeBytes(data)
             if (!staged.renameTo(paths.catalog)) throw IOException("it couldn't be kept")
             contents = parsed
-            status = "$FETCHED at $time, ${parsed.drivers.size} drivers"
+            fetched = true
+            status = "fetched at $time, ${parsed.drivers.size} drivers"
             return parsed
         } catch (e: Exception) {
+            fetched = false
             status = "not fetched at $time: ${e.javaClass.simpleName}: ${e.message}"
             throw e
         }
     }
 
-    private const val FETCHED = "fetched"
     private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
     internal fun publicKey(base64: String): PublicKey =
@@ -141,27 +142,26 @@ object Catalog {
         val fixes = json.optJSONArray("fixes")?.objects().orEmpty().mapNotNull {
             runCatching {
                 Fix(it.getString("id"), it.optString("name"), it.getJSONArray("drivers").strings(),
-                    it.getJSONArray("gpus").strings(), it.optJSONObject("android")?.optInt("min") ?: 0,
+                    it.getJSONArray("gpus").strings(), androidMin(it),
                     it.getJSONObject("env").toMap())
             }.getOrNull()
         }
         return Contents(drivers, fixes)
     }
 
-    fun fits(entry: Entry, gpu: String?, android: Int) =
-        gpu != null && android >= entry.androidMin && entry.gpus.any { matches(it, gpu) }
+    fun fits(entry: Entry, gpu: String?, android: Int) = fits(entry.gpus, entry.androidMin, gpu, android)
 
     fun mightFit(entry: Entry, gpu: String?, android: Int) =
-        gpu != null && android >= entry.androidMin && !fits(entry, gpu, android) &&
-            entry.familyGpus.any { matches(it, gpu) }
+        !fits(entry, gpu, android) && fits(entry.familyGpus, entry.androidMin, gpu, android)
 
     fun fixesFor(contents: Contents, driver: String, gpu: String?, android: Int): List<Fix> =
-        contents.fixes.filter { fix ->
-            driver in fix.drivers && gpu != null && android >= fix.androidMin && fix.gpus.any { matches(it, gpu) }
-        }
+        contents.fixes.filter { driver in it.drivers && fits(it.gpus, it.androidMin, gpu, android) }
 
     fun fixes(contents: Contents, driver: String, gpu: String?, android: Int): Map<String, String> =
         fixesFor(contents, driver, gpu, android).fold(emptyMap()) { env, fix -> env + fix.env }
+
+    private fun fits(gpus: List<String>, androidMin: Int, gpu: String?, android: Int) =
+        gpu != null && android >= androidMin && gpus.any { matches(it, gpu) }
 
     private val globs = ConcurrentHashMap<String, Regex>()
 
@@ -169,7 +169,10 @@ object Catalog {
         Regex(pattern.split('*').joinToString(".*") { part -> part.split('?').joinToString(".") { Regex.escape(it) } })
     }.matches(name)
 
+    /** A preview's or 12L's release is a name; from 12L (API 32) the API level is the version plus 20. */
     val android: Int get() = Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: (Build.VERSION.SDK_INT - 20)
+
+    private fun androidMin(json: JSONObject) = json.optJSONObject("android")?.optInt("min") ?: 0
 
     private fun JSONObject?.toMap(): Map<String, String> =
         this?.keys()?.asSequence()?.associateWith { getString(it) }.orEmpty()
