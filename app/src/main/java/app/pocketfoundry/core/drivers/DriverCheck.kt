@@ -110,11 +110,11 @@ object DriverCheck {
         if (HIDE in environment) return Applied(environment, gpuCompression = false)
         val found = kept(context, driver) ?: runCheck(context, paths, driver, environment)
         ScreenLog.add("driver check: ${found.summary}")
-        return Applied(withFindings(environment, found) { way, over -> Drivers.textureWay(paths, driver, over, way) },
-                       opens = !found.noOpenGL, keepsCache = found.cache, gpuCompression = found.gpuCompresses)
+        return Applied(forGame(paths, driver, environment, found), opens = !found.noOpenGL, keepsCache = found.cache,
+                       gpuCompression = found.gpuCompresses)
     }
 
-    /** A MobileGlues whose speed test crashes would crash the game. */
+    /** MobileGlues isn't checked, but its speed test finds one that would crash or draw nothing in the game. */
     fun needed(context: Context, paths: Paths, driver: String, environment: Map<String, String>): Boolean {
         val route = Route.of(paths, driver)
         return kept(context, driver) == null &&
@@ -138,6 +138,9 @@ object DriverCheck {
         return found.swReadback?.let { withWay + (SW_READBACK to it) } ?: withWay
     }
 
+    private fun forGame(paths: Paths, driver: String, environment: Map<String, String>, found: CheckRecord) =
+        withFindings(environment, found) { way, over -> Drivers.textureWay(paths, driver, over, way) }
+
     /** A check made under another runtime, phone driver or Options says nothing of this one. */
     fun kept(context: Context, driver: String): CheckRecord? =
         DriverRecords.check(context, driver)?.takeIf { it.version == version(context, driver) }
@@ -155,27 +158,117 @@ object DriverCheck {
                                                     OPENGL_33["MESA_EXTENSION_OVERRIDE"]).joinToString(" "))
 
     fun runCheck(context: Context, paths: Paths, driver: String, environment: Map<String, String>,
-                 onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord {
-        if (!Route.of(paths, driver).checked) return timeOnly(context, paths, driver, environment, onStep)
-        ScreenLog.add("driver check: drawing a test picture")
-        val start = CheckLog.start(context, paths, driver, "check")
-        val drawn = drawSearch(environment + Route.of(paths, driver).withoutStandIns(environment),
-                               Drivers.isPhone(driver), { CheckLog.note(paths, it) }) { step, drawing ->
-            onStep("drawing", 0.3f * steps.indexOf(step) / steps.size)
-            draw(paths, driver, drawing)
+                 onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord =
+        Check(context, paths, driver, onStep).run(environment)
+
+    private class Check(val context: Context, val paths: Paths, val driver: String,
+                        val onStep: (String, Float) -> Unit) {
+        private val route = Route.of(paths, driver)
+
+        fun run(environment: Map<String, String>): CheckRecord {
+            if (!route.checked) return timeOnly(environment)
+            ScreenLog.add("driver check: drawing a test picture")
+            val start = CheckLog.start(context, paths, driver, "check")
+            val drawn = drawSearch(environment + route.withoutStandIns(environment), Drivers.isPhone(driver),
+                                   { CheckLog.note(paths, it) }) { step, drawing ->
+                onStep("drawing", 0.3f * steps.indexOf(step) / steps.size)
+                draw(drawing)
+            }
+            onStep("drawing", 0.3f)
+            val found = drawn.found
+            var record = CheckRecord(version(context, driver), off = (found as? Found.Right)?.off.orEmpty(),
+                                     failed = found == Found.Failed || found == Found.NoOpenGL,
+                                     noOpenGL = found == Found.NoOpenGL, wrong = found == Found.Wrong,
+                                     timelines = drawn.timelines, openGL33 = drawn.openGL33,
+                                     why = if (found is Found.Right) "" else why(drawn.firstRun))
+            if (found is Found.Right) {
+                record = textures(withFindings(environment, record) { _, _ -> emptyMap() }, record)
+                if (record.passed) record = timeSpeed(environment, record)
+            }
+            return keep(start, withMemory(record, CheckLog.since(paths, start)))
         }
-        onStep("drawing", 0.3f)
-        val found = drawn.found
-        var record = CheckRecord(version(context, driver), off = (found as? Found.Right)?.off.orEmpty(),
-                                 failed = found == Found.Failed || found == Found.NoOpenGL,
-                                 noOpenGL = found == Found.NoOpenGL, wrong = found == Found.Wrong,
-                                 timelines = drawn.timelines, openGL33 = drawn.openGL33,
-                                 why = if (found is Found.Right) "" else why(drawn.firstRun))
-        if (found is Found.Right) {
-            record = textures(paths, driver, withFindings(environment, record) { _, _ -> emptyMap() }, record, onStep)
-            if (record.passed) record = timeSpeed(context, paths, driver, environment, record, onStep)
+
+        private fun draw(environment: Map<String, String>): Drawing {
+            val ran = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path), environment, TIMEOUT_S, ANSWERS)
+            val result = when (ran.exit?.status) {
+                null -> Result.HUNG
+                RIGHT -> Result.RIGHT
+                WRONG -> Result.WRONG
+                else -> if (NO_CONFIGURATION in ran.output || NO_OPENGL_33 in ran.output) Result.NO_OPENGL
+                        else Result.FAILED
+            }
+            return Drawing(result, ran.output)
         }
-        return keep(context, paths, driver, start, withMemory(record, CheckLog.since(paths, start)), onStep)
+
+        private fun textures(drawn: Map<String, String>, record: CheckRecord): CheckRecord {
+            val ways = route.textureWays(paths, drawn)
+            var best: Pair<TextureWay, Atlases>? = null
+            var bestRank = -1
+            var formats = ""
+            val tried = mutableListOf<String>()
+            for ((index, way) in ways.withIndex()) {
+                onStep("textures", 0.35f + 0.3f * index / ways.size)
+                CheckLog.note(paths, "the game's atlases, ${way.saved}")
+                // Asking Vulkan for its formats, last, can crash.
+                val run = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path, "textures"),
+                                             drawn + way.environment, TEXTURES_TIMEOUT_S, ANSWERS).output
+                val atlases = Atlases.parse(run)
+                val wayFormats = formats(run)
+                if (index == 0 && wayFormats != null) formats = wayFormats
+                val rank = atlases?.let { rank(way, it) }
+                val outcome = texturesOutcome(atlases, rank)
+                tried += "${way.saved}: " + listOfNotNull(wayFormats, outcome).joinToString(", ")
+                ScreenLog.add("driver check: the game's atlases, ${way.saved}: $outcome")
+                if (rank != null && rank > bestRank) {
+                    best = way to atlases
+                    bestRank = rank
+                }
+                if (bestRank == BEST) break
+            }
+            val tested = record.copy(formats = formats, tried = tried.joinToString("; "))
+            val (way, atlases) = best ?: return tested.copy(textures = NO_WAY)
+            return tested.copy(textures = way.saved, cache = atlases.comesBack,
+                               gpuCompression = gpuCompresses(way, atlases, "BC" in Gpu.textureFormats),
+                               atlasMb = atlases.takesMb, atlasOf = atlases.compressedMb)
+        }
+
+        private fun timeSpeed(environment: Map<String, String>, record: CheckRecord): CheckRecord {
+            onStep("speed", 0.7f)
+            val game = forGame(paths, driver, environment, record)
+            val readbacks = if (game["MESA_VK_WSI_DEBUG"] == "sw") listOf("0", "1") else listOf(null)
+            val timed = readbacks.map { mode ->
+                mode to SpeedTest.measure(context, paths, driver,
+                                          game + listOfNotNull(mode?.let { SW_READBACK to it })).measured
+            }
+            val (readback, speed) = timed.filter { it.second.isNotEmpty() }
+                .minByOrNull { (_, measured) -> measured.sumOf { it.ms } } ?: timed.first()
+            if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
+            return record.copy(swReadback = readback, speed = speed)
+        }
+
+        private fun timeOnly(environment: Map<String, String>): CheckRecord {
+            val start = CheckLog.start(context, paths, driver, "speed test only")
+            onStep("speed", 0.1f)
+            val run = SpeedTest.measure(context, paths, driver, environment)
+            val speed = run.measured
+            if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
+            val timed = CheckRecord(version(context, driver), speedOnly = true, speed = speed)
+            val record = run.failure?.let { failure ->
+                val where = CheckLog.since(paths, start).lines().firstOrNull { it.startsWith(SPEED_CRASHED_IN) }
+                    ?.removePrefix("speedtest: ")
+                val why = failure + where?.let { " $it" }.orEmpty()
+                ScreenLog.add("driver check: $why: the game won't start on it")
+                timed.copy(failed = true, drewNothing = run.drewNothing, why = why)
+            } ?: timed
+            return keep(start, record)
+        }
+
+        private fun keep(start: Int, record: CheckRecord): CheckRecord {
+            val kept = withFaults(record, CheckLog.since(paths, start))
+            onStep("speed", 1f)
+            DriverRecords.setCheck(context, driver, kept)
+            return kept
+        }
     }
 
     internal class Drawn(val found: Found, val timelines: Boolean, val openGL33: Boolean, val firstRun: String)
@@ -215,43 +308,9 @@ object DriverCheck {
         return Drawn(found, timelines, openGL33, firstRun)
     }
 
-    private fun draw(paths: Paths, driver: String, environment: Map<String, String>): Drawing {
-        val ran = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path), environment, TIMEOUT_S, ANSWERS)
-        val result = when (ran.exit?.status) {
-            null -> Result.HUNG
-            RIGHT -> Result.RIGHT
-            WRONG -> Result.WRONG
-            else -> if (NO_CONFIGURATION in ran.output || NO_OPENGL_33 in ran.output) Result.NO_OPENGL else Result.FAILED
-        }
-        return Drawing(result, ran.output)
-    }
-
-    private fun timeSpeed(context: Context, paths: Paths, driver: String, environment: Map<String, String>,
-                          record: CheckRecord, onStep: (String, Float) -> Unit): CheckRecord {
-        onStep("speed", 0.7f)
-        val game = withFindings(environment, record) { way, over -> Drivers.textureWay(paths, driver, over, way) }
-        val readbacks = if (game["MESA_VK_WSI_DEBUG"] == "sw") listOf("0", "1") else listOf(null)
-        val timed = readbacks.map { mode ->
-            mode to SpeedTest.measure(context, paths, driver,
-                                      game + listOfNotNull(mode?.let { SW_READBACK to it })).measured
-        }
-        val (readback, speed) = timed.filter { it.second.isNotEmpty() }
-            .minByOrNull { (_, measured) -> measured.sumOf { it.ms } } ?: timed.first()
-        if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
-        return record.copy(swReadback = readback, speed = speed)
-    }
-
     private fun withMemory(record: CheckRecord, log: String): CheckRecord {
         val (total, available) = MEMORY.findAll(log).lastOrNull()?.destructured ?: return record
         return record.copy(memoryMb = total.toInt(), availableMb = available.toInt())
-    }
-
-    private fun keep(context: Context, paths: Paths, driver: String, start: Int, record: CheckRecord,
-                     onStep: (String, Float) -> Unit): CheckRecord {
-        val kept = withFaults(record, CheckLog.since(paths, start))
-        onStep("speed", 1f)
-        DriverRecords.setCheck(context, driver, kept)
-        return kept
     }
 
     /** The tries before the last turned off what their faults came from. */
@@ -259,57 +318,6 @@ object DriverCheck {
         val found = faults(log.substring(log.lastIndexOf(CheckLog.MARK + OFF).coerceAtLeast(0))) ?: return record
         ScreenLog.add("driver check: the GPU faulted ${found.count} times: ${found.first}")
         return record.copy(faults = found)
-    }
-
-    private fun timeOnly(context: Context, paths: Paths, driver: String, environment: Map<String, String>,
-                         onStep: (String, Float) -> Unit): CheckRecord {
-        val start = CheckLog.start(context, paths, driver, "speed test only")
-        onStep("speed", 0.1f)
-        val run = SpeedTest.measure(context, paths, driver, environment)
-        val speed = run.measured
-        if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
-        val timed = CheckRecord(version(context, driver), speedOnly = true, speed = speed)
-        val record = run.failure?.let { failure ->
-            val where = CheckLog.since(paths, start).lines().firstOrNull { it.startsWith(SPEED_CRASHED_IN) }
-                ?.removePrefix("speedtest: ")
-            val why = failure + where?.let { " $it" }.orEmpty()
-            ScreenLog.add("driver check: $why: the game won't start on it")
-            timed.copy(failed = true, drewNothing = run.drewNothing, why = why)
-        } ?: timed
-        return keep(context, paths, driver, start, record, onStep)
-    }
-
-    private fun textures(paths: Paths, driver: String, drawn: Map<String, String>, record: CheckRecord,
-                         onStep: (String, Float) -> Unit): CheckRecord {
-        val ways = Route.of(paths, driver).textureWays(paths, drawn)
-        var best: Pair<TextureWay, Atlases>? = null
-        var bestRank = -1
-        var formats = ""
-        val tried = mutableListOf<String>()
-        for ((index, way) in ways.withIndex()) {
-            onStep("textures", 0.35f + 0.3f * index / ways.size)
-            CheckLog.note(paths, "the game's atlases, ${way.saved}")
-            // Asking Vulkan for its formats, last, can crash.
-            val run = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path, "textures"),
-                                         drawn + way.environment, TEXTURES_TIMEOUT_S, ANSWERS).output
-            val atlases = Atlases.parse(run)
-            val wayFormats = formats(run)
-            if (index == 0 && wayFormats != null) formats = wayFormats
-            val rank = atlases?.let { rank(way, it) }
-            val outcome = texturesOutcome(atlases, rank)
-            tried += "${way.saved}: " + listOfNotNull(wayFormats, outcome).joinToString(", ")
-            ScreenLog.add("driver check: the game's atlases, ${way.saved}: $outcome")
-            if (rank != null && rank > bestRank) {
-                best = way to atlases
-                bestRank = rank
-            }
-            if (bestRank == BEST) break
-        }
-        val tested = record.copy(formats = formats, tried = tried.joinToString("; "))
-        val (way, atlases) = best ?: return tested.copy(textures = NO_WAY)
-        return tested.copy(textures = way.saved, cache = atlases.comesBack,
-                           gpuCompression = gpuCompresses(way, atlases, "BC" in Gpu.textureFormats),
-                           atlasMb = atlases.takesMb, atlasOf = atlases.compressedMb)
     }
 
     private fun texturesOutcome(atlases: Atlases?, rank: Int?) = when {
