@@ -1288,6 +1288,129 @@
           "date": "2026-11-29"
         }
       ]
+    },
+    {
+      "phone": "POCO M8 5G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "34–60",
+          "source": "shared",
+          "date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S23 Ultra",
+      "brand": "Samsung",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Z Fold8 Ultra",
+      "brand": "Samsung",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A14",
+      "brand": "Samsung",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30",
+          "source": "shared",
+          "date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Pad",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30",
+          "source": "shared",
+          "date": "2026-11-30"
+        },
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "28",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Pova 6 Neo",
+      "brand": "Tecno",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S10e",
+      "brand": "Samsung",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 9 Prime",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 10 Pro XL",
+      "brand": "Google",
+      "gpu": "PowerVR",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "20–39",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
     }
   ]
 }
