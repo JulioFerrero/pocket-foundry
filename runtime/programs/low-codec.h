@@ -12,12 +12,13 @@ static void color565(uint16_t c, int rgb[3]) {
     rgb[2] = (c & 31) * 255 / 31;
 }
 
-static void decode_color(const uint8_t* b, uint8_t out[16][4]) {
+// Only BC1 reads ends in rising order as three colours and black; BC3's are always four (EXT_texture_compression_s3tc).
+static void decode_color(enum codec c, const uint8_t* b, uint8_t out[16][4]) {
     const uint16_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
     int p[4][3];
     color565(c0, p[0]);
     color565(c1, p[1]);
-    const int four = c0 > c1;
+    const int four = c != BC1 || c0 > c1;
     for (int k = 0; k < 3; k++) {
         p[2][k] = four ? (2 * p[0][k] + p[1][k]) / 3 : (p[0][k] + p[1][k]) / 2;
         p[3][k] = four ? (p[0][k] + 2 * p[1][k]) / 3 : 0;
@@ -179,8 +180,8 @@ static void encode_channel(const uint8_t in[16][4], int k, uint8_t* b) {
 static void decode_block(enum codec c, const uint8_t* b, uint8_t out[16][4]) {
     memset(out, 0, 16 * 4);
     switch (c) {
-    case BC1: decode_color(b, out); break;
-    case BC3: decode_channel(b, out, 3), decode_color(b + 8, out); break;
+    case BC1: decode_color(BC1, b, out); break;
+    case BC3: decode_channel(b, out, 3), decode_color(BC3, b + 8, out); break;
     case BC4: decode_channel(b, out, 0); break;
     case BC5: decode_channel(b, out, 0), decode_channel(b + 8, out, 1); break;
     }

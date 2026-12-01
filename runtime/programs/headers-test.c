@@ -61,6 +61,17 @@ static void bc1_three_colours_and_black(void)
     expect_texel("BC1 blue to red", got, 3, 0, 0, 0, 1);
 }
 
+static void bc3_four_colours_either_way(void)
+{
+    uint8_t block[16] = { 255, 255 };
+    Texels got;
+    color_block(block + 8, 0x001F, 0xF800, EACH_INDEX);
+    decode_block(BC3, block, got);
+    expect_texel("BC3 blue to red", got, 2, 85, 0, 170, 1);
+    expect_texel("BC3 blue to red", got, 3, 170, 0, 85, 1);
+    CHECK(got[3][3] == 255, "BC3 blue to red: alpha %d, not 255", got[3][3]);
+}
+
 static void bc4_eight_and_six_values(void)
 {
     const uint8_t eight[8] = { 255, 0, 0x88, 0xC6, 0xFA, 0, 0, 0 }, six[8] = { 0, 255, 0x88, 0xC6, 0xFA, 0, 0, 0 };
@@ -182,6 +193,7 @@ int main(void)
 {
     bc1_four_colours();
     bc1_three_colours_and_black();
+    bc3_four_colours_either_way();
     bc4_eight_and_six_values();
     bc4_round_trip();
     halved_and_doubled(BC1, "BC1");
