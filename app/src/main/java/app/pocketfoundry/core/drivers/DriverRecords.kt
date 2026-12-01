@@ -17,6 +17,7 @@ internal object DriverRecords {
     private const val CHECKS = "driverChecks"
     private const val SETTINGS = "driverSettings"
     private const val OLD_OPTIONS = "driverOptions"
+    private val BY_DRIVER = listOf(OPTIONS, GAMES, CHECKS, SETTINGS)
 
     fun choice(context: Context): String? = Settings.prefs(context).getString(CHOICE, null)
 
@@ -60,7 +61,7 @@ internal object DriverRecords {
         update(context, CHECKS) { it.put(id, check.toJson()) }
 
     fun remove(context: Context, id: String) {
-        for (key in listOf(OPTIONS, GAMES, CHECKS, SETTINGS)) update(context, key) { it.remove(id) }
+        for (key in BY_DRIVER) update(context, key) { it.remove(id) }
     }
 
     fun forgetGames(context: Context, id: String) {
@@ -69,7 +70,7 @@ internal object DriverRecords {
 
     fun rename(context: Context, from: String, to: String) {
         if (choice(context) == from) setChoice(context, to)
-        for (key in listOf(OPTIONS, GAMES, CHECKS, SETTINGS)) update(context, key) {
+        for (key in BY_DRIVER) update(context, key) {
             if (it.has(from) && !it.has(to)) it.put(to, it.get(from))
             it.remove(from)
         }
