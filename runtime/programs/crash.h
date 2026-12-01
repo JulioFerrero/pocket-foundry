@@ -176,8 +176,9 @@ static void registers_and_code(const mcontext_t *state)
         crash_print("\n");
     }
     crash_print("%s: sp=%lx\n", crash_program, (unsigned long)state->sp);
-    uintptr_t from = state->pc - 0x40;
-    if (!readable(from) || !readable(state->pc)) return;
+    CrashMapping code;
+    if (!crash_mapping_of(state->pc, &code) || !code.readable || state->pc + 8 > code.end) return;
+    uintptr_t from = state->pc - 0x40 < code.start ? code.start : state->pc - 0x40;
     where("code from", from);
     crash_print("%s: code", crash_program);
     for (uintptr_t at = from; at <= state->pc + 4; at += 4) crash_print(" %08x", *(const uint32_t *)at);
