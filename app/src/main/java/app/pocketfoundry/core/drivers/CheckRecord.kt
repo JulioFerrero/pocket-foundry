@@ -9,6 +9,7 @@ data class CheckRecord(
     val failed: Boolean = false,
     val noOpenGL: Boolean = false,
     val wrong: Boolean = false,
+    val drewNothing: Boolean = false,
     val why: String = "",
     val timelines: Boolean = false,
     val openGL33: Boolean = false,
@@ -31,6 +32,7 @@ data class CheckRecord(
 
     val brief: String get() = when {
         faults != null -> "GPU faults"
+        speedOnly && drewNothing -> "Drew nothing"
         speedOnly && failed -> "Crashed"
         speedOnly -> "Speed tested"
         noOpenGL -> "No OpenGL"
@@ -78,6 +80,7 @@ data class CheckRecord(
         .put("failed", failed)
         .put("noOpenGL", noOpenGL)
         .put("wrong", wrong)
+        .put("drewNothing", drewNothing)
         .put("why", why)
         .put("timelines", timelines)
         .put("openGL33", openGL33)
@@ -104,6 +107,7 @@ data class CheckRecord(
             failed = json.optBoolean("failed"),
             noOpenGL = json.optBoolean("noOpenGL"),
             wrong = json.optBoolean("wrong"),
+            drewNothing = json.optBoolean("drewNothing"),
             why = json.optString("why"),
             timelines = json.optBoolean("timelines"),
             openGL33 = json.optBoolean("openGL33"),

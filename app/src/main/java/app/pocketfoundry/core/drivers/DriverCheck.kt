@@ -280,10 +280,6 @@ object DriverCheck {
         return record.copy(faults = found)
     }
 
-    /**
-     * A driver that crashes the speed test crashes the game the same way: a Pixel 11's and a Galaxy S24's ANGLE did
-     * both, and the game was started on it all the same (#65).
-     */
     private fun timeOnly(context: Context, paths: Paths, driver: String, environment: Map<String, String>,
                          onStep: (String, Float) -> Unit): CheckRecord {
         val start = CheckLog.start(context, paths, driver, "speed test only")
@@ -292,12 +288,12 @@ object DriverCheck {
         val speed = run.measured
         if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
         val timed = CheckRecord(version(context, driver), speedOnly = true, speed = speed)
-        val record = run.crash?.let { crash ->
+        val record = run.failure?.let { failure ->
             val where = CheckLog.since(paths, start).lines().firstOrNull { it.startsWith(SPEED_CRASHED_IN) }
                 ?.removePrefix("speedtest: ")
-            val why = "the speed test crashed ($crash)" + where?.let { " $it" }.orEmpty()
+            val why = failure + where?.let { " $it" }.orEmpty()
             ScreenLog.add("driver check: $why: the game won't start on it")
-            timed.copy(failed = true, why = why)
+            timed.copy(failed = true, drewNothing = run.drewNothing, why = why)
         } ?: timed
         return keep(context, paths, driver, start, record, onStep)
     }

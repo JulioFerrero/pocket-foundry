@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.drivers
 
 import android.content.Context
+import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.objects
@@ -25,7 +26,21 @@ object SpeedTest {
         fun toJson(): JSONObject = JSONObject().put("width", width).put("height", height).put("ms", ms)
     }
 
-    class Run(val measured: List<Measured>, val crash: String?)
+    /**
+     * A driver that crashes the speed test crashes the game the same way: a Pixel 11's and a Galaxy S24's ANGLE did
+     * both, and the game was started on it all the same (#65). One that draws nothing, with no OpenGL 3.3 context or
+     * stuck, gives the game nothing to draw with either.
+     */
+    class Run(val measured: List<Measured>, private val exit: Program.Exit?) {
+        val drewNothing get() = exit?.signal == null && measured.isEmpty()
+
+        val failure: String? get() = when {
+            exit?.signal != null -> "the speed test crashed (${exit.signal})"
+            !drewNothing -> null
+            exit == null -> "the speed test drew nothing in $TIMEOUT_S s"
+            else -> "the speed test drew nothing (exit ${exit.status})"
+        }
+    }
 
     class Model(val fixedMs: Double, val msPerMegapixel: Double) {
         fun fps(pixels: Long) = 1000 / (fixedMs + msPerMegapixel * pixels / 1e6)
@@ -45,8 +60,7 @@ object SpeedTest {
         val command = listOf(test.path) + sizes.map { (width, height) -> "${width}x$height" }
         // Frames would wait for the display.
         val ran = CheckLog.runLogged(paths, driver, command, environment + ("vblank_mode" to "0"), TIMEOUT_S, ANSWERS)
-        val exit = ran.exit ?: return Run(emptyList(), null)
-        return Run(parse(ran.output), exit.signal)
+        return Run(parse(ran.output), ran.exit)
     }
 
     private val LINE = Regex("""speedtest: (\d+)x(\d+) (\d+) frames in (\d+) ms""")

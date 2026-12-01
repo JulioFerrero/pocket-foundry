@@ -2,6 +2,8 @@ package app.pocketfoundry.core.drivers
 
 import app.pocketfoundry.core.drivers.SpeedTest.Measured
 import app.pocketfoundry.core.drivers.SpeedTest.Model
+import app.pocketfoundry.core.drivers.SpeedTest.Run
+import app.pocketfoundry.core.runtime.Program
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +35,18 @@ class SpeedTestTest {
     @Test fun `a run that drew nothing measured nothing`() {
         assertEquals(emptyList<Measured>(), SpeedTest.parse("── speed test\nspeedtest: no OpenGL 3.3 context\n"))
         assertNull(SpeedTest.model(emptyList()))
+    }
+
+    @Test fun `a speed test that crashed, or drew nothing whether it stopped or hung, failed`() {
+        val drawn = listOf(Measured(1624, 770, 9.5))
+        assertEquals("the speed test crashed (SIGSEGV)", Run(drawn, Program.Exit(139)).failure)
+        assertFalse(Run(emptyList(), Program.Exit(139)).drewNothing)
+        // MobileGlues that gave no OpenGL 3.3 context.
+        assertEquals("the speed test drew nothing (exit 2)", Run(emptyList(), Program.Exit(2)).failure)
+        assertEquals("the speed test drew nothing in 40 s", Run(emptyList(), null).failure)
+        assertTrue(Run(emptyList(), null).drewNothing)
+        assertNull(Run(drawn, Program.Exit(0)).failure)
+        assertNull(Run(drawn, null).failure)
     }
 
     @Test fun `two sizes split a frame into a fixed part and a part per pixel`() {

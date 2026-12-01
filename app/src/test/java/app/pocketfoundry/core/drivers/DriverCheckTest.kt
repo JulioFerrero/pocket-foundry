@@ -278,6 +278,11 @@ class DriverCheckTest {
         assertEquals(true, drew.passed)
         assertEquals("Speed tested", drew.brief)
         assertEquals("only the speed test: the check's program can't reach it", drew.summary)
+        val nothing = saved("speedOnly" to true, "failed" to true, "drewNothing" to true,
+                            "why" to "the speed test drew nothing (exit 2)")
+        assertEquals(false, nothing.passed)
+        assertEquals("Drew nothing", nothing.brief)
+        assertEquals("the speed test drew nothing (exit 2)", nothing.summary)
     }
 
     @Test fun `the log keeps the newest drivers' parts whole, within its size`() {
@@ -313,7 +318,8 @@ class DriverCheckTest {
                                  speed = listOf(SpeedTest.Measured(1624, 770, 9.5)), memoryMb = 2322,
                                  availableMb = 1980, faults = CheckRecord.Faults(2, "JM atom 27 failed"))
         assertEquals(record, CheckRecord.fromJson(JSONObject(record.toJson().toString())))
-        val speedOnly = CheckRecord("11 · 1", speedOnly = true, failed = true, why = "the speed test crashed")
+        val speedOnly = CheckRecord("11 · 1", speedOnly = true, failed = true, drewNothing = true,
+                                    why = "the speed test drew nothing in 40 s")
         assertEquals(speedOnly, CheckRecord.fromJson(JSONObject(speedOnly.toJson().toString())))
     }
 }
