@@ -1,10 +1,20 @@
+Khronos's timeline semaphore layer says in which driver call the device was lost.
+
+Zink says only that it was. The layer watches the calls into the driver that can see it (submits, fence waits, present,
+acquire, idle waits) and says which one did, after how long, and how long after the last submission and frame: a GPU
+that hangs takes seconds, one that faults doesn't. A call that takes a second or more is told too, five times at most.
+
+Upstream: no, Pocket Foundry's diagnostics.
+Drop: when no driver that needs the layer loses the device.
+
+diff --git a/layers/timeline_semaphore.c b/layers/timeline_semaphore.c
+index 8439314..4b1db43 100644
 --- a/layers/timeline_semaphore.c
 +++ b/layers/timeline_semaphore.c
-@@ -388,7 +388,88 @@
-     ENTRY_POINTS
+@@ -389,6 +389,87 @@ static void fill_instance_vtable(struct vulkan_vtable *vtable, VkInstance instan
  #undef ENTRY_POINT
          }
-+
+ 
 +/* Pocket Foundry: Zink says only that the device was lost. These say in which call into the driver, after how long,
 + * and how long after the last submission and frame: a GPU that hangs takes seconds, one that faults doesn't. A
 + * game has one driver below, so one table of its functions. */
@@ -77,7 +87,7 @@
 +    watch("QueueWaitIdle", start, result);
 +    return result;
 +}
- 
++
 +static VkResult watch_DeviceWaitIdle(VkDevice device)
 +{
 +    uint64_t start = gettime_ns();
@@ -89,7 +99,7 @@
  static void fill_device_vtable(struct vulkan_vtable *vtable, VkDevice device,
                                 PFN_vkGetDeviceProcAddr get_proc_addr)
  {
-@@ -397,6 +478,15 @@
+@@ -397,6 +478,15 @@ static void fill_device_vtable(struct vulkan_vtable *vtable, VkDevice device,
  #undef ENTRY_POINT
      // Fixup the GetDeviceProcAddr as otherwise we replace our own GDPA with the GDPA of the next layer
      vtable->GetDeviceProcAddr = get_proc_addr;
@@ -105,7 +115,7 @@
  }
  
  /**/
-@@ -2544,6 +2634,10 @@
+@@ -2544,6 +2634,10 @@ static const NAME_TO_FUNCPTR name_to_device_funcptr_map[] = {
      ADD_HOOK(DeviceWaitIdle),
      ADD_HOOK(QueuePresentKHR),
      ADD_HOOK(AcquireNextImageKHR),

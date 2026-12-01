@@ -1,6 +1,17 @@
+Khronos's timeline semaphore layer turns the timeline feature off in the app's own create info, and back after.
+
+It made a copy of the pNext chain without the feature, which needs every structure's size, and dropped the ones it
+doesn't list: Zink chains robustness2's, which libhybris's compat layer adds on a Mali. The layer is in the runtime for
+drivers from before Vulkan 1.2 (a Huawei P40's Mali-G76 r18p0), which lack timeline semaphores and Zink needs them.
+
+Upstream: maybe for KhronosGroup/Vulkan-ExtensionLayer; it writes to a const chain for the call.
+Drop: when the layer copies chains it doesn't know.
+
+diff --git a/layers/timeline_semaphore.c b/layers/timeline_semaphore.c
+index 74503fb..8439314 100644
 --- a/layers/timeline_semaphore.c
 +++ b/layers/timeline_semaphore.c
-@@ -2359,32 +2359,27 @@
+@@ -2359,32 +2359,27 @@ static VkResult timeline_CreateDevice(
  
      /* Clear timelineSemaphore before calling icd CreateDevice since icd possibly doesn't support it.
       * Even icd supports it, do not enable it when this layer is enabled.
@@ -9,22 +20,14 @@
 +     * size: Zink chains more than this layer lists (robustness2's, which libhybris adds on a Mali).
       */
 -    const VkPhysicalDeviceVulkan12Features *vulkan12_features =
--        vk_find_struct_const(pCreateInfo->pNext, PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
--    const VkPhysicalDeviceTimelineSemaphoreFeaturesKHR *timeline_features =
 +    VkPhysicalDeviceVulkan12Features *vulkan12_features = (VkPhysicalDeviceVulkan12Features *)
-+        vk_find_struct_const(pCreateInfo->pNext, PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
+         vk_find_struct_const(pCreateInfo->pNext, PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
+-    const VkPhysicalDeviceTimelineSemaphoreFeaturesKHR *timeline_features =
 +    VkPhysicalDeviceTimelineSemaphoreFeaturesKHR *timeline_features = (VkPhysicalDeviceTimelineSemaphoreFeaturesKHR *)
          vk_find_struct_const(pCreateInfo->pNext, PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES_KHR);
-+    VkBool32 vulkan12_timeline = vulkan12_features ? vulkan12_features->timelineSemaphore : VK_FALSE;
-+    VkBool32 timeline = timeline_features ? timeline_features->timelineSemaphore : VK_FALSE;
-+    if (vulkan12_features)
-+        vulkan12_features->timelineSemaphore = VK_FALSE;
-+    if (timeline_features)
-+        timeline_features->timelineSemaphore = VK_FALSE;
- 
+-
 -    VkDeviceCreateInfo *pNewCreateInfo = NULL;
-+    VkResult result = fpCreateDevice(physicalDevice, pCreateInfo, pAllocator, pDevice);
- 
+-
 -    if (vulkan12_features || timeline_features) {
 -        pNewCreateInfo = clone_device_create_info_pnext(pAllocator ? pAllocator : &instance->alloc,
 -                                                        pCreateInfo);
@@ -43,6 +46,15 @@
 -        free_device_create_info_pnext(pAllocator ? pAllocator : &instance->alloc,
 -                                      pNewCreateInfo);
 -    }
++    VkBool32 vulkan12_timeline = vulkan12_features ? vulkan12_features->timelineSemaphore : VK_FALSE;
++    VkBool32 timeline = timeline_features ? timeline_features->timelineSemaphore : VK_FALSE;
++    if (vulkan12_features)
++        vulkan12_features->timelineSemaphore = VK_FALSE;
++    if (timeline_features)
++        timeline_features->timelineSemaphore = VK_FALSE;
++
++    VkResult result = fpCreateDevice(physicalDevice, pCreateInfo, pAllocator, pDevice);
++
 +    if (vulkan12_features)
 +        vulkan12_features->timelineSemaphore = vulkan12_timeline;
 +    if (timeline_features)

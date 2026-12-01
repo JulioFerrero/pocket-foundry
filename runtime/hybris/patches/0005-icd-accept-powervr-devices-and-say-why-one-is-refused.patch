@@ -1,3 +1,11 @@
+libhybris's Vulkan ICD accepts PowerVR's HAL device and says why it refuses one.
+
+PowerVR's D-Series HAL (Pixel 10 and 11, Android 17) gives its device's version 0.1 in the older form,
+HARDWARE_DEVICE_API_VERSION(0, 1), which Android's own loader accepts. A refused driver now says which check failed.
+
+Upstream: yes for taowen/libhybris.
+Drop: when libhybris accepts both forms.
+
 diff --git a/hybris/vulkan/icd/icd.c b/hybris/vulkan/icd/icd.c
 index 06a53ae..27b69e5 100644
 --- a/hybris/vulkan/icd/icd.c

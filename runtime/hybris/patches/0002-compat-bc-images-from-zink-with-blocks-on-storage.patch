@@ -1,3 +1,15 @@
+libhybris's BC texture converter takes the images Zink makes and keeps their blocks on storage.
+
+- It accepts VK_IMAGE_CREATE_EXTENDED_USAGE_BIT, which Zink sets on every texture whose format can switch between
+  linear and sRGB; the usage is still checked against what the converted image can do.
+- A converted BC image kept its converted copy (ASTC, EAC) and the original blocks in GPU memory, a second copy of
+  every texture: on a vivo X200 Ultra with every texture converted, 2.25 GB of GPU memory at the main menu, against
+  1.29 GB now. The blocks, which Factorio reads back to cache its atlases, now live in one deleted file on storage
+  that follows the GPU at each submission. HYBRIS_BC_BLOCKS=gpu keeps them in GPU memory.
+
+Upstream: the usage flag yes; the blocks on storage maybe, as a choice for low-memory phones.
+Drop: when the converter keeps one copy itself.
+
 diff --git a/hybris/vulkan/Makefile.am b/hybris/vulkan/Makefile.am
 index 60a41c0..9c7b87b 100644
 --- a/hybris/vulkan/Makefile.am
@@ -52,7 +64,7 @@ index f46825b..084a9b2 100644
          uint32_t levels = level_count(image, &original->subresourceRange);
          for (uint32_t j = 0; j < levels; ++j) {
 diff --git a/hybris/vulkan/compat/bc_image.c b/hybris/vulkan/compat/bc_image.c
-index 9ca0fb7..ce9b231 100644
+index 35ff44c..ce9b231 100644
 --- a/hybris/vulkan/compat/bc_image.c
 +++ b/hybris/vulkan/compat/bc_image.c
 @@ -2,6 +2,7 @@
@@ -87,7 +99,20 @@ index 9ca0fb7..ce9b231 100644
      memset(image, 0, sizeof(*image));
  }
  
-@@ -217,14 +228,7 @@ VkResult hybris_bc_image_create(VkDevice device, PFN_vkGetDeviceProcAddr resolve
+@@ -112,7 +123,11 @@ VkResult hybris_bc_image_describe(const VkImageCreateInfo *info, struct hybris_b
+         (info->initialLayout != VK_IMAGE_LAYOUT_UNDEFINED && info->initialLayout != VK_IMAGE_LAYOUT_PREINITIALIZED) ||
+         (info->flags & ~(VK_IMAGE_CREATE_ALIAS_BIT | VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT | VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT |
+                         VK_IMAGE_CREATE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_BIT_EXT |
+-                        VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT | VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT)) ||
++                        VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT | VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT |
++                        /* Pocket Foundry: Zink sets it on every texture whose format can switch (linear and
++                         * sRGB). It lets the usage name what only a view format supports; the usage is still
++                         * checked against what the stand-in can do. */
++                        VK_IMAGE_CREATE_EXTENDED_USAGE_BIT)) ||
+         ((info->flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) && !hybris_bc_mutable_format(info->format)) ||
+         !info->usage ||
+         (info->usage & ~(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) ||
+@@ -213,14 +228,7 @@ VkResult hybris_bc_image_create(VkDevice device, PFN_vkGetDeviceProcAddr resolve
              decoded.pNext=&compression;
          }
      /* The two transfer functions must use the same storage representation. */
@@ -103,7 +128,7 @@ index 9ca0fb7..ce9b231 100644
      decoded.format = image->decoded_format;
      decoded.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
      result = CreateImage(device, &decoded, allocator, &image->image);
-@@ -238,6 +242,14 @@ VkResult hybris_bc_image_create(VkDevice device, PFN_vkGetDeviceProcAddr resolve
+@@ -234,6 +242,14 @@ VkResult hybris_bc_image_create(VkDevice device, PFN_vkGetDeviceProcAddr resolve
          .image = image->image};
      GetImageMemoryRequirements2(device, &request, &queried);
      VkMemoryRequirements requirements = queried.memoryRequirements;
@@ -118,7 +143,7 @@ index 9ca0fb7..ce9b231 100644
      uint32_t type = memory->memoryTypeCount;
      for (uint32_t i = 0; i < memory->memoryTypeCount; ++i) {
          if (!(requirements.memoryTypeBits & (1u << i))) continue;
-@@ -278,7 +290,11 @@ fail:
+@@ -274,7 +290,11 @@ fail:
  VkResult hybris_bc_image_bind(struct hybris_bc_image *image,
      VkDeviceMemory memory, VkDeviceSize offset)
  {
@@ -278,6 +303,23 @@ index 2e7327c..55df9e4 100644
      PROC(CmdCopyBuffer); PROC(CmdCopyImageToBuffer); PROC(CmdCopyBufferToImage);
      for (uint32_t i = 0; i < count; ++i) {
          const VkImageCopy *region = &regions[i];
+diff --git a/hybris/vulkan/compat/bc_policy.c b/hybris/vulkan/compat/bc_policy.c
+index e95209e..654b686 100644
+--- a/hybris/vulkan/compat/bc_policy.c
++++ b/hybris/vulkan/compat/bc_policy.c
+@@ -370,7 +370,11 @@ static int image_supported(VkFormat format, VkImageType type, VkImageTiling tili
+         !(usage & ~(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) &&
+         !(flags & ~(VK_IMAGE_CREATE_ALIAS_BIT | VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT | VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT |
+                     VK_IMAGE_CREATE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_BIT_EXT |
+-                    VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT | VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT)) &&
++                    VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT | VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT |
++                    /* Pocket Foundry: Zink sets it on every texture whose format can switch (linear and
++                     * sRGB). It lets the usage name what only a view format supports; the usage is still
++                     * checked against what the stand-in can do. */
++                    VK_IMAGE_CREATE_EXTENDED_USAGE_BIT)) &&
+         (!(flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) || hybris_bc_mutable_format(format));
+ }
+ static void trace_image_query(VkFormat format, VkImageType type, VkImageTiling tiling,
 diff --git a/hybris/vulkan/compat/bc_resources.c b/hybris/vulkan/compat/bc_resources.c
 index eb26060..8526937 100644
 --- a/hybris/vulkan/compat/bc_resources.c

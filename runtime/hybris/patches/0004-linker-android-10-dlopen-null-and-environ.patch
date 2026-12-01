@@ -1,0 +1,110 @@
+libhybris's Android linker loads the phone's drivers on Android 10 and gives them what bionic would.
+
+- The VNDK version comes from HYBRIS_VNDK_VERSION (ro.vndk.version, from the app). Android 10 has no /linkerconfig: its
+  config is /system/etc/ld.config.<version>.txt, and without it there was no sphal namespace, where the phone's Vulkan
+  driver lives.
+- dlopen(NULL) returns a handle for the main program, which dlsym() searches as RTLD_DEFAULT: the linker has no main
+  program there, and ANGLE crashed on it as it started (a Galaxy S24's Xclipse, a Pixel 11's PowerVR; #65).
+- Android libraries that walk environ themselves get glibc's, the process's environment, instead of bionic's, which
+  libhybris never fills: Samsung's Xclipse Vulkan driver crashed on its NULL (Phone's Vulkan, and ANGLE under Phone's
+  OpenGL ES, on a Galaxy S24).
+
+Upstream: yes for taowen/libhybris, all three.
+Drop: when libhybris does these itself.
+
+diff --git a/hybris/common/hooks.c b/hybris/common/hooks.c
+index 09d6c51..4cc3d1a 100644
+--- a/hybris/common/hooks.c
++++ b/hybris/common/hooks.c
+@@ -1680,6 +1680,10 @@ static struct _hook hooks_common[] = {
+     HOOK_INDIRECT(__set_errno),
+     HOOK_TO(__set_errno_internal, _hybris_hook___set_errno),
+     HOOK_TO(__progname, &program_invocation_name),
++    /* Pocket Foundry: Android libraries that walk environ themselves, as a getenv of their own, read bionic's, which
++     * libhybris never fills: NULL, and Samsung's Xclipse Vulkan driver crashed on it (Phone's Vulkan's check, and ANGLE
++     * under Phone's OpenGL ES, on a Galaxy S24). They get glibc's, the process's environment. */
++    HOOK_TO(environ, &environ),
+     /* net specifics, to avoid __res_get_state */
+     HOOK_INDIRECT(getaddrinfo),
+     HOOK_INDIRECT(freeaddrinfo),
+diff --git a/hybris/common/q/linker.cpp b/hybris/common/q/linker.cpp
+index 8e6d97e..1d6008e 100644
+--- a/hybris/common/q/linker.cpp
++++ b/hybris/common/q/linker.cpp
+@@ -2212,6 +2212,17 @@ static std::string android_dlextinfo_to_string(const android_dlextinfo* info) {
+                                         info->library_namespace : nullptr);
+ }
+ 
++/* Pocket Foundry: dlopen(nullptr) asks for the main program, and dlsym() on that searches the libraries loaded
++ * globally. Under libhybris the Android linker has no main program (somain stays unset), so find_library() took a null
++ * soinfo and crashed on it: ANGLE does this as it starts (a Galaxy S24's Xclipse, a Pixel 11's PowerVR), and the game
++ * crashed before its first frame. It gets this handle instead, which dlsym() takes as RTLD_DEFAULT and dlclose() as
++ * nothing to close. */
++static char g_main_program;
++
++static void* main_program_handle() {
++  return &g_main_program;
++}
++
+ void* do_dlopen(const char* name, int flags,
+                 const android_dlextinfo* extinfo,
+                 const void* caller_addr) {
+@@ -2263,6 +2274,12 @@ void* do_dlopen(const char* name, int flags,
+     }
+   }
+ 
++  if (name == nullptr) {
++    failure_guard.Disable();
++    LD_LOG(kLogDlopen, "... dlopen(nullptr): the main program's handle, %p", main_program_handle());
++    return main_program_handle();
++  }
++
+   // Workaround for dlopen(/system/lib/<soname>) when .so is in /apex. http://b/121248172
+   // The workaround works only when targetSdkVersion < Q.
+   std::string name_to_apex;
+@@ -2371,6 +2388,9 @@ bool do_dlsym(void* handle,
+               const void* caller_addr,
+               void** symbol) {
+   ScopedTrace trace("dlsym");
++  if (handle == main_program_handle()) {
++    handle = RTLD_DEFAULT;
++  }
+ #if !defined(__LP64__)
+   if (handle == nullptr) {
+     DL_ERR("dlsym failed: library handle is null");
+@@ -2479,6 +2499,9 @@ bool do_dlsym(void* handle,
+ 
+ int do_dlclose(void* handle) {
+   ScopedTrace trace("dlclose");
++  if (handle == main_program_handle()) {
++    return 0;
++  }
+   ProtectedDataGuard guard;
+   soinfo* si = soinfo_from_handle(handle);
+   if (si == nullptr) {
+diff --git a/hybris/common/q/linker_config.cpp b/hybris/common/q/linker_config.cpp
+index 9b16d1d..03136a9 100644
+--- a/hybris/common/q/linker_config.cpp
++++ b/hybris/common/q/linker_config.cpp
+@@ -41,6 +41,7 @@
+ 
+ #include <limits.h>
+ #include <stdlib.h>
++#include <sys/auxv.h>
+ #include <unistd.h>
+ 
+ #include <string>
+@@ -588,6 +589,13 @@ std::string Config::get_vndk_version_string(const char delimiter) {
+     //add the delimiter char in front of the string and return it.
+     return version.insert(0, 1, delimiter);
+   }*/
++  /* Pocket Foundry: ro.vndk.version, which Pocket Foundry passes in HYBRIS_VNDK_VERSION. Android 10 has no
++   * /linkerconfig: its config is /system/etc/ld.config.<this>.txt, whose paths also hold it. Without it, there's no
++   * config, and so no sphal namespace, where the phone's Vulkan driver lives. */
++  const char* version = getauxval(AT_SECURE) ? nullptr : getenv("HYBRIS_VNDK_VERSION");
++  if (version != nullptr && *version != '\0' && std::string(version) != "current") {
++    return std::string(1, delimiter) + version;
++  }
+   return "";
+ }
+ 

@@ -1,3 +1,12 @@
+libhybris reads Android's properties from the file the app writes (HYBRIS_PROPERTY_FILE), before build.prop.
+
+build.prop has only some of them: ro.board.platform, by which Android's Vulkan loader and libhybris's find the driver,
+can be elsewhere (a Huawei P40's), and without it the loader fell back to its empty stand-in. Android's whole list
+runs past the 1000 properties the cache held, and running out exits: it holds 4000.
+
+Upstream: maybe, as a way to give a property file.
+Drop: when libhybris reads Android's own property area.
+
 diff --git a/hybris/common/legacy_properties/cache.c b/hybris/common/legacy_properties/cache.c
 index 019b7db..6b38d2a 100644
 --- a/hybris/common/legacy_properties/cache.c

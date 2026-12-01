@@ -1,6 +1,18 @@
---- a/layers/timeline_semaphore.c	2026-11-04 15:45:28
-+++ b/layers/timeline_semaphore.c	2026-11-04 15:46:16
-@@ -1794,6 +1794,104 @@
+Khronos's timeline semaphore layer passes a submit with no timeline waits to the driver whole.
+
+Zink's vkQueueSubmit has its command buffers in one batch and its timeline signal in a later one with no work. Taken a
+batch at a time, the work went to the driver alone and the signal after it as an empty submit carrying the fence the
+layer then waits on for Zink; a Mali-G76 r18p0 (a Huawei P40, #56) lost the device a few frames after Zink started
+reusing memory. The timeline signals are swapped for the points' semaphores, so the fence is on the work itself.
+
+Upstream: maybe for KhronosGroup/Vulkan-ExtensionLayer.
+Drop: when the layer submits whole itself, or no driver we run needs the layer.
+
+diff --git a/layers/timeline_semaphore.c b/layers/timeline_semaphore.c
+index 4b1db43..ee381c9 100644
+--- a/layers/timeline_semaphore.c
++++ b/layers/timeline_semaphore.c
+@@ -1794,6 +1794,104 @@ device_submit_deferred_locked(struct device_data *device)
      return result;
  }
  
@@ -105,17 +117,17 @@
  static VkResult timeline_QueueSubmit(
      VkQueue                                     _queue,
      uint32_t                                    submitCount,
-@@ -1808,6 +1906,13 @@
- 
+@@ -1809,6 +1907,13 @@ static VkResult timeline_QueueSubmit(
      /* Garbage collect temporary semaphore payload "clones". */
      result = gc_wait_point_list_locked(device, &queue->wait_points);
-+
+ 
 +    if (result == VK_SUCCESS && list_empty(&queue->waiting_submissions) &&
 +        submit_goes_whole_locked(device, submitCount, pSubmits)) {
 +        result = queue_submit_whole_locked(queue, submitCount, pSubmits, fence);
 +        pthread_mutex_unlock(&device->lock);
 +        return result;
 +    }
- 
++
      for (uint32_t i = 0; i < submitCount && result == VK_SUCCESS; i++) {
          const VkTimelineSemaphoreSubmitInfo *timeline_submit_info =
+             vk_find_struct_const(pSubmits[i].pNext, TIMELINE_SEMAPHORE_SUBMIT_INFO);

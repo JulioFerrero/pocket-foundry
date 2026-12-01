@@ -1,20 +1,19 @@
-X11 WSI: without TAWC-DRI, present through standard DRI3 and Present.
+libhybris's X11 swapchain presents to Termux:X11 (Phone's Vulkan, Zink on the phone's own Vulkan driver).
 
-Termux:X11 has no TAWC-DRI, but imports an Android hardware buffer read from a socket passed as a DRI3 buffer fd
-(modifier 1255). Each swapchain buffer is imported once as a pixmap, frames are PresentPixmap requests, and
-PresentIdleNotify releases buffers the way TAWC-DRI's buffer-release event does. Its depth-24 windows show any
-buffer opaque, so their swapchains can be OPAQUE whatever the format (Zink always asks for it).
+- Without TAWC-DRI, which Termux:X11 lacks, it presents through standard DRI3 and Present: each buffer is imported once
+  as a pixmap, an Android hardware buffer sent over a socket (Termux:X11's modifier 1255), and PresentIdleNotify gives
+  buffers back. A depth-24 window shows every buffer opaque, so its swapchains offer OPAQUE, which Zink always asks
+  for, and DirectColor visuals pass like TrueColor ones, as GLX gives Zink's windows one.
+- Mali's driver draws BGRA but can't back a hardware buffer with it, and the swapchain failed: there it draws into
+  ordinary BGRA images and copies each frame, byte for byte, into RGBA buffers, which the X server reads in the window's
+  BGRX order. HYBRIS_SWAPCHAIN_BLIT=1 forces the copy on any driver, HYBRIS_SWAPCHAIN_TEST=1 paints the buffers' top
+  half magenta to tell buffers that never show from black frames.
+- Buffers get CPU access too where buffers made for the GPU alone can't be locked, as the X server locks one to copy a
+  frame it doesn't flip: Google's allocator on the Pixel 10 and 11 stopped the game at its first copied frame.
+  HYBRIS_WSI_CPU_ACCESS=1 or 0 decides it instead of the test allocation.
 
-Also accept DirectColor visuals, as Mesa's X11 WSI does: GLX gives Zink's windows one, and its pixels are laid out
-like TrueColor's.
-
-Mali's driver draws BGRA but can't back a hardware buffer with it, while X11 windows are BGRA and Zink asks for
-their format. There a swapchain draws into ordinary BGRA images and copies each frame, byte for byte, into RGBA
-buffers: the X server reads them in the window's BGRX order whatever their format says. The copies are recorded once
-per image on the presenting queue's family. HYBRIS_SWAPCHAIN_BLIT=1 does the same on any driver, to test it.
-
-HYBRIS_SWAPCHAIN_TEST=1 paints the copied buffers' top half magenta and copies only the bottom half of each frame, to
-tell a screen that never shows the buffers from frames that are black.
+Upstream: yes for taowen/libhybris, as three changes: DRI3 and Present, the BGRA copy, CPU access.
+Drop: when libhybris presents through DRI3 itself, or Termux:X11 speaks TAWC-DRI.
 
 diff --git a/hybris/vulkan/Makefile.am b/hybris/vulkan/Makefile.am
 index 437af4a..60a41c0 100644
@@ -395,10 +394,18 @@ index 947dce5..43e531f 100644
      int result = select(o, TAWC_DRI_EVENT_MASK_CONFIGURE_NOTIFY | TAWC_DRI_EVENT_MASK_BUFFER_RELEASE);
      if (result) { destroy(&o->base); return result; }
 diff --git a/hybris/vulkan/icd/swapchain.c b/hybris/vulkan/icd/swapchain.c
-index 7a36a7d..4840c2b 100644
+index 7a36a7d..ff32347 100644
 --- a/hybris/vulkan/icd/swapchain.c
 +++ b/hybris/vulkan/icd/swapchain.c
-@@ -36,6 +36,14 @@ struct swapchain_image {
+@@ -19,6 +19,7 @@
+ #include <unistd.h>
+ #include <time.h>
+ #include <sys/auxv.h>
++#include <hardware/gralloc.h>
+ #ifdef WANT_WAYLAND
+ #include <hybris/gralloc/gralloc.h>
+ #include <hybris/grallocusage/GrallocUsageConversion.h>
+@@ -36,6 +37,14 @@ struct swapchain_image {
      enum image_state state;
      int acquire_fence;
      VkSemaphore present_ready;
@@ -413,7 +420,7 @@ index 7a36a7d..4840c2b 100644
  };
  
  struct swapchain_state {
-@@ -55,6 +63,9 @@ struct swapchain_state {
+@@ -55,6 +64,9 @@ struct swapchain_state {
      uint64_t presented_frames;
      uint64_t first_present_ns;
      uint64_t last_report_ns;
@@ -423,7 +430,7 @@ index 7a36a7d..4840c2b 100644
      struct swapchain_state *next;
  };
  
-@@ -114,6 +125,12 @@ static void retire_swapchain(VkSwapchainKHR swapchain)
+@@ -114,6 +126,12 @@ static void retire_swapchain(VkSwapchainKHR swapchain)
      if (window) window->ops->disconnect(window);
  }
  
@@ -436,7 +443,7 @@ index 7a36a7d..4840c2b 100644
  static int hal_format(VkFormat format)
  {
      if (format == VK_FORMAT_R8G8B8A8_UNORM) return HAL_PIXEL_FORMAT_RGBA_8888;
-@@ -123,7 +140,8 @@ static int hal_format(VkFormat format)
+@@ -123,7 +141,8 @@ static int hal_format(VkFormat format)
  
  static VkResult import_image(const struct hybris_icd_device *device,
      const VkSwapchainCreateInfoKHR *info, struct ANativeWindowBuffer *native,
@@ -446,7 +453,7 @@ index 7a36a7d..4840c2b 100644
  {
      PFN_vkCreateImage create = (PFN_vkCreateImage)device->resolver(device->handle, "vkCreateImage");
      if (!create) return VK_ERROR_EXTENSION_NOT_PRESENT;
-@@ -143,13 +161,13 @@ static VkResult import_image(const struct hybris_icd_device *device,
+@@ -143,13 +162,13 @@ static VkResult import_image(const struct hybris_icd_device *device,
          .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
          .pNext = &buffer,
          .imageType = VK_IMAGE_TYPE_2D,
@@ -462,7 +469,7 @@ index 7a36a7d..4840c2b 100644
          .sharingMode = info->imageSharingMode,
          .queueFamilyIndexCount = info->queueFamilyIndexCount,
          .pQueueFamilyIndices = info->pQueueFamilyIndices,
-@@ -157,19 +175,219 @@ static VkResult import_image(const struct hybris_icd_device *device,
+@@ -157,19 +176,219 @@ static VkResult import_image(const struct hybris_icd_device *device,
      return create(device->handle, &image_info, allocator, image);
  }
  
@@ -689,7 +696,7 @@ index 7a36a7d..4840c2b 100644
          if (state->images[i].native && !state->retired && state->window &&
              state->images[i].state != IMAGE_PRESENTED) {
              state->window->ops->cancel(state->window, state->images[i].native,
-@@ -180,6 +398,12 @@ static void destroy_images(const struct hybris_icd_device *device, struct swapch
+@@ -180,10 +399,31 @@ static void destroy_images(const struct hybris_icd_device *device, struct swapch
          if (state->images[i].native)
              state->images[i].native->common.decRef(&state->images[i].native->common);
          state->images[i].image = VK_NULL_HANDLE;
@@ -702,7 +709,26 @@ index 7a36a7d..4840c2b 100644
          state->images[i].native = NULL;
      }
  }
-@@ -197,7 +421,18 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+ 
++/* Pocket Foundry: whether a buffer made with [usage] can be locked for the CPU, as the X server locks one to copy a
++ * frame it doesn't flip. Google's allocator (Pixel 10 and 11) locks only buffers made for CPU access too; Qualcomm's
++ * and Arm's lock any. A buffer that can't be made says nothing either way. */
++static int cpu_lockable(uint32_t width, uint32_t height, int format, int usage)
++{
++    buffer_handle_t handle = NULL;
++    uint32_t stride = 0;
++    void *pixels = NULL;
++    if (hybris_gralloc_allocate((int)width, (int)height, format, usage, &handle, &stride) || !handle) return 1;
++    int locked = !hybris_gralloc_lock(handle, GRALLOC_USAGE_SW_READ_OFTEN, 0, 0, (int)width, (int)height, &pixels);
++    if (locked) hybris_gralloc_unlock(handle);
++    hybris_gralloc_release(handle, 1);
++    return locked;
++}
++
+ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+     const VkSwapchainCreateInfoKHR *info, const VkAllocationCallbacks *allocator,
+     VkSwapchainKHR *swapchain)
+@@ -197,7 +437,18 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
      if (info->oldSwapchain) retire_swapchain(info->oldSwapchain);
      if (!info->imageExtent.width || !info->imageExtent.height)
          return VK_ERROR_INITIALIZATION_FAILED;
@@ -722,7 +748,7 @@ index 7a36a7d..4840c2b 100644
      if (!pixel) return VK_ERROR_FORMAT_NOT_SUPPORTED;
      /* RGBX preserves the Vulkan RGBA image layout while making the native
       * compositor ignore application alpha, as OPAQUE requires. */
-@@ -231,12 +466,13 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -231,12 +482,13 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
       * report SUBOPTIMAL while the window and image sizes differ; actual surface
       * loss and pool errors retain their ordinary failure paths. */
      VkImageFormatProperties properties;
@@ -739,7 +765,7 @@ index 7a36a7d..4840c2b 100644
          !(info->compositeAlpha & capabilities.supportedCompositeAlpha))
          return VK_ERROR_INITIALIZATION_FAILED;
      for (const VkBaseInStructure *next = info->pNext; next; next = next->pNext) {
-@@ -249,7 +485,7 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -249,7 +501,7 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
              "vkGetSwapchainGrallocUsage2ANDROID");
      if (!usage2) return VK_ERROR_EXTENSION_NOT_PRESENT;
      uint64_t consumer = 0, producer = 0;
@@ -748,8 +774,20 @@ index 7a36a7d..4840c2b 100644
      if (result != VK_SUCCESS) {
          fprintf(stderr, "hybris WSI: gralloc usage query failed: result=%d format=%d usage=0x%x\n",
              result, info->imageFormat, info->imageUsage);
-@@ -264,6 +500,8 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -262,8 +514,20 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+         return VK_ERROR_FORMAT_NOT_SUPPORTED;
+     }
      int usage = android_convertGralloc1To0Usage(producer, consumer);
++    /* Pocket Foundry: CPU access too where a buffer made the driver's way can't be locked (cpu_lockable).
++     * HYBRIS_WSI_CPU_ACCESS=1 asks for it anyway, 0 never. */
++    const char *cpu_access = getauxval(AT_SECURE) ? NULL : getenv("HYBRIS_WSI_CPU_ACCESS");
++    int cpu = cpu_access ? !strcmp(cpu_access, "1")
++                         : !cpu_lockable(info->imageExtent.width, info->imageExtent.height, pixel, usage);
++    if (cpu) {
++        if (!cpu_access)
++            fprintf(stderr, "hybris WSI: buffers made for the GPU alone can't be locked: CPU access too\n");
++        usage |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
++    }
      uint32_t count = info->minImageCount;
      if (count < 2 || count > 8) return VK_ERROR_INITIALIZATION_FAILED;
 +    fprintf(stderr, "hybris WSI: %u buffers of %ux%u, Vulkan format %d, gralloc usage 0x%x\n", count,
@@ -757,7 +795,7 @@ index 7a36a7d..4840c2b 100644
      struct swapchain_state *state = object_alloc(allocator, sizeof(*state),
          VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
      if (!state) return VK_ERROR_OUT_OF_HOST_MEMORY;
-@@ -277,6 +515,8 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -277,6 +541,8 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
      const char *statistics = getauxval(AT_SECURE) ? NULL : getenv("HYBRIS_VULKAN_WSI_STATS");
      state->statistics_enabled = statistics && !strcmp(statistics, "1");
      if (allocator) state->allocator = *allocator;
@@ -766,7 +804,7 @@ index 7a36a7d..4840c2b 100644
      state->images = object_alloc(allocator, count * sizeof(*state->images),
          VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
      if (!state->images) {
-@@ -312,8 +552,11 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -312,8 +578,11 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
          buffer->common.incRef(&buffer->common);
          state->images[i].native = buffer;
          state->images[i].acquire_fence = fence;
@@ -780,7 +818,7 @@ index 7a36a7d..4840c2b 100644
          if (result != VK_SUCCESS) {
              fprintf(stderr, "hybris WSI: native image import failed: result=%d format=%d usage=0x%x"
                  " native_format=%d native_usage=0x%x extent=%ux%u\n",
-@@ -328,6 +571,8 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+@@ -328,6 +597,8 @@ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
              context.resolver(device, "vkCreateSemaphore");
          VkSemaphoreCreateInfo semaphore = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
          result = create_semaphore(device, &semaphore, allocator, &state->images[i].present_ready);
@@ -789,7 +827,7 @@ index 7a36a7d..4840c2b 100644
          if (result != VK_SUCCESS) {
              destroy_images(&context, state);
              object_free(allocator, state->custom_allocator, state->images);
-@@ -460,7 +705,7 @@ static VkResult VKAPI_CALL acquire_next_image(VkDevice device, VkSwapchainKHR sw
+@@ -460,7 +731,7 @@ static VkResult VKAPI_CALL acquire_next_image(VkDevice device, VkSwapchainKHR sw
          return VK_ERROR_EXTENSION_NOT_PRESENT;
      }
      /* Driver owns native_fence after this call, including failure. */
@@ -798,7 +836,7 @@ index 7a36a7d..4840c2b 100644
      if (result != VK_SUCCESS) return result;
      state->images[slot].state = IMAGE_ACQUIRED;
      *index = slot;
-@@ -573,9 +818,17 @@ static VkResult present_one(struct hybris_icd_device *context, VkQueue queue,
+@@ -573,9 +844,17 @@ static VkResult present_one(struct hybris_icd_device *context, VkQueue queue,
          (PFN_vkQueueSignalReleaseImageANDROID)context->resolver(context->handle,
              "vkQueueSignalReleaseImageANDROID");
      if (!release_image) return VK_ERROR_EXTENSION_NOT_PRESENT;

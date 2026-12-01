@@ -119,7 +119,7 @@ class ContractTest {
     @Test fun `libhybris reads Android's properties by the names the app sets`() {
         assertIn(File("../runtime/hybris/patches/0003-properties-android-values-from-the-app.patch").readText(),
                  "getenv(\"${Route.HYBRIS_PROPERTIES}\")", "hybris 0003")
-        assertIn(File("../runtime/hybris/patches/0004-linker-android-10-config.patch").readText(),
+        assertIn(File("../runtime/hybris/patches/0004-linker-android-10-dlopen-null-and-environ.patch").readText(),
                  "getenv(\"${Route.HYBRIS_VNDK}\")", "hybris 0004")
     }
 
