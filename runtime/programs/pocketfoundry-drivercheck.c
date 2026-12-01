@@ -250,7 +250,7 @@ static long taken_mb(long before, long after)
     return before > 0 && after > 0 && before > after ? (before - after) / 1024 : -1;
 }
 
-/* The game makes an atlas empty, then fills it piece by piece, which can leave the driver's upload buffers behind. */
+/* Filled piece by piece, as the game fills it, an atlas can leave the driver's upload buffers behind. */
 static GLuint atlas(GLenum format, int bytes, int size, int levels, long *made, long *filled)
 {
     glFinish();

@@ -295,7 +295,6 @@ static int load_gl(void)
     return 1;
 }
 
-/* The game's frames go all the way to the X server. */
 static SDL_Window *open_window(int width, int height)
 {
     return SDL_CreateWindow("speedtest", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
