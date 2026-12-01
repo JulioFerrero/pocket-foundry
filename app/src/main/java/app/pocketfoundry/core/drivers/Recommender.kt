@@ -62,7 +62,7 @@ internal object Recommender {
     }
 
     fun toTime(context: Context): String? {
-        if (DriverRecords.choice(context) != null) return null
+        if (Drivers.playerChoice(context) != null) return null
         val made = recommendation(context)
         val rival = made.rival ?: return null
         val mobileGlues = made.mobileGlues ?: return null
