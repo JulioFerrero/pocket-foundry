@@ -15,7 +15,6 @@ import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
-import app.pocketfoundry.ui.kit.FButton
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.Tone
@@ -24,6 +23,7 @@ import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.dp
 import app.pocketfoundry.ui.kit.dpi
 import app.pocketfoundry.ui.kit.label
+import app.pocketfoundry.ui.kit.lookLikeDropdown
 import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.textField
@@ -231,12 +231,8 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
         name.post { activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(name, 0) }
     }
 
-    private fun dropdownLike(text: String, onClick: () -> Unit) = FButton(activity, text, size = 15f).apply {
-        caret = true
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPadding(activity.dpi(14), 0, activity.dpi(30), 0)
-        setOnClickListener { onClick() }
-    }
+    private fun dropdownLike(text: String, onClick: () -> Unit) = button(activity, text, size = 15f, onClick = onClick)
+        .apply { lookLikeDropdown() }
 
     private fun setting(title: String, control: View) = row(activity) {
         add(label(activity, title, 15f), width = 0, weight = 1f)

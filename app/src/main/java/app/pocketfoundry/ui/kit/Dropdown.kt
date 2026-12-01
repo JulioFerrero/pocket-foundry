@@ -24,9 +24,7 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
     private var closedAt = -1L
 
     init {
-        bevel.caret = true
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPadding(context.dpi(14), 0, context.dpi(30), 0)
+        lookLikeDropdown()
         setOnClickListener {
             // A tap on the button while the list is open closes it as the touch starts.
             val closedByThisTap = touchDown >= 0 && closedAt >= touchDown
@@ -112,4 +110,10 @@ class Dropdown(context: Context, private val options: List<CharSequence>, privat
             return true
         }
     }
+}
+
+fun FButton.lookLikeDropdown() {
+    caret = true
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+    setPadding(context.dpi(14), 0, context.dpi(30), 0)
 }
