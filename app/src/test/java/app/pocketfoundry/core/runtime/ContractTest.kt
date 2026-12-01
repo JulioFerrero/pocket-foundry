@@ -130,8 +130,8 @@ class ContractTest {
     }
 
     @Test fun `the smallest UI scale the app asks for is one our SDL takes`() {
-        assertIn(File("../runtime/sdl/patches/0003-pocketfoundry-scale-below-one.patch").readText(),
-                 "value >= ${ResolutionScale.MIN_UI_SCALE}f", "sdl 0003")
+        assertIn(File("../runtime/sdl/patches/0002-pocketfoundry-scale-below-one.patch").readText(),
+                 "value >= ${ResolutionScale.MIN_UI_SCALE}f", "sdl 0002")
     }
 
     private val paths = Paths(File("/files"), File("/lib"))

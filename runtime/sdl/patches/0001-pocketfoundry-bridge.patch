@@ -1,0 +1,165 @@
+SDL builds Pocket Foundry's bridge to the app (src/pocketfoundry, which build-sdl.sh copies in) and calls it.
+
+- The SDL_POCKETFOUNDRY option builds it, with the audio driver that hands the game's sound to the app.
+- Starting and stopping the joysticks starts and stops its input thread: the app's on-screen pad and real gamepads, as
+  one virtual gamepad.
+- Each OpenGL swap ends the frame's work for Android's performance hints, waits out the app's frame cap, counts the
+  frame for the FPS counter, and tells MediaTek's FPSGO when the buffer is queued and dequeued.
+- Starting and stopping text input shows and hides the phone's keyboard.
+
+Upstream: no, it serves the app alone.
+Drop: never.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f7c1528..e8a4956 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -317,6 +317,7 @@ set_option(SDL_GCC_ATOMICS         "Use gcc builtin atomics" ${SDL_GCC_ATOMICS_D
+ dep_option(SDL_DBUS                "Enable D-Bus support" ON "${UNIX_SYS}" OFF)
+ dep_option(SDL_LIBURING            "Enable liburing support" ON "${UNIX_SYS}" OFF)
+ dep_option(SDL_DISKAUDIO           "Support the disk writer audio driver" ON "SDL_AUDIO" OFF)
++set_option(SDL_POCKETFOUNDRY             "Pocket Foundry's sound, gamepad and frame cap" OFF)
+ dep_option(SDL_DUMMYAUDIO          "Support the dummy audio driver" ON "SDL_AUDIO" OFF)
+ dep_option(SDL_DUMMYVIDEO          "Use dummy video driver" ON "SDL_VIDEO" OFF)
+ dep_option(SDL_IBUS                "Enable IBus support" ON "${UNIX_SYS}" OFF)
+@@ -1352,6 +1353,11 @@ if(SDL_AUDIO)
+   endif()
+ endif()
+ 
++if(SDL_POCKETFOUNDRY)
++  set(HAVE_POCKETFOUNDRY TRUE)
++  sdl_glob_sources("${SDL3_SOURCE_DIR}/src/pocketfoundry/*.c")
++endif()
++
+ if(SDL_CAMERA)
+   # CheckDummyCamera/CheckDiskCamera - valid for all platforms
+   if(SDL_DUMMYCAMERA)
+diff --git a/include/build_config/SDL_build_config.h.cmake b/include/build_config/SDL_build_config.h.cmake
+index d7bb97b..a91ef27 100644
+--- a/include/build_config/SDL_build_config.h.cmake
++++ b/include/build_config/SDL_build_config.h.cmake
+@@ -273,6 +273,7 @@
+ #cmakedefine SDL_AUDIO_DRIVER_AAUDIO 1
+ #cmakedefine SDL_AUDIO_DRIVER_COREAUDIO 1
+ #cmakedefine SDL_AUDIO_DRIVER_DISK 1
++#cmakedefine SDL_POCKETFOUNDRY 1
+ #cmakedefine SDL_AUDIO_DRIVER_DSOUND 1
+ #cmakedefine SDL_AUDIO_DRIVER_DUMMY 1
+ #cmakedefine SDL_AUDIO_DRIVER_EMSCRIPTEN 1
+diff --git a/src/audio/SDL_audio.c b/src/audio/SDL_audio.c
+index 4a8b2fc..c3ac1b7 100644
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -95,6 +95,9 @@ static const AudioBootStrap *const bootstrap[] = {
+ #ifdef SDL_AUDIO_DRIVER_DISK
+     &DISKAUDIO_bootstrap,
+ #endif
++#ifdef SDL_POCKETFOUNDRY
++    &POCKETFOUNDRYAUDIO_bootstrap,
++#endif
+ #ifdef SDL_AUDIO_DRIVER_DUMMY
+     &DUMMYAUDIO_bootstrap,
+ #endif
+diff --git a/src/audio/SDL_sysaudio.h b/src/audio/SDL_sysaudio.h
+index 08e3535..fde5ea2 100644
+--- a/src/audio/SDL_sysaudio.h
++++ b/src/audio/SDL_sysaudio.h
+@@ -381,6 +381,7 @@ extern AudioBootStrap WINMM_bootstrap;
+ extern AudioBootStrap HAIKUAUDIO_bootstrap;
+ extern AudioBootStrap COREAUDIO_bootstrap;
+ extern AudioBootStrap DISKAUDIO_bootstrap;
++extern AudioBootStrap POCKETFOUNDRYAUDIO_bootstrap;
+ extern AudioBootStrap DUMMYAUDIO_bootstrap;
+ extern AudioBootStrap AAUDIO_bootstrap;
+ extern AudioBootStrap OPENSLES_bootstrap;
+diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
+index 3ee5c21..ddd12c6 100644
+--- a/src/joystick/SDL_joystick.c
++++ b/src/joystick/SDL_joystick.c
+@@ -23,6 +23,9 @@
+ // This is the joystick API for Simple DirectMedia Layer
+ 
+ #include "SDL_sysjoystick.h"
++#ifdef SDL_POCKETFOUNDRY
++#include "../pocketfoundry/SDL_pocketfoundry.h"
++#endif
+ #include "../SDL_hints_c.h"
+ #include "SDL_gamepad_c.h"
+ #include "SDL_joystick_c.h"
+@@ -876,6 +879,11 @@ bool SDL_InitJoysticks(void)
+     if (!result) {
+         SDL_QuitJoysticks();
+     }
++#ifdef SDL_POCKETFOUNDRY
++    else {
++        SDL_POCKETFOUNDRY_StartInput();
++    }
++#endif
+ 
+     return result;
+ }
+@@ -2246,6 +2254,10 @@ void SDL_QuitJoysticks(void)
+     int i;
+     SDL_JoystickID *joysticks;
+ 
++#ifdef SDL_POCKETFOUNDRY
++    SDL_POCKETFOUNDRY_StopInput();  // before the lock: its thread takes the lock on its way out
++#endif
++
+     SDL_LockJoysticks();
+ 
+     SDL_joysticks_quitting = true;
+diff --git a/src/video/SDL_video.c b/src/video/SDL_video.c
+index 8d8002f..6f0e31d 100644
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -37,6 +37,9 @@
+ #include "../camera/SDL_camera_c.h"
+ #include "../render/SDL_sysrender.h"
+ #include "../main/SDL_main_callbacks.h"
++#ifdef SDL_POCKETFOUNDRY
++#include "../pocketfoundry/SDL_pocketfoundry.h"
++#endif
+ 
+ #ifdef SDL_VIDEO_OPENGL
+ #include <SDL3/SDL_opengl.h>
+@@ -5630,6 +5633,19 @@ bool SDL_GL_SwapWindow(SDL_Window *window)
+         return SDL_SetError("The specified window has not been made current");
+     }
+ 
++#ifdef SDL_POCKETFOUNDRY
++    // The frame's work ends here, before any wait: for Android's performance hints.
++    SDL_POCKETFOUNDRY_FrameWorked();
++    SDL_POCKETFOUNDRY_PaceFrame();
++    SDL_POCKETFOUNDRY_CountFrame();
++    {
++        bool swapped;
++        SDL_POCKETFOUNDRY_FrameSwapping();
++        swapped = _this->GL_SwapWindow(_this, window);
++        SDL_POCKETFOUNDRY_FrameSwapped();
++        return swapped;
++    }
++#endif
+     return _this->GL_SwapWindow(_this, window);
+ }
+ 
+@@ -5845,6 +5861,9 @@ bool SDL_StartTextInputWithProperties(SDL_Window *window, SDL_PropertiesID props
+             }
+         }
+         window->text_input_active = true;
++#ifdef SDL_POCKETFOUNDRY
++        SDL_POCKETFOUNDRY_TextInput(true);
++#endif
+     }
+     return true;
+ }
+@@ -5866,6 +5885,9 @@ bool SDL_StopTextInput(SDL_Window *window)
+             _this->StopTextInput(_this, window);
+         }
+         window->text_input_active = false;
++#ifdef SDL_POCKETFOUNDRY
++        SDL_POCKETFOUNDRY_TextInput(false);
++#endif
+     }
+ 
+     // Hide the on-screen keyboard, if desired
