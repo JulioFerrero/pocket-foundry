@@ -2,7 +2,6 @@ package app.pocketfoundry.ui.screens.launcher
 
 import androidx.core.graphics.drawable.toDrawable
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
@@ -51,14 +50,12 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val resume = button(launcher, "Resume", Tone.GREEN, size = 17f, onClick = launcher::showGame)
     private val mainMenu = button(launcher, "Main menu") { launcher.play(null) }
     private val settings = button(launcher, "Settings") { launcher.showSettings(true) }
-    private val logs = button(launcher, "Logs") { launcher.startActivity(Intent(launcher, LogActivity::class.java)) }
+    private val logs = button(launcher, "Logs") { LogActivity.open(launcher) }
     private val quit = button(launcher, "Quit", Tone.RED, Arrow.LEFT) { confirmQuit() }
     private val groove = groove(launcher)
     private val footerLeft = label(launcher, "", 15f, weight = 700).capped(2)
     private val footerRight = label(launcher, "", 15f, weight = 700)
-    private val report = button(launcher, "Report it") {
-        launcher.startActivity(Intent(launcher, LogActivity::class.java).putExtra(LogActivity.REPORT, true))
-    }
+    private val report = button(launcher, "Report it") { LogActivity.open(launcher, report = true) }
     private val footer = stack(launcher, Frame.SHALLOW) {
         add(row(launcher) {
             pad(horizontal = 8, vertical = 6)

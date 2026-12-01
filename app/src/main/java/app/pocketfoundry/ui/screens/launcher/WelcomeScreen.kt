@@ -1,6 +1,5 @@
 package app.pocketfoundry.ui.screens.launcher
 
-import android.content.Intent
 import android.net.Uri
 import android.text.TextUtils
 import android.util.Log
@@ -45,9 +44,7 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
         message("Your own Factorio, running on this phone.", null, download, gpuNote, error)
         add(row(launcher) {
             add(button(launcher, "Driver", size = 15f) { DriverDialog(launcher).show() }, height = BUTTON_HEIGHT)
-            add(button(launcher, "Logs", size = 15f) {
-                launcher.startActivity(Intent(launcher, LogActivity::class.java))
-            }, height = BUTTON_HEIGHT, start = 4)
+            add(button(launcher, "Logs", size = 15f) { LogActivity.open(launcher) }, height = BUTTON_HEIGHT, start = 4)
             spacer()
             add(importButton, height = BUTTON_HEIGHT, start = 12)
         })

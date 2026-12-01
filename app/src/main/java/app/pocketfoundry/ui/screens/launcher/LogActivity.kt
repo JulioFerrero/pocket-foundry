@@ -1,6 +1,7 @@
 package app.pocketfoundry.ui.screens.launcher
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -232,7 +233,10 @@ class LogActivity : FullScreenActivity() {
     }
 
     companion object {
-        const val REPORT = "report"
+        fun open(context: Context, report: Boolean = false) =
+            context.startActivity(Intent(context, LogActivity::class.java).putExtra(REPORT, report))
+
+        private const val REPORT = "report"
         private const val LOGS_COPIED = "Pocket Foundry logs"
         private const val LOGCAT_PIECE = 3000
         private const val LOGCAT_BURST = 100
