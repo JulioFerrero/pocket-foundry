@@ -8,6 +8,9 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import app.pocketfoundry.core.controller.VirtualPad.Source.GAMEPAD
+import app.pocketfoundry.core.runtime.DebugEnv
+import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.Settings.ScreenControls
 import app.pocketfoundry.core.system.mainHandler
 import kotlin.math.abs
 
@@ -165,6 +168,22 @@ private fun vibrator(device: InputDevice): Vibrator =
 
 fun keyboardConnected(context: Context) = devices(context).any {
     !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+}
+
+enum class Input {
+    PAD, KEYS, KEYBOARD;
+
+    companion object {
+        fun of(context: Context): Input {
+            val pad = gamepadConnected(context)
+            return when {
+                keyboardConnected(context) && !pad -> KEYBOARD
+                !pad && (Settings(context).controls == ScreenControls.MOUSE_AND_KEYS ||
+                         DebugEnv.read(context, "app")["keyboard"] == "1") -> KEYS
+                else -> PAD
+            }
+        }
+    }
 }
 
 internal fun devices(context: Context): Sequence<InputDevice> {

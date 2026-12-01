@@ -6,9 +6,7 @@ import android.os.SystemClock
 import android.system.OsConstants
 import android.util.Log
 import app.pocketfoundry.core.controller.InputBridge
-import app.pocketfoundry.core.controller.gamepadConnected
 import app.pocketfoundry.core.controller.Input
-import app.pocketfoundry.core.controller.keyboardConnected
 import app.pocketfoundry.core.drivers.CheckRecord
 import app.pocketfoundry.core.drivers.DriverCheck
 import app.pocketfoundry.core.drivers.DriverRecords
@@ -27,7 +25,6 @@ import app.pocketfoundry.core.runtime.Sdl
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
-import app.pocketfoundry.core.system.Settings.ScreenControls
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
@@ -246,7 +243,7 @@ object Session {
     private fun launchGame(context: Context, paths: Paths, driver: String, gameArgs: List<String>) {
         Saves.deleteInterrupted(paths)
         val settings = Settings(context)
-        input = inputMode(context, settings)
+        input = Input.of(context)
         val testProgram = DebugEnv.read(context, "test")["program"]?.takeIf { it.matches(TOOL_NAME) }
         val testing = testProgram != null
         val command = if (testProgram != null) listOf(paths.program(testProgram).path)
@@ -276,16 +273,6 @@ object Session {
         thread(name = "pocketfoundry-game-exit", isDaemon = true) { onGameExit(app, game, started.waitFor()) }
         game.watch.start(started, paths.gameLog) { state == State.QUITTING }
         keepAlive(context)
-    }
-
-    private fun inputMode(context: Context, settings: Settings): Input {
-        val controller = gamepadConnected(context)
-        return when {
-            keyboardConnected(context) && !controller -> Input.KEYBOARD
-            !controller && (settings.controls == ScreenControls.MOUSE_AND_KEYS ||
-                            DebugEnv.read(context, "app")["keyboard"] == "1") -> Input.KEYS
-            else -> Input.PAD
-        }
     }
 
     private fun withCheck(context: Context, paths: Paths, driver: String, testing: Boolean): DriverCheck.Applied {
