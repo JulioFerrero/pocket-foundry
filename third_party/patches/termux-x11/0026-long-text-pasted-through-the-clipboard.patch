@@ -1,0 +1,51 @@
+--- a/lorie/src/main/java/com/termux/x11/LorieView.java
++++ b/lorie/src/main/java/com/termux/x11/LorieView.java
+@@ -265,6 +265,10 @@
+                 // beginBatchEdit was not called so it will not be reported otherwise
+                 sendCursorPosition();
+ 
++            if (currentComposingText == null && text != null && text.length() >= PASTE_FROM && pasteThroughClipboard(text)) {
++                commitedText = true;
++                return true;
++            }
+             return replaceText(text, false);
+         }
+ 
+@@ -610,6 +614,26 @@
+         activity.mInputHandler.refreshInputDevices();
+     }
+ 
++    /* Pocket Foundry: text sent as keys goes 2.5 ms a character on the main thread. A pasted blueprint (10,000 to
++     * 100,000 characters) took minutes and Android closed the app as not responding (#107). */
++    private static final int PASTE_FROM = 200;
++
++    boolean pasteThroughClipboard(CharSequence text) {
++        if (!clipboardSyncEnabled)
++            return false;
++        clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Foundry", text));
++        // Android doesn't tell the window that set the clip.
++        ClipDescription desc = clipboard.getPrimaryClipDescription();
++        if (desc != null)
++            lastClipboardTimestamp = desc.getTimestamp();
++        sendClipboardAnnounce(mNativeContext);
++        sendKeyEvent(0, KeyEvent.KEYCODE_CTRL_LEFT, true);
++        sendKeyEvent(0, KeyEvent.KEYCODE_V, true);
++        sendKeyEvent(0, KeyEvent.KEYCODE_V, false);
++        sendKeyEvent(0, KeyEvent.KEYCODE_CTRL_LEFT, false);
++        return true;
++    }
++
+     // It is used in native code
+     void setClipboardText(String text) {
+         clipboard.setPrimaryClip(ClipData.newPlainText("X11 clipboard", text));
+@@ -630,8 +654,9 @@
+         // A requesting X11 client blocks on a SelectionNotify, so this must always answer, even
+         // with an empty string, or the request is left unresolved.
+         sendClipboardEvent(mNativeContext, text.getBytes(UTF_8));
++        // Pocket Foundry: the length only: the clipboard may hold a password.
+         if (!text.isEmpty())
+-            Log.d("CLIP", "sending clipboard contents: " + text);
++            Log.d("CLIP", "sending clipboard contents: " + text.length() + " characters");
+     }
+ 
+     public void handleClipboardChange() {
