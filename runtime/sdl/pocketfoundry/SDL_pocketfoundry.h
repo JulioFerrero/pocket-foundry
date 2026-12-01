@@ -4,6 +4,7 @@
 
 extern void SDL_POCKETFOUNDRY_StartInput(void);
 extern void SDL_POCKETFOUNDRY_StopInput(void);
+extern void SDL_POCKETFOUNDRY_TextInput(bool on);
 
 extern void SDL_POCKETFOUNDRY_PaceFrame(void);
 extern void SDL_POCKETFOUNDRY_CountFrame(void);

@@ -14,6 +14,7 @@ import android.view.KeyEvent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import com.termux.x11.MainActivity
 import app.pocketfoundry.LauncherActivity
@@ -21,7 +22,9 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.controller.ControllerView
 import app.pocketfoundry.core.controller.Gamepads
+import app.pocketfoundry.core.controller.InputBridge
 import app.pocketfoundry.core.controller.InputUse
+import app.pocketfoundry.core.controller.keyboardConnected
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.game.CpuBoost
 import app.pocketfoundry.core.game.FrameCounter
@@ -103,6 +106,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         Session.keepAlive(activity)
         CpuBoost.start(activity)
         val screen = screens[activity]
+        if (InputBridge.textInputOn) screen?.keyboardOnFocus(activity)
         screen?.border?.apply()
         screen?.showOverlay(activity)
         if (editorRequested) {
@@ -129,9 +133,12 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
     }
 }
 
+private const val KEYBOARD_BACK_MS = 300L
+
 private class GameScreen(activity: MainActivity) {
     private val input = Session.input
     private val settings = Settings(activity)
+    private var keyboardBack = Runnable {}
     private val overlay = OverlayView(activity, StatsSampler(FrameCounter(Paths(activity).frames), gamePid = { Session.gamePid },
                                                              temperature = { batteryTemperature(activity.applicationContext) }))
         .apply { keys = input == Input.KEYS }
@@ -150,6 +157,8 @@ private class GameScreen(activity: MainActivity) {
                                                                   Gravity.TOP or Gravity.START))
         overlay.shown = false
         view.onKeyboard = { activity.lorieView.toggleKeyboardVisible() }
+        InputBridge.onTextInput = { typing -> mainHandler.post { showKeyboard(activity, typing) } }
+        keyboardBack = Runnable { if (InputBridge.textInputOn) showKeyboard(activity, true) }
         if (input == Input.KEYS) {
             val keys = KeyOut { code, down ->
                 // X takes a button's place from the pointer's.
@@ -169,7 +178,8 @@ private class GameScreen(activity: MainActivity) {
         // A real keyboard's keys reach X before the window.
         takeKeysFirst(activity) { event -> InputUse.key(event); pads.key(event) }
         activity.window.callback = InputRouter(activity.window.callback, view, gestures, pads::key, pads::motion, launcher,
-                                               panelOpen = { view.panelOpen }, closePanel = view::closePanel)
+                                               panelOpen = { view.panelOpen }, closePanel = view::closePanel,
+                                               onGameTouch = ::keyboardAfterTouch)
     }
 
     fun showOverlay(activity: MainActivity) {
@@ -188,7 +198,37 @@ private class GameScreen(activity: MainActivity) {
         pads.release()
     }
 
-    fun close() = pads.close()
+    // A tap that takes the focus off the box turns text input off a frame or two later: shown at once, the keyboard
+    // would flash.
+    private fun keyboardAfterTouch() {
+        if (!InputBridge.textInputOn) return
+        mainHandler.removeCallbacks(keyboardBack)
+        mainHandler.postDelayed(keyboardBack, KEYBOARD_BACK_MS)
+    }
+
+    // Android drops a keyboard asked for before the window has focus, which comes after onResume.
+    fun keyboardOnFocus(activity: MainActivity) {
+        val lorie = activity.lorieView
+        if (lorie.hasWindowFocus()) return showKeyboard(activity, true)
+        lorie.viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                if (!hasFocus) return
+                lorie.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                if (InputBridge.textInputOn) showKeyboard(activity, true)
+            }
+        })
+    }
+
+    fun showKeyboard(activity: MainActivity, visible: Boolean) {
+        if (input == Input.KEYBOARD || keyboardConnected(activity)) return
+        activity.lorieView.setKeyboardVisible(visible)
+    }
+
+    fun close() {
+        InputBridge.onTextInput = null
+        mainHandler.removeCallbacks(keyboardBack)
+        pads.close()
+    }
 
     /**
      * Termux:X11 sends keys to X before the window sees them (LorieView.dispatchKeyEventPreIme -> mLorieKeyListener).

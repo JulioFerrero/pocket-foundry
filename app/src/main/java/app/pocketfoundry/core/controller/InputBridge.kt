@@ -31,12 +31,18 @@ object InputBridge {
     internal const val BUTTON = 'B'
     internal const val AXIS = 'A'
     internal const val RUMBLE = 'R'
+    internal const val TEXT_INPUT = 'T'
     private const val MESSAGE_SIZE = 4
 
     @Volatile private var client: LocalSocket? = null
     private val message = ByteArray(MESSAGE_SIZE)
 
     internal val connected get() = client != null
+
+    @Volatile var onTextInput: ((Boolean) -> Unit)? = null
+    // Factorio starts text input once per text box: a keyboard the player hid isn't asked for again.
+    @Volatile var textInputOn = false
+        private set
 
     /** Pads come and go. */
     fun start(context: Context) = Sdl.serve(Paths(context).inputSocket) { accepted ->
@@ -52,6 +58,10 @@ object InputBridge {
             val input = DataInputStream(accepted.inputStream)
             while (true) {
                 input.readFully(received)
+                if (received[0] == TEXT_INPUT.code.toByte()) {
+                    textInputOn = received[1] != 0.toByte()
+                    onTextInput?.invoke(textInputOn)
+                }
                 if (received[0] != RUMBLE.code.toByte()) continue
                 val target = rumbleTarget()
                 if (target !== vibrator) vibrator?.cancel()
@@ -64,6 +74,7 @@ object InputBridge {
         } finally {
             vibrator?.cancel()
             client = null
+            textInputOn = false
             Log.i(TAG, "Gamepad unplugged")
         }
     }

@@ -1,0 +1,22 @@
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -5861,6 +5861,9 @@
+             }
+         }
+         window->text_input_active = true;
++#ifdef SDL_POCKETFOUNDRY
++        SDL_POCKETFOUNDRY_TextInput(true);
++#endif
+     }
+     return true;
+ }
+@@ -5882,6 +5885,9 @@
+             _this->StopTextInput(_this, window);
+         }
+         window->text_input_active = false;
++#ifdef SDL_POCKETFOUNDRY
++        SDL_POCKETFOUNDRY_TextInput(false);
++#endif
+     }
+ 
+     // Hide the on-screen keyboard, if desired

@@ -17,6 +17,7 @@ class InputRouter(
     private val onBack: () -> Unit,
     private val panelOpen: () -> Boolean = { false },
     private val closePanel: () -> Unit = {},
+    private val onGameTouch: () -> Unit = {},
 ) : Window.Callback by target {
 
     // A HashSet would allocate.
@@ -83,6 +84,7 @@ class InputRouter(
         } else {
             forwarded = forwarded.with(id)
             InputUse.count(With.GAME_TOUCHES)
+            onGameTouch()
             gestures.down(id, event.getX(index), event.getY(index), box)
         }
     }

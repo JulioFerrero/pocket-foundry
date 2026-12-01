@@ -41,6 +41,7 @@ class SourceContractTest {
         assertIn(sdl, "message[0] == '${InputBridge.BUTTON}'", "SDL_pocketfoundry.c")
         assertIn(sdl, "message[0] == '${InputBridge.AXIS}'", "SDL_pocketfoundry.c")
         assertIn(sdl, "message[4] = { '${InputBridge.RUMBLE}',", "SDL_pocketfoundry.c")
+        assertIn(sdl, "message[4] = { '${InputBridge.TEXT_INPUT}', on ? 1 : 0", "SDL_pocketfoundry.c")
     }
 
     @Test fun `the pad SDL makes has the app's buttons`() {
