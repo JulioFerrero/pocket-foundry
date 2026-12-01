@@ -62,6 +62,8 @@ static int through_egl;
     X(glXCreatePbuffer) X(glXDestroyPbuffer) X(glXQueryDrawable) X(glXCreateNewContext) X(glXMakeContextCurrent) \
     X(glXGetCurrentReadDrawable) X(glXQueryContext) X(glXSelectEvent) X(glXGetSelectedEvent)
 
+// SDL loads this layer as its OpenGL and its EGL library and looks their functions up in it. On arm64 a tail jump hands
+// any function its arguments.
 #define FORWARD(name) \
     __attribute__((visibility("hidden"))) void* forward_##name; \
     __asm__(".text\n.globl " #name "\n.type " #name ", %function\n" #name ":\n" \
@@ -546,6 +548,7 @@ static void hook_glCompressedTexImage2D(GLenum target, GLint level, GLenum forma
             load_own();
             GLint unpack = 0;
             real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+            // With an unpack buffer bound, data is an offset into it, and NULL is offset 0.
             if (data || unpack) sub_image(id, level, 0, 0, width, height, format, size, data);
             return;
         }
@@ -630,7 +633,7 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     load_own();
     const int size = block_bytes(t.codec);
     const int game_w = blocks(level_size(t.width, level)), game_h = blocks(level_size(t.height, level));
-    const GLint kept = level < t.levels ? level : t.levels - 1;   // the game's last level can be one too many
+    const GLint kept = level < t.levels ? level : t.levels - 1;
     const int half_w = blocks(level_size(t.width / 2, kept)), half_h = blocks(level_size(t.height / 2, kept));
     const size_t want = (size_t)game_w * game_h * size;
     if (room >= 0 && (size_t)room < want) return 1;
@@ -794,7 +797,8 @@ static void before_draw(void) {
         struct program* p = &programs[program];
         if (p->dirty) {
             load_own();
-            for (int i = 0; i < p->count; i++) real_glGetUniformiv(program, p->uniforms[i].sampler, &p->uniforms[i].unit);
+            for (int i = 0; i < p->count; i++)
+                real_glGetUniformiv(program, p->uniforms[i].sampler, &p->uniforms[i].unit);
             p->dirty = 0;
         }
         for (int i = 0; i < p->count; i++) {
