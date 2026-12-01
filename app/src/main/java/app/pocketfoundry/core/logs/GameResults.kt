@@ -11,6 +11,7 @@ import app.pocketfoundry.core.drivers.DriverCheck
 import app.pocketfoundry.core.drivers.DriverRecords
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
+import app.pocketfoundry.core.drivers.Recommender
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.Consent
@@ -69,7 +70,7 @@ object GameResults {
         // An earlier game's would be sent as this one's if sharing were turned on while it runs.
         prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP)) remove(key) }
         if (settings.shareResults != Consent.ON) return
-        val why = Drivers.why(context)
+        val why = Recommender.why(context)
         prefs.edit {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
             putString(CONTROLS, Controls.of(input, settings.touch, InputUse.connected(context)).toJson().toString())

@@ -2,7 +2,7 @@ package app.pocketfoundry.core.game
 
 import android.content.Context
 import androidx.core.content.edit
-import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.MIB
 import app.pocketfoundry.core.system.Paths
@@ -43,7 +43,7 @@ object MemoryNeed {
         val mapHeavy get() = mapMb * 2 > neededMb
     }
 
-    fun check(context: Context, save: File?, sprites: SpriteQuality = Drivers.nextSprites(context)): Check {
+    fun check(context: Context, save: File?, sprites: SpriteQuality = GraphicsDefaults.nextSprites(context)): Check {
         val paths = Paths(context)
         val cached = Settings(context).fastStart && paths.atlasCache.exists()
         val map = mapMb(save)

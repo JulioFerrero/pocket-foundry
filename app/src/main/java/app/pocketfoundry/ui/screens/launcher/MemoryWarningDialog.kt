@@ -1,7 +1,7 @@
 package app.pocketfoundry.ui.screens.launcher
 
 import app.pocketfoundry.LauncherActivity
-import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.game.MemoryNeed
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.runtime.DebugEnv
@@ -15,7 +15,7 @@ import java.util.Locale
 
 class MemoryWarningDialog(private val launcher: LauncherActivity, private val save: File?) {
     private val host = launcher.host
-    private val sprites = Drivers.nextSprites(launcher)
+    private val sprites = GraphicsDefaults.nextSprites(launcher)
     private val check = MemoryNeed.check(launcher, save, sprites)
     private val closedLastTime = Session.lastGame?.let { it.outOfMemory && !it.spritesLowered } == true
 

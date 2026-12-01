@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import app.pocketfoundry.core.drivers.Gpu
+import app.pocketfoundry.core.drivers.Recommender
 import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
@@ -56,7 +57,7 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
 
     fun update(error: String?) {
         // The catalog can arrive while the screen shows, with a driver for the GPU.
-        gpuNote.text = when (Drivers.recommended(launcher)) {
+        gpuNote.text = when (Recommender.recommended(launcher)) {
             // Without the driver list there's no CPU driver either.
             Drivers.CPU -> if (Drivers.find(launcher, Drivers.CPU) == null) ""
                            else "No GPU driver for this phone's ${Gpu.name} yet: the game runs on the CPU, slowly."

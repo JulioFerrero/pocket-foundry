@@ -91,18 +91,12 @@ object Drivers {
     fun fits(driver: Driver) =
         driver.origin != Origin.CATALOG || Route.of(driver).anyGpu || forThisGpu(driver) || toTry(driver)
 
-    fun chosen(context: Context): String = playerChoice(context) ?: recommended(context)
+    fun chosen(context: Context): String = playerChoice(context) ?: Recommender.recommended(context)
 
     internal fun playerChoice(context: Context) =
         DriverRecords.choice(context)?.takeIf { id -> find(context, id)?.let(::fits) == true }
 
     fun downloads(context: Context) = Settings(context).driverDownloads == Settings.Consent.ON
-
-    fun recommended(context: Context): String = Recommender.recommended(context)
-
-    class Why(val byPlayer: Boolean, val words: String)
-
-    fun why(context: Context): Why = Recommender.why(context)
 
     fun record(context: Context, id: String, outcome: Outcome) =
         switching(context) { DriverRecords.setOutcome(context, id, outcome) }
@@ -172,7 +166,7 @@ object Drivers {
 
     /** The recommended driver changes with the catalog. */
     fun choose(context: Context, id: String?) = switching(context) {
-        DriverRecords.setChoice(context, id?.takeIf { it != recommended(context) })
+        DriverRecords.setChoice(context, id?.takeIf { it != Recommender.recommended(context) })
     }
 
     fun remove(context: Context, id: String) {
@@ -195,8 +189,6 @@ object Drivers {
         GraphicsDefaults.set(context, cpu(context), onlyUnset = true)
         DriverRecords.moveOldOptions(context, chosen(context))
     }
-
-    fun nextSprites(context: Context): Settings.SpriteQuality = GraphicsDefaults.nextSprites(context)
 
     fun environment(context: Context, id: String): Map<String, String> {
         val paths = Paths(context)

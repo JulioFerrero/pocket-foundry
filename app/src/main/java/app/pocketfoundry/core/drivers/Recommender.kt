@@ -17,8 +17,11 @@ internal object Recommender {
         fun cantPlay(id: String) = passedOver(id) || failedInGame(id)
     }
 
-    private class Recommendation(val pick: Pick, val mobileGlues: String?, val rival: String?,
-                                 val glesFaster: Boolean, val past: Past)
+    /** [race] is MobileGlues's rival and MobileGlues, when the app picks one of the two. */
+    private class Recommendation(val pick: Pick, val race: Pair<String, String>?, val glesFaster: Boolean,
+                                 val past: Past)
+
+    class Why(val byPlayer: Boolean, val words: String)
 
     fun recommended(context: Context): String = recommendation(context).pick.id
 
@@ -26,16 +29,17 @@ internal object Recommender {
         val (fitting, gles) = line(context)
         val vulkan = Gpu.hasVulkan(context)
         val past = Past(context)
+        val mobileGlues = gles.firstOrNull()
         val rival = rival(fitting, vulkan, gles, isMali(), past::cantPlay)
-        val glesFaster = rival != null && gles.firstOrNull()
-            ?.let { faster(speed(context, it), speed(context, rival)) } == true
-        return Recommendation(pick(fitting, vulkan, gles, glesFaster, past::failedInGame, past::passedOver),
-                              gles.firstOrNull(), rival, glesFaster, past)
+        val race = if (rival != null && mobileGlues != null) rival to mobileGlues else null
+        val glesFaster = race?.let { (other, gl) -> faster(speed(context, gl), speed(context, other)) } == true
+        val pick = pick(fitting, vulkan, gles, glesFaster, past::failedInGame, past::passedOver)
+        return Recommendation(pick, race?.takeIf { pick.id in it.toList() }, glesFaster, past)
     }
 
     /** By a game's end, one that failed has moved the app's pick on. */
-    fun why(context: Context): Drivers.Why {
-        if (Drivers.playerChoice(context) != null) return Drivers.Why(true, "")
+    fun why(context: Context): Why {
+        if (Drivers.playerChoice(context) != null) return Why(true, "")
         val made = recommendation(context)
         val name = { id: String -> Drivers.name(context, id) }
         val passedBy = made.pick.ahead.mapNotNull { id ->
@@ -47,15 +51,12 @@ internal object Recommender {
             }
         }
         val reasons = listOfNotNull(speedTestWords(context, made)) + passedBy
-        return Drivers.Why(false, reasons.ifEmpty { listOf("first in line for this GPU") }.joinToString("; "))
+        return Why(false, reasons.ifEmpty { listOf("first in line for this GPU") }.joinToString("; "))
     }
 
     private fun speedTestWords(context: Context, made: Recommendation): String? {
-        val rival = made.rival ?: return null
-        val mobileGlues = made.mobileGlues ?: return null
-        if (made.pick.id !in listOf(rival, mobileGlues) || !timed(context, rival) || !timed(context, mobileGlues)) {
-            return null
-        }
+        val (rival, mobileGlues) = made.race ?: return null
+        if (!timed(context, rival) || !timed(context, mobileGlues)) return null
         val gles = Drivers.name(context, mobileGlues)
         val other = Drivers.name(context, rival)
         return if (made.glesFaster) "the speed test drew $gles faster than $other"
@@ -65,11 +66,9 @@ internal object Recommender {
     fun toTime(context: Context): String? {
         if (Drivers.playerChoice(context) != null) return null
         val made = recommendation(context)
-        val rival = made.rival ?: return null
-        val mobileGlues = made.mobileGlues ?: return null
-        val both = listOf(rival, mobileGlues)
-        if (made.pick.id !in both || both.any(made.past::cantPlay)) return null
-        return both.firstOrNull { !timed(context, it) }
+        val race = made.race?.toList() ?: return null
+        if (race.any(made.past::cantPlay)) return null
+        return race.firstOrNull { !timed(context, it) }
     }
 
     private fun speed(context: Context, id: String) = DriverCheck.kept(context, id)?.speed.orEmpty()
