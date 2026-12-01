@@ -80,29 +80,31 @@ class DriverImportTest {
 
     @Test fun `a driver's ICD and libraries come out of the archive, and nothing else`() {
         val staging = temp.newFolder()
-        val icd = """{"ICD": {"library_path": "/usr/lib/libvulkan_freedreno.so", "api_version": "1.3.289"}}"""
-        val found = DriverImport.unpack(tar("usr/lib/libvulkan_freedreno.so" to "driver", "README" to "x",
-                                            "usr/share/vulkan/icd.d/freedreno_icd.aarch64.json" to icd),
-                                        staging, "turnip.tar.gz")
-        assertEquals("1.3.289", found?.getString("api_version"))
-        assertEquals(listOf("libvulkan_freedreno.so"), staging.list()!!.toList())
+        val manifest = """{"ICD": {"library_path": "/usr/lib/libvulkan_freedreno.so", "api_version": "1.3.289"}}"""
+        val (icd, libraries) = DriverImport.unpack(tar("usr/lib/libvulkan_freedreno.so" to "driver", "README" to "x",
+                                                       "usr/share/vulkan/icd.d/freedreno_icd.aarch64.json" to manifest),
+                                                   staging, "turnip.tar.gz")
+        assertEquals("1.3.289", icd?.getString("api_version"))
+        assertEquals(listOf("libvulkan_freedreno.so"), libraries.map { it.name })
     }
 
     @Test fun `each link of a chain becomes a copy of the file at its end, whatever order the links come in`() {
         // Mesa's OpenGL: libGL.so -> libGL.so.1 -> libGL.so.1.7.0.
         val staging = temp.newFolder()
-        DriverImport.unpack(tar("lib/libGL.so.1.7.0" to "gl", links = mapOf("lib/libGL.so" to "libGL.so.1",
-                                                                             "lib/libGL.so.1" to "libGL.so.1.7.0")),
-                            staging, null)
-        assertEquals(setOf("libGL.so", "libGL.so.1", "libGL.so.1.7.0"), staging.list()!!.toSet())
-        for (file in staging.listFiles()!!) assertEquals(file.name, "gl", file.readText())
+        val (_, libraries) = DriverImport.unpack(tar("lib/libGL.so.1.7.0" to "gl",
+                                                     links = mapOf("lib/libGL.so" to "libGL.so.1",
+                                                                   "lib/libGL.so.1" to "libGL.so.1.7.0")),
+                                                 staging, null)
+        assertEquals(setOf("libGL.so", "libGL.so.1", "libGL.so.1.7.0"), libraries.map { it.name }.toSet())
+        for (file in libraries) assertEquals(file.name, "gl", file.readText())
     }
 
     @Test fun `links that go round in a circle are left out`() {
         val staging = temp.newFolder()
-        DriverImport.unpack(tar("libvulkan_x.so" to "driver", links = mapOf("liba.so" to "libb.so", "libb.so" to "liba.so")),
-                            staging, null)
-        assertEquals(listOf("libvulkan_x.so"), staging.list()!!.toList())
+        val (_, libraries) = DriverImport.unpack(tar("libvulkan_x.so" to "driver",
+                                                     links = mapOf("liba.so" to "libb.so", "libb.so" to "liba.so")),
+                                                 staging, null)
+        assertEquals(listOf("libvulkan_x.so"), libraries.map { it.name })
     }
 
     private val loadAddress = 0x10000L

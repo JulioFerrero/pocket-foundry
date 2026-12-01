@@ -96,7 +96,7 @@ internal object Recommender {
         val paths = Paths(context)
         val listed = Drivers.listed(context)
             .filter { !it.testing && (online || DriverImport.downloaded(paths, it.id) != null ||
-                                      BundledDrivers.find(context, it.id) != null) }
+                                      DriverImport.bundled(context).any { bundled -> bundled.id == it.id }) }
             .sortedBy { it.priority }
         return listed.filter { Catalog.fits(it, Gpu.name, Catalog.android) }.map { it.id } to
             listed.filter { it.kind == Catalog.Kind.GLES }.map { it.id }

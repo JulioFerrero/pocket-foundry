@@ -39,6 +39,7 @@ object DriverImport {
     private const val MOBILEGLUES = "libmobileglues.so"
     private const val MOBILEGLUES_SHIM = "libmgx11.so"
     private const val CATALOG = "catalog"
+    private const val BUNDLED = "drivers"
 
     private class Kept(val folder: File, val info: JSONObject) {
         val entry = info.optJSONObject(CATALOG)?.let { runCatching { Catalog.Entry(it) }.getOrNull() }
@@ -47,6 +48,7 @@ object DriverImport {
     private class Listing(val drivers: File, val kept: List<Kept>)
 
     @Volatile private var listing: Listing? = null
+    @Volatile private var bundled: List<Catalog.Entry>? = null
     private val listingLock = Any()
     private val stagingLock = Any()
 
@@ -91,30 +93,58 @@ object DriverImport {
 
     private fun forget() = synchronized(listingLock) { listing = null }
 
-    fun download(context: Context, entry: Catalog.Entry, onPercent: (Int) -> Unit) {
-        val archive = File(context.cacheDir, "driver-${entry.id}")
-        try {
-            Http.download(entry.url, archive, onPercent)
-            install(context, entry, archive)
-        } finally {
-            archive.delete()
+    /** Phone's OpenGL ES comes with the app, so that every phone has it before the CPU, without a connection too. */
+    fun bundled(context: Context): List<Catalog.Entry> = bundled ?: readBundled(context).also { bundled = it }
+
+    private fun readBundled(context: Context): List<Catalog.Entry> = runCatching {
+        context.assets.list(BUNDLED).orEmpty().filter { it.endsWith(".json") }.map { name ->
+            Catalog.Entry(JSONObject(context.assets.open("$BUNDLED/$name").bufferedReader().use { it.readText() }))
+        }
+    }.onFailure { Log.w(TAG, "The app's own drivers are unreadable", it) }.getOrDefault(emptyList())
+
+    /** A build downloaded from the catalog has a URL, and takes over from the app's own as an update does. */
+    fun installBundled(context: Context) {
+        val paths = Paths(context)
+        for (entry in bundled(context)) {
+            val installed = downloaded(paths, entry.id)
+            if (installed != null && (installed.url.isNotEmpty() || installed.sha256 == entry.sha256)) continue
+            try {
+                installFrom(context, entry) { archive ->
+                    context.assets.open("$BUNDLED/${entry.id}.tar.xz").use { input ->
+                        archive.outputStream().use { input.copyTo(it) }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "${entry.name} from the app didn't install", e)
+            }
         }
     }
 
-    fun install(context: Context, entry: Catalog.Entry, archive: File) {
+    fun download(context: Context, entry: Catalog.Entry, onPercent: (Int) -> Unit) =
+        installFrom(context, entry) { Http.download(entry.url, it, onPercent) }
+
+    /** A new build's past games and check say nothing of it. */
+    private fun installFrom(context: Context, entry: Catalog.Entry, fetch: (File) -> Unit) {
         val paths = Paths(context)
-        staged(paths) { staging ->
-            if (archive.sha256() != entry.sha256) throw IOException("the package doesn't match its entry")
-            val icd = BufferedInputStream(archive.inputStream()).use { unpack(it, staging, archive.name) }
-            val libraries = staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
-            val info = JSONObject().put("name", entry.name).put(CATALOG, entry.json)
-            if (entry.kind != Catalog.Kind.VULKAN) keep(entry.id, info, libraries, null, null, paths)
-            else {
-                val library = libraries.firstOrNull { it.name.startsWith("libvulkan_") }
-                    ?: throw IOException("no Vulkan driver in the download")
-                keep(entry.id, info, libraries, library, icd, paths)
+        val archive = File(context.cacheDir, "driver-${entry.id}")
+        try {
+            fetch(archive)
+            staged(paths) { staging ->
+                if (archive.sha256() != entry.sha256) throw IOException("the package doesn't match its entry")
+                val (icd, libraries) =
+                    BufferedInputStream(archive.inputStream()).use { unpack(it, staging, archive.name) }
+                val info = JSONObject().put("name", entry.name).put(CATALOG, entry.json)
+                if (entry.kind != Catalog.Kind.VULKAN) keep(entry.id, info, libraries, null, null, paths)
+                else {
+                    val library = libraries.firstOrNull { it.name.startsWith("libvulkan_") }
+                        ?: throw IOException("no Vulkan driver in the download")
+                    keep(entry.id, info, libraries, library, icd, paths)
+                }
             }
+        } finally {
+            archive.delete()
         }
+        DriverRecords.forgetGames(context, entry.id)
     }
 
     fun import(context: Context, uri: Uri): Drivers.Driver {
@@ -123,8 +153,7 @@ object DriverImport {
         return staged(paths) { staging ->
             val fileName = Uris.displayName(context, uri)
             val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
-            val icd = BufferedInputStream(input).use { unpack(it, staging, fileName) }
-            val libraries = staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
+            val (icd, libraries) = BufferedInputStream(input).use { unpack(it, staging, fileName) }
             if (libraries.any { it.name == MOBILEGLUES } && libraries.any { it.name == MOBILEGLUES_SHIM })
                 return@staged keepMobileGlues(paths, libraries, fileName)
             val named = icd?.optString("library_path")?.substringAfterLast('/')
@@ -165,11 +194,13 @@ object DriverImport {
                               listed)
     }
 
-    internal fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): JSONObject? {
+    /** An archive's ICD manifest, and the libraries it held. */
+    internal fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): Pair<JSONObject?, List<File>> {
         if (Elf.isElf(stream)) {
-            File(staging, fileName?.substringAfterLast('/')?.takeIf { SHARED_LIBRARY.matches(it) } ?: "libvulkan_driver.so")
-                .outputStream().use { stream.copyTo(it) }
-            return null
+            val library = File(staging, fileName?.substringAfterLast('/')?.takeIf { SHARED_LIBRARY.matches(it) }
+                ?: "libvulkan_driver.so")
+            library.outputStream().use { stream.copyTo(it) }
+            return null to listOf(library)
         }
         var icd: JSONObject? = null
         val links = HashMap<String, String>()
@@ -193,7 +224,7 @@ object DriverImport {
             while (target in links && seen.add(target)) target = links.getValue(target)
             File(staging, target).takeIf { it.exists() }?.copyTo(File(staging, name), overwrite = true)
         }
-        return icd
+        return icd to staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
     }
 
     private fun openArchive(stream: BufferedInputStream): ArchiveInputStream<*> {

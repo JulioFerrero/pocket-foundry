@@ -137,7 +137,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         val name = Drivers.name(launcher, id)
         working(if (entry != null) "Downloading $name" else "Checking $name")
         background("driver-use", {
-            if (entry != null) Drivers.download(launcher, entry) { step("Downloading $name", it / 100f) }
+            if (entry != null) DriverImport.download(launcher, entry) { step("Downloading $name", it / 100f) }
             if (Route.of(paths, id).checked && DriverCheck.kept(launcher, id) == null) {
                 Session.checkDriver(launcher, id, ::step)
             }

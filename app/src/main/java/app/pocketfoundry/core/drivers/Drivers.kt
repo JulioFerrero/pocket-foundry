@@ -34,7 +34,7 @@ object Drivers {
 
     internal fun listed(context: Context): List<Catalog.Entry> {
         val catalog = Catalog.get(context).drivers
-        val rest = DriverImport.downloaded(Paths(context)) + BundledDrivers.entries(context)
+        val rest = DriverImport.downloaded(Paths(context)) + DriverImport.bundled(context)
         return catalog + rest.filter { entry -> catalog.none { it.id == entry.id } }.distinctBy { it.id }
     }
 
@@ -118,7 +118,7 @@ object Drivers {
 
     @Synchronized
     fun prepare(context: Context, onPercent: (name: String, percent: Int) -> Unit) {
-        BundledDrivers.installMissing(context)
+        DriverImport.installBundled(context)
         val id = chosen(context)
         val online = downloads(context)
         if (find(context, id) == null) throw IOException(
@@ -132,7 +132,7 @@ object Drivers {
             throw IOException("${entry.name} isn't downloaded, and driver downloads are off: turn them on in Settings.")
         }
         try {
-            download(context, entry) { onPercent(entry.name, it) }
+            DriverImport.download(context, entry) { onPercent(entry.name, it) }
         } catch (e: IOException) {
             if (installed) {
                 Log.w(TAG, "Keeping the installed ${entry.name}: the newer one didn't download", e)
@@ -140,11 +140,6 @@ object Drivers {
             }
             throw IOException("${entry.name} didn't download: ${e.message}. Check the connection and try again.", e)
         }
-    }
-
-    fun download(context: Context, entry: Catalog.Entry, onPercent: (Int) -> Unit) {
-        DriverImport.download(context, entry, onPercent)
-        DriverRecords.forgetGames(context, entry.id)
     }
 
     enum class Compression { GPU, CPU, NONE }
