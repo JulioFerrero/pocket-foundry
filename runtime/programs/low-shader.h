@@ -95,20 +95,34 @@ static const char* word_before(const char* src, const char* at, size_t* length) 
     return p;
 }
 
+static const char* past_comment(const char* at) {
+    if (at[0] == '/' && at[1] == '/') return at + strcspn(at, "\n");
+    if (at[0] != '/' || at[1] != '*') return at;
+    const char* end = strstr(at + 2, "*/");
+    return end ? end + 2 : at + strlen(at);
+}
+
+static void add_sampler(const char* src, const char* at, struct names* out) {
+    if ((at > src && word(at[-1])) || word(at[LENGTH(SAMPLER_2D)])) return;
+    size_t n;
+    const char* w = word_before(src, at, &n);
+    if (is_word(w, n, "lowp") || is_word(w, n, "highp") || is_word(w, n, "mediump")) w = word_before(src, w, &n);
+    if (!is_word(w, n, "uniform")) return;
+    const char* name = at + LENGTH(SAMPLER_2D);
+    while (space(*name)) name++;
+    const char* stop = name;
+    while (word(*stop)) stop++;
+    const char* semicolon = stop;
+    while (space(*semicolon)) semicolon++;
+    if (stop > name && *semicolon == ';') names_add_at(out, name, stop - name, semicolon + 1 - src);
+}
+
 static void find_samplers(const char* src, struct names* out) {
-    for (const char* at = strstr(src, SAMPLER_2D); at; at = strstr(at + LENGTH(SAMPLER_2D), SAMPLER_2D)) {
-        if ((at > src && word(at[-1])) || word(at[LENGTH(SAMPLER_2D)])) continue;
-        size_t n;
-        const char* w = word_before(src, at, &n);
-        if (is_word(w, n, "lowp") || is_word(w, n, "highp") || is_word(w, n, "mediump")) w = word_before(src, w, &n);
-        if (!is_word(w, n, "uniform")) continue;
-        const char* name = at + LENGTH(SAMPLER_2D);
-        while (space(*name)) name++;
-        const char* stop = name;
-        while (word(*stop)) stop++;
-        const char* semicolon = stop;
-        while (space(*semicolon)) semicolon++;
-        if (stop > name && *semicolon == ';') names_add_at(out, name, stop - name, semicolon + 1 - src);
+    for (const char* at = src; *at;) {
+        const char* code = past_comment(at);
+        if (code != at) at = code;
+        else if (!strncmp(at, SAMPLER_2D, LENGTH(SAMPLER_2D))) add_sampler(src, at, out), at += LENGTH(SAMPLER_2D);
+        else at++;
     }
 }
 

@@ -162,6 +162,11 @@ static void shaders(void)
               "uniform sampler2D atlas;\nuniform int pocketfoundry_half_atlas;\n"
               "void main() { ivec2 s = mytextureSize(atlas, 0) + (textureSize(atlas, 0) << pocketfoundry_half_atlas); }\n",
               1);
+    rewritten("// uniform sampler2D atlas; was here\nuniform sampler2D atlas;\n/* uniform sampler2D atlas; */\n"
+              "void main() { ivec2 s = textureSize(atlas, 0); }\n",
+              "// uniform sampler2D atlas; was here\nuniform sampler2D atlas;\nuniform int pocketfoundry_half_atlas;\n"
+              "/* uniform sampler2D atlas; */\nvoid main() { ivec2 s = (textureSize(atlas,  0) << pocketfoundry_half_atlas); }\n",
+              1);
     rewritten("uniform sampler2D atlas;\nvoid main() { vec4 c = texture(atlas, uv); }\n", NULL, 0);
     rewritten("vec4 f(sampler2D s) { return texelFetch(s, ivec2(0), 0); }\n", NULL, 0);
 }
