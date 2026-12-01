@@ -4,6 +4,8 @@
 #include <GL/glext.h>
 #include <GL/glx.h>
 #include <X11/Xlib.h>
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <signal.h>
@@ -367,48 +369,16 @@ static int read_back(const char *name, int bytes, int size, int level)
     return right;
 }
 
-/* The build lacks vulkan_core.h. */
-
-typedef struct { int type; const void *next; const char *name; uint32_t version; const char *engine;
-                 uint32_t engine_version, api_version; } VulkanApplication;
-typedef struct { int type; const void *next; uint32_t flags; const VulkanApplication *application;
-                 uint32_t layers; const char *const *layer_names; uint32_t extensions;
-                 const char *const *extension_names; } VulkanInstanceInfo;
-typedef struct { uint32_t linear, optimal, buffer; } VulkanFormatProperties;
-typedef void (*VulkanFunction)(void);
-typedef VulkanFunction (*GetInstanceProcAddr)(void *, const char *);
-typedef int (*CreateInstance)(const VulkanInstanceInfo *, const void *, void **);
-typedef int (*EnumeratePhysicalDevices)(void *, uint32_t *, void **);
-typedef void (*GetProperties)(void *, void *);
-typedef void (*GetFormatProperties)(void *, int, VulkanFormatProperties *);
-typedef void (*DestroyInstance)(void *, const void *);
-
-#define VULKAN_APPLICATION_INFO 0
-#define VULKAN_INSTANCE_CREATE_INFO 1
-#define VULKAN_SAMPLED_IMAGE 0x1
-#define VULKAN_INCOMPLETE 5
-#define VULKAN_VERSION(major, minor) ((uint32_t)(major) << 22 | (uint32_t)(minor) << 12)
-#define VULKAN_MAJOR(version) ((version) >> 22 & 0x7f)
-#define VULKAN_MINOR(version) ((version) >> 12 & 0x3ff)
-#define VULKAN_BC1_RGBA_UNORM 133
-#define VULKAN_BC3_UNORM 137
-#define VULKAN_BC4_UNORM 139
-#define VULKAN_BC5_UNORM 141
-#define VULKAN_ETC2_RGBA8_UNORM 151
-#define VULKAN_EAC_R11_UNORM 153
-#define VULKAN_EAC_RG11_UNORM 155
-#define VULKAN_ASTC_4X4_UNORM 157
-#define DEVICE_NAME_OFFSET 20
-
 #define FORMATS "drivercheck: formats Vulkan %u.%u (%s): BC %s, ETC2 %s, EAC %s, ASTC %s\n"
 
-static const char *samples(GetFormatProperties get, void *physical, const int *formats, int count)
+static const char *samples(PFN_vkGetPhysicalDeviceFormatProperties get, VkPhysicalDevice physical,
+                           const VkFormat *formats, int count)
 {
     int sampled = 0;
     for (int i = 0; i < count; i++) {
-        VulkanFormatProperties properties = { 0 };
+        VkFormatProperties properties = { 0 };
         get(physical, formats[i], &properties);
-        sampled += (properties.optimal & VULKAN_SAMPLED_IMAGE) != 0;
+        sampled += (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
     }
     return sampled == count ? "yes" : sampled ? "some" : "no";
 }
@@ -416,35 +386,41 @@ static const char *samples(GetFormatProperties get, void *physical, const int *f
 static void formats(void)
 {
     void *loader = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
-    GetInstanceProcAddr proc = loader ? (GetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr") : NULL;
-    CreateInstance create = proc ? (CreateInstance)proc(NULL, "vkCreateInstance") : NULL;
-    VulkanApplication application = { VULKAN_APPLICATION_INFO, NULL, "pocketfoundry-drivercheck", 1, NULL, 0,
-                                       VULKAN_VERSION(1, 1) };
-    VulkanInstanceInfo info = { VULKAN_INSTANCE_CREATE_INFO, NULL, 0, &application, 0, NULL, 0, NULL };
-    void *instance = NULL, *physical = NULL;
+    PFN_vkGetInstanceProcAddr proc = loader ? (PFN_vkGetInstanceProcAddr)dlsym(loader, "vkGetInstanceProcAddr") : NULL;
+    PFN_vkCreateInstance create = proc ? (PFN_vkCreateInstance)proc(NULL, "vkCreateInstance") : NULL;
+    const VkApplicationInfo application = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+                                            .pApplicationName = "pocketfoundry-drivercheck", .applicationVersion = 1,
+                                            .apiVersion = VK_API_VERSION_1_1 };
+    const VkInstanceCreateInfo info = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+                                        .pApplicationInfo = &application };
+    VkInstance instance = NULL;
+    VkPhysicalDevice physical = NULL;
     uint32_t count = 1;
-    if (!create || create(&info, NULL, &instance) != 0 || !instance) {
+    if (!create || create(&info, NULL, &instance) != VK_SUCCESS || !instance) {
         printf("drivercheck: formats unknown: no Vulkan instance\n");
         return;
     }
-    EnumeratePhysicalDevices enumerate = (EnumeratePhysicalDevices)proc(instance, "vkEnumeratePhysicalDevices");
-    GetProperties properties = (GetProperties)proc(instance, "vkGetPhysicalDeviceProperties");
-    GetFormatProperties format = (GetFormatProperties)proc(instance, "vkGetPhysicalDeviceFormatProperties");
-    DestroyInstance destroy = (DestroyInstance)proc(instance, "vkDestroyInstance");
-    int result = enumerate ? enumerate(instance, &count, &physical) : -1;
-    if ((result != 0 && result != VULKAN_INCOMPLETE) || !physical || !properties || !format) {
+    PFN_vkEnumeratePhysicalDevices enumerate =
+        (PFN_vkEnumeratePhysicalDevices)proc(instance, "vkEnumeratePhysicalDevices");
+    PFN_vkGetPhysicalDeviceProperties properties =
+        (PFN_vkGetPhysicalDeviceProperties)proc(instance, "vkGetPhysicalDeviceProperties");
+    PFN_vkGetPhysicalDeviceFormatProperties format =
+        (PFN_vkGetPhysicalDeviceFormatProperties)proc(instance, "vkGetPhysicalDeviceFormatProperties");
+    PFN_vkDestroyInstance destroy = (PFN_vkDestroyInstance)proc(instance, "vkDestroyInstance");
+    VkResult result = enumerate ? enumerate(instance, &count, &physical) : VK_ERROR_INITIALIZATION_FAILED;
+    if ((result != VK_SUCCESS && result != VK_INCOMPLETE) || !physical || !properties || !format) {
         printf("drivercheck: formats unknown: no Vulkan device\n");
     } else {
-        static unsigned char device[4096];
-        properties(physical, device);
-        uint32_t version;
-        memcpy(&version, device, sizeof(version));
-        static const int bc[] = { VULKAN_BC1_RGBA_UNORM, VULKAN_BC3_UNORM, VULKAN_BC4_UNORM, VULKAN_BC5_UNORM },
-                         etc2[] = { VULKAN_ETC2_RGBA8_UNORM }, eac[] = { VULKAN_EAC_R11_UNORM, VULKAN_EAC_RG11_UNORM },
-                         astc[] = { VULKAN_ASTC_4X4_UNORM };
-        printf(FORMATS, VULKAN_MAJOR(version), VULKAN_MINOR(version), (const char *)device + DEVICE_NAME_OFFSET,
-               samples(format, physical, bc, 4), samples(format, physical, etc2, 1), samples(format, physical, eac, 2),
-               samples(format, physical, astc, 1));
+        VkPhysicalDeviceProperties device;
+        properties(physical, &device);
+        static const VkFormat bc[] = { VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC3_UNORM_BLOCK,
+                                       VK_FORMAT_BC4_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK },
+                              etc2[] = { VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK },
+                              eac[] = { VK_FORMAT_EAC_R11_UNORM_BLOCK, VK_FORMAT_EAC_R11G11_UNORM_BLOCK },
+                              astc[] = { VK_FORMAT_ASTC_4x4_UNORM_BLOCK };
+        printf(FORMATS, VK_API_VERSION_MAJOR(device.apiVersion), VK_API_VERSION_MINOR(device.apiVersion),
+               device.deviceName, samples(format, physical, bc, 4), samples(format, physical, etc2, 1),
+               samples(format, physical, eac, 2), samples(format, physical, astc, 1));
     }
     if (destroy) destroy(instance, NULL);
 }
