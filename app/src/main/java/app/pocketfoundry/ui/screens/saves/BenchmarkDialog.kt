@@ -1,7 +1,5 @@
 package app.pocketfoundry.ui.screens.saves
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Build
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.Benchmark
@@ -16,6 +14,7 @@ import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.Progress
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
+import app.pocketfoundry.ui.kit.copy
 import app.pocketfoundry.ui.kit.heading
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.shown
@@ -37,12 +36,7 @@ class BenchmarkDialog(private val launcher: LauncherActivity) {
             add(runs)
             add(clocks)
         }
-        val copy = button(launcher, "Copy") {
-            copyText?.let { text ->
-                launcher.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("Pocket Foundry benchmark", text))
-            }
-        }
+        val copy = button(launcher, "Copy") { copyText?.let { launcher.copy("Pocket Foundry benchmark", it) } }
         copy.isEnabled = false
         launcher.host.show("Benchmark: ${save.nameWithoutExtension}", WIDTH, "Close", copy,
                            onDismiss = { stopped.set(true) }) {

@@ -1,6 +1,8 @@
 package app.pocketfoundry.ui.kit
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -73,6 +75,9 @@ fun View.padForCutout() = setOnApplyWindowInsetsListener { view, insets ->
     view.setPadding(cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0, cutout?.safeInsetRight ?: 0, cutout?.safeInsetBottom ?: 0)
     insets
 }
+
+fun Context.copy(label: String, text: String) =
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
 
 fun ComponentActivity.onBack(handled: () -> Boolean) {
     onBackPressedDispatcher.addCallback(this) {

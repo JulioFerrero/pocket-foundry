@@ -1,13 +1,9 @@
 package app.pocketfoundry.ui.screens.launcher
 
-import androidx.core.net.toUri
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -19,46 +15,39 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import app.pocketfoundry.core.system.Paths
-import app.pocketfoundry.core.system.background
-import app.pocketfoundry.core.system.Settings
-import app.pocketfoundry.core.system.TAG
-import app.pocketfoundry.core.controller.gamepads
-import app.pocketfoundry.core.drivers.DriverCheck
-import app.pocketfoundry.core.drivers.DriverRecords
-import app.pocketfoundry.core.drivers.Catalog
+import androidx.core.net.toUri
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
-import app.pocketfoundry.core.drivers.SpeedTest
 import app.pocketfoundry.core.game.GameEnding
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.Phone
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.logs.ScreenLog
-import app.pocketfoundry.core.runtime.Runtime
+import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.REPOSITORY
-import app.pocketfoundry.core.system.appVersion
+import app.pocketfoundry.core.system.TAG
+import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.mainHandler
-import app.pocketfoundry.ui.kit.link
 import app.pocketfoundry.ui.kit.DialogHost
-import app.pocketfoundry.ui.kit.Tone
-import app.pocketfoundry.ui.kit.button
-import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.FButton
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.add
+import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.buttonBar
+import app.pocketfoundry.ui.kit.copy
 import app.pocketfoundry.ui.kit.dpi
-import app.pocketfoundry.ui.kit.pad
-import app.pocketfoundry.ui.kit.panel
-import app.pocketfoundry.ui.kit.padForCutout
+import app.pocketfoundry.ui.kit.label
+import app.pocketfoundry.ui.kit.link
 import app.pocketfoundry.ui.kit.onBack
+import app.pocketfoundry.ui.kit.pad
+import app.pocketfoundry.ui.kit.padForCutout
+import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.textField
-import java.io.File
 import kotlin.concurrent.thread
 
 class LogActivity : FullScreenActivity() {
@@ -74,6 +63,7 @@ class LogActivity : FullScreenActivity() {
         }
     }
     private val scroll by lazy { ScrollView(this).apply { addView(text) } }
+    private val phone by lazy { Reports.phone(this) }
     private var shown = ""
     private var reading = false
     private val refresh: Runnable = Runnable {
@@ -83,17 +73,16 @@ class LogActivity : FullScreenActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val copy = FButton(this, "Copy", size = 15f).apply { minWidth = dpi(110) }
+        lateinit var copy: FButton
         val copied = Runnable { copy.text = "Copy" }
-        copy.setOnClickListener {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pocket Foundry logs", shown))
+        copy = button(this, "Copy", size = 15f) {
+            copy(LOGS_COPIED, shown)
             toLogcat(shown)
             copy.text = "Copied"
             mainHandler.removeCallbacks(copied)
             mainHandler.postDelayed(copied, 2000)
-        }
-        val report = FButton(this, "Report", size = 15f).apply { minWidth = dpi(110) }
-        report.setOnClickListener { report() }
+        }.apply { minWidth = dpi(110) }
+        val report = button(this, "Report", size = 15f, onClick = ::report).apply { minWidth = dpi(110) }
         val panel = panel(this, "Logs") {
             add(stack(context, Frame.DEEP) { add(scroll, MATCH, MATCH) }, height = 0, weight = 1f)
             add(buttonBar(context, "Back", ::finish, report, copy))
@@ -141,19 +130,16 @@ class LogActivity : FullScreenActivity() {
             val head = phone
             val comment = what.text.toString().trim()
             val reply = contact.text.toString().trim()
-            thread {
-                val sent = runCatching { Reports.send(this, driver, gpu, ending, comment, reply, head + whole()) }
-                mainHandler.post {
-                    sent.onSuccess { id ->
-                        host.close()
-                        host.show("Report sent", 420, "Close") {
-                            add(label(context, "It's number ${id.take(8)}. If you also open an issue on GitHub, " +
-                                               "mention it there.", 15f))
-                        }
-                    }.onFailure {
-                        status.text = "Couldn't send it: ${it.message}. Check the connection and try again."
-                        send.isEnabled = true
+            background("report", { Reports.send(this, driver, gpu, ending, comment, reply, head + Reports.whole(paths)) }) { sent ->
+                sent.onSuccess { id ->
+                    host.close()
+                    host.show("Report sent", 420, "Close") {
+                        add(label(context, "It's number ${id.take(8)}. If you also open an issue on GitHub, " +
+                                           "mention it there.", 15f))
                     }
+                }.onFailure {
+                    status.text = "Couldn't send it: ${it.message}. Check the connection and try again."
+                    send.isEnabled = true
                 }
             }
         }
@@ -169,7 +155,7 @@ class LogActivity : FullScreenActivity() {
 
     private fun reportOnGitHub() {
         load()
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pocket Foundry logs", shown))
+        copy(LOGS_COPIED, shown)
         val phone = Phone.label
         val what = lastGame
         val url = "https://github.com/$REPOSITORY/issues/new".toUri().buildUpon()
@@ -197,52 +183,10 @@ class LogActivity : FullScreenActivity() {
         mainHandler.removeCallbacks(refresh)
     }
 
-    private val phone by lazy {
-        // PanVK builds all report the same Mesa version.
-        val played = ScreenLog.driver ?: Drivers.chosen(this)
-        val driver = Drivers.find(this, played)?.let { "${it.name} (${Drivers.version(this, it)})" }
-        val facts = listOfNotNull(Phone.label, "Android ${Build.VERSION.RELEASE}",
-                                  Gpu.renderer ?: "GPU unknown", driver, "Pocket Foundry ${appVersion()}")
-        val pads = gamepads(this).joinToString(", ") { it.name + if (it.isExternal) "" else " (built in)" }
-        val options = DriverRecords.options(this, played)
-        val checks = Drivers.all(this).sortedBy { it.id != played }.mapNotNull { driver ->
-            DriverCheck.kept(this, driver.id)?.let { "Driver check, ${driver.name}: ${it.summary}\n" }
-        }
-        val speed = DriverCheck.kept(this, played)?.speed.orEmpty()
-        val formats = Gpu.textureFormats.joinToString(", ").ifEmpty { "none" }
-        val settings = Settings(this)
-        fun onOff(on: Boolean) = if (on) "on" else "off"
-        val chosen = listOf("${settings.frameRate} FPS", "sprites ${settings.spriteQuality.id}",
-                            "graphics " + if (settings.lightGraphics) "light" else "full",
-                            "overlay " + settings.overlayStyle.let { style ->
-                                if (style == Settings.Overlay.OFF) style.id
-                                else "${style.id}: " + settings.overlayStats.joinToString(" ") { it.label }
-                            },
-                            "pause in background ${onOff(settings.pauseInBackground)}",
-                            "detailed logs ${onOff(settings.detailedLogs)}",
-                            "fast start ${onOff(settings.fastStart)}",
-                            "fast cores kept awake ${onOff(settings.keepCoresAwake)}")
-        "── phone ──\n" + facts.joinToString(" · ") + "\n" +
-            (lastGame?.let { "Last game: $it\n" } ?: "") +
-            "Settings: ${chosen.joinToString(" · ")}\n" +
-            (if (pads.isNotEmpty()) "Controllers: $pads\n" else "") +
-            (if (options.isNotEmpty()) "Driver options: $options\n" else "") +
-            "GPU's compressed textures: $formats\n" +
-            (Runtime.misplaced(this)?.let { "Runtime: $it\n" } ?: "") +
-            checks.joinToString("") +
-            (if (speed.isNotEmpty()) "Speed test: ${SpeedTest.summary(speed)}\n" else "") +
-            "Driver list: ${Catalog.status ?: "not fetched yet"}\n"
-    }
-
     private fun load() {
         if (reading) return
         reading = true
-        background("logs", {
-            phone + LOGS.joinToString("\n") { excerpt ->
-                val file = excerpt.log(paths)
-                "── ${file.name} ──\n" + excerpt.of(file)
-            }
-        }) { result ->
+        background("logs", { phone + Reports.excerpts(paths) }) { result ->
             reading = false
             val raw = result.getOrNull()
             if (raw == null || raw == shown || isDestroyed) return@background
@@ -261,63 +205,6 @@ class LogActivity : FullScreenActivity() {
         text.lines().flatMap { it.chunked(LOGCAT_PIECE).ifEmpty { listOf("") } }.forEachIndexed { i, line ->
             if (i > 0 && i % LOGCAT_BURST == 0) Thread.sleep(LOGCAT_PAUSE_MS)
             Log.i(TAG, line)
-        }
-    }
-
-    /**
-     * The clipboard and a GitHub issue hold far less, but a driver's first error can be anywhere in a log (28,000
-     * lines on a Pixel 10, #65).
-     */
-    private fun whole(): String = LOGS.joinToString("\n") { excerpt ->
-        val file = excerpt.log(paths)
-        "── ${file.name} ──\n" + Excerpt.whole(file)
-    }
-
-    private class Excerpt(val log: (Paths) -> File, val last: Int, val first: Int = 0) {
-        private var readStamp: Pair<Long, Long>? = null
-        private var excerpt = ""
-
-        @Synchronized
-        fun of(file: File): String {
-            empty(file)?.let {
-                readStamp = null
-                return it
-            }
-            val stamp = file.length() to file.lastModified()
-            if (stamp != readStamp) {
-                excerpt = read(file)
-                readStamp = stamp
-            }
-            return excerpt
-        }
-
-        private fun read(file: File): String {
-            val head = ArrayList<String>(first)
-            val tail = ArrayDeque<String>(last + 1)
-            var count = 0
-            file.useLines { lines ->
-                for (line in lines) {
-                    count++
-                    if (head.size < first) head += line
-                    else {
-                        tail.addLast(line)
-                        if (tail.size > last) tail.removeFirst()
-                    }
-                }
-            }
-            val between = count - head.size - tail.size
-            val marker = if (between > 0) listOf("… $between lines: Report sends them all …") else emptyList()
-            return (head + marker + tail).joinToString("\n")
-        }
-
-        companion object {
-            fun whole(file: File): String = empty(file) ?: file.readText().trimEnd()
-
-            fun empty(file: File): String? = when {
-                !file.exists() -> "(none yet)"
-                file.length() == 0L -> "(empty)"
-                else -> null
-            }
         }
     }
 
@@ -346,13 +233,10 @@ class LogActivity : FullScreenActivity() {
 
     companion object {
         const val REPORT = "report"
+        private const val LOGS_COPIED = "Pocket Foundry logs"
         private const val LOGCAT_PIECE = 3000
         private const val LOGCAT_BURST = 100
         private const val LOGCAT_PAUSE_MS = 250L
-        /** Factorio's first lines say what it runs on, and a log full of errors can push them out. */
-        private val LOGS = listOf(Excerpt(Paths::gameLog, last = 340, first = 60), Excerpt(Paths::wmLog, 20),
-                                  Excerpt(Paths::screenLog, 120), Excerpt(Paths::x11Log, 120),
-                                  Excerpt(Paths::driverCheckLog, 40))
         /** libhybris's linker looks for a library in one of Android's namespaces before the one that has it. */
         private val LOOKUP = Regex("""library "[^"]+" not found""")
         private val TEXT = Color.rgb(0xD5, 0xD9, 0xE0)
