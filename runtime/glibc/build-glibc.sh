@@ -14,7 +14,7 @@ cd "$SRC"
 for p in "$PATCHES"/*.patch; do
     sed -e "s#@TERMUX_PREFIX@/bin/sh#/system/bin/sh#g" \
         -e "s#@TERMUX_PREFIX_CLASSICAL@#$PREFIX#g" \
-        -e "s#@TERMUX_PREFIX@#$PREFIX#g" "$p" | apply_patches /dev/stdin
+        -e "s#@TERMUX_PREFIX@#$PREFIX#g" "$p" | FUZZ=2 apply_patches /dev/stdin
 done
 apply_patches "$RUNTIME/glibc/patches"
 

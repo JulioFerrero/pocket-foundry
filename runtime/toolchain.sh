@@ -9,8 +9,8 @@ unpack() {
 }
 CMAKE_CROSS="-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64
              -DCMAKE_C_COMPILER=$CC -DCMAKE_CXX_COMPILER=$CXX -DPKG_CONFIG_EXECUTABLE=$PKG_CONFIG"
-# A hunk applied with fuzz can land on lines it wasn't written for, and glibc's disable-clone3.patch only applies with
-# fuzz.
+# A hunk applied with fuzz can land on lines it wasn't written for: our patches apply exactly, and only Termux's glibc
+# patches get patch's usual fuzz (FUZZ=2), as disable-clone3.patch needs it.
 apply_patches() {
     local p q
     for p in "$@"; do
@@ -20,7 +20,7 @@ apply_patches() {
                 apply_patches "$q"
             done
         else
-            patch -p1 --forward < "$p"
+            patch -p1 --forward --fuzz="${FUZZ:-0}" < "$p"
         fi
     done
 }
