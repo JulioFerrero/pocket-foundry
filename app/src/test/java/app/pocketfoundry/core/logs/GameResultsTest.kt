@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.logs
 
 import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.logs.GameResults.Kept
 import app.pocketfoundry.core.logs.GameResults.Outcome
 import app.pocketfoundry.core.system.Settings.SpriteQuality
@@ -50,5 +51,17 @@ class GameResultsTest {
         assertEquals(true, sent.keepCoresAwake)
         // A game the app started before it kept them.
         assertEquals(SpriteQuality.MEDIUM, GameResults.setup(null) { next }.sprites)
+    }
+
+    private fun sample(frames: Long, seconds: Double) = FrameCounter.Sample(frames, (seconds * 1e9).toLong())
+
+    @Test fun `the rate is the frames drawn between two looks over the time between their swaps`() {
+        assertEquals(60f, FrameRateSampler.rate(sample(1000, 10.0), sample(1300, 15.0))!!, 0.001f)
+    }
+
+    @Test fun `no rate without a look before, or with nothing drawn since`() {
+        assertNull(FrameRateSampler.rate(null, sample(1000, 10.0)))
+        assertNull(FrameRateSampler.rate(sample(1000, 10.0), sample(1000, 15.0)))
+        assertNull(FrameRateSampler.rate(sample(1000, 10.0), sample(1300, 10.0)))
     }
 }
