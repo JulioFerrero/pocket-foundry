@@ -293,7 +293,7 @@ fun link(context: Context, text: CharSequence, url: String, size: Float = 14f) =
     setOnClickListener { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
 }
 
-fun withNote(text: CharSequence, note: CharSequence, color: Int = 0xFF3A3A3A.toInt(), sizeSp: Int = 13, gap: String = "  "): CharSequence =
+fun withNote(text: CharSequence, note: CharSequence, color: Int = Factorio.NOTE_ON_GREY, sizeSp: Int = 13, gap: String = "  "): CharSequence =
     SpannableStringBuilder(text).apply {
         val start = length
         append(gap).append(note)

@@ -79,7 +79,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
         list.clear()
         if (saves.isEmpty()) list.addNote("No saves yet. Import brings in saves from elsewhere.")
         for (save in saves) {
-            list.addRow(save, save.nameWithoutExtension, label(launcher, whenSavedShort(launcher, save), 13f, ROW_NOTE, 600))
+            list.addRow(save, save.nameWithoutExtension, label(launcher, whenSavedShort(launcher, save), 13f, Factorio.NOTE_ON_GREY, 600))
         }
         view(select?.takeIf { it in list } ?: saves.firstOrNull())
     }
@@ -137,7 +137,6 @@ class SavesDialog(private val launcher: LauncherActivity) {
         const val LIST_WIDTH = 320
         const val PANES_HEIGHT = 300
         const val ROW_PAD = 10
-        const val ROW_NOTE = 0xFF3A3A3A.toInt()
     }
 }
 

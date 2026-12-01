@@ -28,6 +28,7 @@ object Factorio {
     const val ERROR = 0xFFFF9B8F.toInt()
     const val BAR = 0xFFF1A240.toInt()
     const val BODY = 0xFF201810.toInt()
+    const val NOTE_ON_GREY = 0xFF3A3A3A.toInt()
 
     fun font(context: Context, weight: Int): Typeface = context.resources.getFont(when (weight) {
         700 -> R.font.titillium_web_bold
