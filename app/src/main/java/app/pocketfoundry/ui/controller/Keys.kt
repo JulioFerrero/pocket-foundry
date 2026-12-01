@@ -279,14 +279,14 @@ object Keys {
         val place = (def.places[set] ?: def.places[OWN_SETS].takeIf { set.startsWith(KeySets.OWN) })
             ?.takeIf { trackpad || def.kind !is Kind.Trackpad }
         Control(def.id, def.kind, place?.takeIf { it.drawer == null }?.x ?: NEW_X,
-                place?.takeIf { it.drawer == null }?.y ?: NEW_Y, def.size, glyph = null, label = def.label, name = def.name,
+                place?.takeIf { it.drawer == null }?.y ?: NEW_Y, def.size, label = def.label, name = def.name,
                 keyIcon = def.icon, defaultShown = place != null, defaultDrawer = place?.drawer,
                 defaultLatch = def.latch, defaultCodes = def.codes, defaultShows = def.shows,
                 defaultUnits = def.units)
     }
 
     fun own(id: String, codes: IntArray, units: Float = 1f, shows: String? = null) =
-        Control(id, Kind.Key, NEW_X, NEW_Y, KEY, glyph = null, name = KeyNames.label(codes),
+        Control(id, Kind.Key, NEW_X, NEW_Y, KEY, name = KeyNames.label(codes),
                 defaultCodes = codes, defaultShows = shows, defaultUnits = units, own = true)
 
     fun stickDirections(dx: Float, dy: Float, r: Float) = DpadDir.aim(dx, dy, r, STICK_DEAD_ZONE)

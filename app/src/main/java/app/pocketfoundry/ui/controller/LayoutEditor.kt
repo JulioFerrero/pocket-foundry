@@ -36,7 +36,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
     private val grab = PointF()
     private val counterBox = RectF()
     // The sprites follow a key's press by its object.
-    private val newKey = Control(NEW_KEY, Kind.ToolKey(Tool.ADD), 0f, 0f, Keys.KEY, glyph = null, label = "",
+    private val newKey = Control(NEW_KEY, Kind.ToolKey(Tool.ADD), 0f, 0f, Keys.KEY, label = "",
                                  name = "New key", keyIcon = KeyIcon.PLUS)
     private val setKeys = HashMap<String, Control>()
     private val chips = ArrayList<RectF>()
@@ -225,7 +225,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
         if (!layout.keysMode) return missing
         return listOf(newKey) + missing + layout.setKeys.filter { it != layout.set }.map { set ->
             setKeys.getOrPut(set) {
-                Control(SHOWS + set, Kind.Key, 0f, 0f, Keys.KEY, glyph = null, name = "", defaultShows = set,
+                Control(SHOWS + set, Kind.Key, 0f, 0f, Keys.KEY, name = "", defaultShows = set,
                         defaultUnits = SET_KEY_UNITS)
             }
         }

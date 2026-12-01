@@ -244,8 +244,8 @@ class ControllerView(activity: Activity, private val input: Input, private val c
         val now = SystemClock.uptimeMillis()
         var moving = false
         if (controlsShown) {
-            if (drawShownControls(canvas, sheet, now)) moving = true
-            if (painter.drawDrawer(canvas, sheet, editor.selected, now) == Drawn.MOVING) moving = true
+            if (drawShownControls(canvas, now)) moving = true
+            if (painter.drawDrawer(canvas, editor.selected, now) == Drawn.MOVING) moving = true
         }
         if (editor.active) editor.drawSets(canvas)
         if (editor.counterSelected) drawCounterSelection(canvas)
@@ -262,23 +262,23 @@ class ControllerView(activity: Activity, private val input: Input, private val c
     }
 
     // The view's own alpha would fade the editor's and the drawer's panels too.
-    private fun drawShownControls(canvas: Canvas, sheet: GuiSheet?, now: Long): Boolean {
+    private fun drawShownControls(canvas: Canvas, now: Long): Boolean {
         val opacity = if (editor.active) maxOf(layout.opacity, EDITING_OPACITY) else layout.opacity
-        if (opacity >= 1f) return drawControls(canvas, sheet, now) { true }
+        if (opacity >= 1f) return drawControls(canvas, now) { true }
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt())
-        val fadedMoving = drawControls(canvas, sheet, now) { it.kind !is Kind.Drawer }
+        val fadedMoving = drawControls(canvas, now) { it.kind !is Kind.Drawer }
         canvas.restoreToCount(layer)
-        val drawersMoving = drawControls(canvas, sheet, now) { it.kind is Kind.Drawer }
+        val drawersMoving = drawControls(canvas, now) { it.kind is Kind.Drawer }
         return fadedMoving || drawersMoving
     }
 
-    private inline fun drawControls(canvas: Canvas, sheet: GuiSheet?, now: Long, which: (Control) -> Boolean): Boolean {
+    private inline fun drawControls(canvas: Canvas, now: Long, which: (Control) -> Boolean): Boolean {
         val controls = layout.shownControls
         var moving = false
         // An iterator would be allocated every frame.
         for (i in controls.indices) {
             val c = controls[i]
-            if (which(c) && painter.draw(canvas, sheet, c, c === editor.selected, now) == Drawn.MOVING) moving = true
+            if (which(c) && painter.draw(canvas, c, c === editor.selected, now) == Drawn.MOVING) moving = true
         }
         return moving
     }

@@ -34,7 +34,6 @@ class Control(
     val defaultX: Float,
     val defaultY: Float,
     val size: Float,
-    glyph: String?,
     val pill: Boolean = false,
     val icon: Icon? = null,
     label: String = if (icon == null) id else "",
@@ -70,8 +69,6 @@ class Control(
         defaultX < 0.5f -> Anchor.LEFT
         else -> Anchor.RIGHT
     }
-    val idleGlyph = glyph?.replace("*", "color")
-    val pressedGlyph = glyph?.replace("*", "black")
 
     var shown = defaultShown
     var drawer = defaultDrawer
@@ -259,32 +256,30 @@ class Control(
 
 /** A later control is drawn on top and wins a touch. */
 fun defaultControls() = listOf(
-    Control("LS", Kind.Stick(PadAxis.LEFT_X, PadAxis.LEFT_Y), 0.10f, 0.70f, 0.28f, "joycon/*/L-stick", label = "L", name = "L stick"),
-    Control("DPAD", Kind.Dpad, 0.245f, 0.88f, 0.20f, glyph = null, label = "", name = "D-pad"),
-    Control("Y", Kind.Button(PadButton.NORTH), 0.885f, 0.635f, FACE, "joycon/*/Y"),
-    Control("A", Kind.Button(PadButton.SOUTH), 0.885f, 0.895f, FACE, "joycon/*/A"),
-    Control("X", Kind.Button(PadButton.WEST), 0.827f, 0.765f, FACE, "joycon/*/X"),
-    Control("B", Kind.Button(PadButton.EAST), 0.943f, 0.765f, FACE, "joycon/*/B"),
-    Control("LB", Kind.Button(PadButton.LEFT_SHOULDER), 0.075f, 0.42f, 0.10f, "xbox/*/LB", pill = true),
-    Control("LT", Kind.Trigger(PadAxis.LEFT_TRIGGER), 0.17f, 0.42f, 0.085f, "xbox/*/LT", pill = true),
-    Control("RB", Kind.Button(PadButton.RIGHT_SHOULDER), 0.83f, 0.42f, 0.085f, "xbox/*/RB", pill = true),
-    Control("RT", Kind.Trigger(PadAxis.RIGHT_TRIGGER), 0.925f, 0.42f, 0.10f, "xbox/*/RT", pill = true),
-    Control("VIEW", Kind.Button(PadButton.BACK), 0.5f - TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, "xbox/*/windows", icon = Icon.VIEW,
-            name = "Map"),
-    Control("MENU", Kind.Button(PadButton.START), 0.5f + TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, "steam-deck/*/menu",
-            icon = Icon.MENU, name = "Menu"),
-    Control(Keys.DRAWER, Kind.Drawer(columns = 3), 0.5f, TOP_ROW_Y, 0.085f, glyph = null, label = "", name = "More",
+    Control("LS", Kind.Stick(PadAxis.LEFT_X, PadAxis.LEFT_Y), 0.10f, 0.70f, 0.28f, label = "L", name = "L stick"),
+    Control("DPAD", Kind.Dpad, 0.245f, 0.88f, 0.20f, label = "", name = "D-pad"),
+    Control("Y", Kind.Button(PadButton.NORTH), 0.885f, 0.635f, FACE),
+    Control("A", Kind.Button(PadButton.SOUTH), 0.885f, 0.895f, FACE),
+    Control("X", Kind.Button(PadButton.WEST), 0.827f, 0.765f, FACE),
+    Control("B", Kind.Button(PadButton.EAST), 0.943f, 0.765f, FACE),
+    Control("LB", Kind.Button(PadButton.LEFT_SHOULDER), 0.075f, 0.42f, 0.10f, pill = true),
+    Control("LT", Kind.Trigger(PadAxis.LEFT_TRIGGER), 0.17f, 0.42f, 0.085f, pill = true),
+    Control("RB", Kind.Button(PadButton.RIGHT_SHOULDER), 0.83f, 0.42f, 0.085f, pill = true),
+    Control("RT", Kind.Trigger(PadAxis.RIGHT_TRIGGER), 0.925f, 0.42f, 0.10f, pill = true),
+    Control("VIEW", Kind.Button(PadButton.BACK), 0.5f - TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, icon = Icon.VIEW, name = "Map"),
+    Control("MENU", Kind.Button(PadButton.START), 0.5f + TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, icon = Icon.MENU, name = "Menu"),
+    Control(Keys.DRAWER, Kind.Drawer(columns = 3), 0.5f, TOP_ROW_Y, 0.085f, label = "", name = "More",
             keyIcon = KeyIcon.DOTS),
     tool("edit", Tool.ADJUST, "Edit controls", KeyIcon.EDIT),
     tool("keyboard", Tool.KEYBOARD, "Keyboard", KeyIcon.KEYBOARD),
     tool("hide", Tool.HIDE, "Hide controls", KeyIcon.HIDE),
-    Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.64f, 0.74f, 0.24f, "joycon/*/R-stick", label = "R", name = "R stick"),
-    Control("L3", Kind.Button(PadButton.LEFT_STICK), 0.215f, 0.56f, 0.085f, "joycon/*/L-stick-press"),
-    Control("R3", Kind.Button(PadButton.RIGHT_STICK), 0.785f, 0.56f, 0.085f, "joycon/*/R-stick-press"),
+    Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.64f, 0.74f, 0.24f, label = "R", name = "R stick"),
+    Control("L3", Kind.Button(PadButton.LEFT_STICK), 0.215f, 0.56f, 0.085f),
+    Control("R3", Kind.Button(PadButton.RIGHT_STICK), 0.785f, 0.56f, 0.085f),
 )
 
 private fun tool(id: String, tool: Tool, name: String, icon: KeyIcon) =
-    Control(id, Kind.ToolKey(tool), 0f, 0f, Keys.KEY, glyph = null, label = "", name = name, keyIcon = icon,
+    Control(id, Kind.ToolKey(tool), 0f, 0f, Keys.KEY, label = "", name = name, keyIcon = icon,
             defaultDrawer = Keys.DRAWER)
 
 fun editorScale(value: Float) = value.coerceIn(MIN_SCALE, MAX_SCALE)

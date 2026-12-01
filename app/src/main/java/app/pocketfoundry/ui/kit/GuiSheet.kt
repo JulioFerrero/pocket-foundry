@@ -100,15 +100,6 @@ class GuiSheet(dir: File) {
     // The game has no disabled slot.
     val slot = intArrayOf(0, 160, 0, 80).map { nine(it, 736, near = 40, far = 39) }
 
-    private val controller = File(dir, "icons/controller")
-    private val glyphs = HashMap<String, Bitmap?>()
-
-    fun glyph(path: String): Bitmap? {
-        // getOrPut would look for a missing glyph again on every draw.
-        if (path !in glyphs) glyphs[path] = largestMip(File(controller, "$path.png"), 40)
-        return glyphs[path]
-    }
-
     fun button(tone: Tone, state: Int) = buttons.getValue(tone)[state]
     fun arrow(tone: Tone, state: Int) = arrows.getValue(tone)[state]
 

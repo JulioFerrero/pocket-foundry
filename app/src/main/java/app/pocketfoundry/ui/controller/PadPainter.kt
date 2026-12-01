@@ -53,10 +53,10 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
 
     val sprites = SpritePainter(layout)
 
-    fun draw(canvas: Canvas, sheet: GuiSheet?, c: Control, selected: Boolean, now: Long): Drawn =
-        drawAt(canvas, sheet, c, layout.cx(c), layout.cy(c), layout.radius(c), selected, now)
+    fun draw(canvas: Canvas, c: Control, selected: Boolean, now: Long): Drawn =
+        drawAt(canvas, c, layout.cx(c), layout.cy(c), layout.radius(c), selected, now)
 
-    fun drawDrawer(canvas: Canvas, sheet: GuiSheet?, selected: Control?, now: Long): Drawn {
+    fun drawDrawer(canvas: Canvas, selected: Control?, now: Long): Drawn {
         if (layout.openDrawer == null) return Drawn.NONE
         val r = layout.drawerKeyRadius()
         if (!layout.keypad) glass.draw(canvas, layout.drawerPanel)
@@ -65,7 +65,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         for (i in drawerKeys.indices) {
             val c = drawerKeys[i]
             layout.drawerCentre(i, point)
-            if (drawAt(canvas, sheet, c, point.x, point.y, r, c === selected, now, units = 1f) == Drawn.MOVING) moving = true
+            if (drawAt(canvas, c, point.x, point.y, r, c === selected, now, units = 1f) == Drawn.MOVING) moving = true
             caption(canvas, c, point.x, point.y + r * 1.55f, r * 0.42f)
         }
         return if (moving) Drawn.MOVING else Drawn.STILL
@@ -83,7 +83,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
 
     fun offer(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, units: Float, now: Long) {
         if (c.kind.cap) {
-            drawAt(canvas, null, c, x, y, r, false, now, units)
+            drawAt(canvas, c, x, y, r, false, now, units)
             return
         }
         val drawn = sprites.plainCap(canvas, light = false, units = 1f, x = x, y = y, size = 2 * r)
@@ -122,11 +122,11 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         return note.measureText(words)
     }
 
-    private fun drawAt(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, selected: Boolean,
-                       now: Long, units: Float = c.units, held: Boolean = false): Drawn {
+    private fun drawAt(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, selected: Boolean, now: Long,
+                       units: Float = c.units, held: Boolean = false): Drawn {
         val pressed = layout.isDown(c, held)
         val drawn = if (c.kind.cap) drawCap(canvas, c, x, y, r, pressed, now, units)
-                    else drawControl(canvas, sheet, c, x, y, r, pressed, now)
+                    else drawControl(canvas, c, x, y, r, pressed, now)
         if (selected) drawSelection(canvas, c, x, y, r)
         return drawn
     }
@@ -155,16 +155,15 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         if (c.longPressMs > 0) clock(canvas, x - w, top, h, ink)
     }
 
-    private fun drawControl(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float,
-                            pressed: Boolean, now: Long): Drawn {
+    private fun drawControl(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean, now: Long): Drawn {
         val drawn = sprites.draw(canvas, c, x, y, r, box, now, pressed)
         if (drawn != Drawn.NONE) return drawn
         val kind = c.kind
         when {
             kind is Kind.Trackpad || box && kind.isRightStick -> drawTrackpadBox(canvas, x, y, r)
-            kind is Kind.Stick || kind is Kind.KeyStick -> drawStick(canvas, sheet, c, x, y, r, pressed)
-            kind is Kind.Dpad -> drawDpad(canvas, sheet, c, x, y, r)
-            else -> drawButton(canvas, sheet, c, x, y, r, pressed)
+            kind is Kind.Stick || kind is Kind.KeyStick -> drawStick(canvas, c, x, y, r, pressed)
+            kind is Kind.Dpad -> drawDpad(canvas, c, x, y, r)
+            else -> drawButton(canvas, c, x, y, r, pressed)
         }
         return Drawn.STILL
     }
@@ -172,7 +171,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     fun panel(canvas: Canvas, sheet: GuiSheet?, box: RectF, s: Float) {
         val pad = s * if (sheet != null) 0.18f else 0.1f
         rect.set(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad)
-        if (sheet != null) return sheet.frame.draw(canvas, rect, corner(), sprite)
+        if (sheet != null) return sheet.frame.draw(canvas, rect, context.dp(GuiSheet.CORNER), sprite)
         fill.color = Factorio.PANEL
         canvas.drawRoundRect(rect, pad * 0.6f, pad * 0.6f, fill)
         stroke.color = Factorio.FRAME
@@ -183,7 +182,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     fun toolKey(canvas: Canvas, sheet: GuiSheet?, box: RectF, held: Boolean, s: Float) {
         rect.set(box)
         rect.inset(s * 0.07f, s * 0.07f)
-        if (sheet != null) spriteSlot(canvas, sheet, held)
+        if (sheet != null) sheet.slot[if (held) GuiSheet.PRESSED else GuiSheet.IDLE].draw(canvas, rect, rect.height() / 2, sprite)
         else bevelSlot(held, rect.top, rect.bottom) { canvas.drawRoundRect(rect, s * 0.05f, s * 0.05f, it) }
     }
 
@@ -199,7 +198,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     fun preview(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, now: Long, units: Float = c.units,
-                held: Boolean = false): Drawn = drawAt(canvas, null, c, x, y, r, false, now, units, held)
+                held: Boolean = false): Drawn = drawAt(canvas, c, x, y, r, false, now, units, held)
 
     private fun led(canvas: Canvas, right: Float, top: Float, h: Float, lit: Boolean) {
         val w = h * 0.5f
@@ -266,29 +265,19 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         }
     }
 
-    private fun drawStick(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
+    private fun drawStick(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
         val active = pressed && !c.originX.isNaN()
         val wellX = if (active) c.originX else x
         val wellY = if (active) c.originY else y
         val knobX = if (active) c.knobX else x
         val knobY = if (active) c.knobY else y
         val knob = r * KNOB
-        if (sheet == null) {
-            shaded(wellShade, wellY - r, wellY + r, Factorio.FRAME, edge() * 1.6f) { canvas.drawCircle(wellX, wellY, r, it) }
-            bevelSlot(pressed, knobY - knob, knobY + knob) { canvas.drawCircle(knobX, knobY, knob, it) }
-            circled(canvas, c.label, knobX, knobY, knob, glyphColour(pressed))
-        } else {
-            // The slot sprite's bevel can't be cut round.
-            edgedCircle(canvas, wellX, wellY, r, Factorio.INSET_DARK)
-            edgedCircle(canvas, knobX, knobY, knob, if (pressed) SLOT_PRESSED else SLOT)
-            drawGlyph(canvas, sheet, c, pressed, knobX, knobY, knob * 0.62f)
-        }
+        shaded(wellShade, wellY - r, wellY + r, Factorio.FRAME, edge() * 1.6f) { canvas.drawCircle(wellX, wellY, r, it) }
+        bevelSlot(pressed, knobY - knob, knobY + knob) { canvas.drawCircle(knobX, knobY, knob, it) }
+        circled(canvas, c.label, knobX, knobY, knob, glyphColour(pressed))
     }
 
-    private fun drawDpad(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float) =
-        if (sheet != null) drawSpriteDpad(canvas, sheet, c, x, y, r) else drawPlainDpad(canvas, c, x, y, r)
-
-    private fun drawPlainDpad(canvas: Canvas, c: Control, x: Float, y: Float, r: Float) {
+    private fun drawDpad(canvas: Canvas, c: Control, x: Float, y: Float, r: Float) {
         val arm = r * ARM
         val corner = arm * 0.3f
         cross.reset()
@@ -307,10 +296,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         for (dir in DpadDir.ALL) arrow(canvas, dir, x, y, (r + arm) / 2, arm * 0.34f, glyphColour(c.dpad and dir.bit != 0))
     }
 
-    private fun drawButton(canvas: Canvas, sheet: GuiSheet?, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) =
-        if (sheet != null) drawSpriteButton(canvas, sheet, c, x, y, r, pressed) else drawPlainButton(canvas, c, x, y, r, pressed)
-
-    private fun drawPlainButton(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
+    private fun drawButton(canvas: Canvas, c: Control, x: Float, y: Float, r: Float, pressed: Boolean) {
         val colour = glyphColour(pressed)
         if (c.pill) {
             rect.set(x - 2 * r, y - r, x + 2 * r, y + r)
@@ -337,28 +323,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
                 val s = r * 0.28f
                 for (i in -1..1) canvas.drawLine(x - s, y + i * s * 0.65f, x + s, y + i * s * 0.65f, icon)
             }
-        }
-    }
-
-    private fun drawSpriteButton(canvas: Canvas, sheet: GuiSheet, c: Control, x: Float, y: Float, r: Float,
-                                 pressed: Boolean) {
-        rect.set(x - r, y - r, x + r, y + r)
-        if (c.pill) rect.inset(-r, 0f)
-        spriteSlot(canvas, sheet, pressed)
-        drawGlyph(canvas, sheet, c, pressed, x, y, r * if (c.pill) 0.78f else 0.6f)
-    }
-
-    private fun drawSpriteDpad(canvas: Canvas, sheet: GuiSheet, c: Control, x: Float, y: Float, r: Float) {
-        val arm = r * ARM
-        rect.set(x - arm, y - arm, x + arm, y + arm)
-        fill.color = Factorio.INSET_DARK
-        canvas.drawRect(rect, fill)
-        sheet.deepFrame.draw(canvas, rect, corner(), sprite)
-        for (dir in DpadDir.ALL) {
-            armRect(dir, x, y, arm, arm + edge() * 2, r)
-            val on = c.dpad and dir.bit != 0
-            spriteSlot(canvas, sheet, on)
-            arrow(canvas, dir, rect.centerX(), rect.centerY(), 0f, arm * 0.34f, glyphColour(on))
         }
     }
 
@@ -401,16 +365,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         stroke.strokeJoin = Paint.Join.MITER
     }
 
-    private fun drawGlyph(canvas: Canvas, sheet: GuiSheet, c: Control, pressed: Boolean, x: Float, y: Float, half: Float) {
-        val glyph = (if (pressed) c.pressedGlyph else c.idleGlyph)?.let { sheet.glyph(it) }
-        if (glyph == null) return letter(canvas, c.label, x, y, half * 1.3f, glyphColour(pressed))
-        rect.set(x - half, y - half, x + half, y + half)
-        canvas.drawBitmap(glyph, null, rect, sprite)
-    }
-
-    private fun spriteSlot(canvas: Canvas, sheet: GuiSheet, pressed: Boolean) =
-        sheet.slot[if (pressed) GuiSheet.PRESSED else GuiSheet.IDLE].draw(canvas, rect, minOf(rect.width(), rect.height()) / 2, sprite)
-
     private fun drawTrackpadBox(canvas: Canvas, x: Float, y: Float, r: Float) {
         rect.set(x - r * Kind.Trackpad.HALF_WIDTH, y - r, x + r * Kind.Trackpad.HALF_WIDTH, y + r)
         fill.color = Factorio.INSET_DARK
@@ -418,14 +372,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         stroke.color = EDGE
         stroke.strokeWidth = edge() * 1.6f
         canvas.drawRoundRect(rect, r * 0.22f, r * 0.22f, stroke)
-    }
-
-    private fun edgedCircle(canvas: Canvas, x: Float, y: Float, r: Float, colour: Int) {
-        fill.color = colour
-        canvas.drawCircle(x, y, r, fill)
-        stroke.color = EDGE
-        stroke.strokeWidth = edge()
-        canvas.drawCircle(x, y, r - edge() / 2, stroke)
     }
 
     private inline fun bevelSlot(pressed: Boolean, top: Float, bottom: Float, shape: (Paint) -> Unit) {
@@ -448,7 +394,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
 
     private fun edge() = layout.frame * 0.003f
     private fun px(n: Float) = n * layout.frame / 1440f
-    private fun corner() = context.dp(GuiSheet.CORNER)
     private fun glyphColour(pressed: Boolean) = if (pressed) INK else GLYPH
 
     private fun armRect(dir: DpadDir, x: Float, y: Float, arm: Float, near: Float, far: Float) = when (dir) {
@@ -508,8 +453,6 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
         const val INK = 0xFF1E1E1E.toInt()
         const val LIGHT = 0xFFE8E6E3.toInt()
         private const val EDGE = 0xFF090909.toInt()
-        private const val SLOT = 0xFF2D2D2D.toInt()
-        private const val SLOT_PRESSED = 0xFFDC7B00.toInt()
         private val BEVEL_IDLE = intArrayOf(0xFF6B6A6B.toInt(), 0xFF6B6A6B.toInt(), 0xFF474647.toInt(), 0xFF2B2A2B.toInt())
         private val BEVEL_PRESSED = intArrayOf(Tone.ORANGE.light, Tone.ORANGE.light, Tone.ORANGE.face, 0xFFC4802C.toInt())
         private val BEVEL_STOPS = floatArrayOf(0f, 0.06f, 0.09f, 1f)
