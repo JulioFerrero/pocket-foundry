@@ -39,15 +39,11 @@ class ControllerView(activity: Activity, private val input: Input, private val c
 
     val windowOpen get() = layout.set == KeySets.WINDOW
     val panelOpen get() = panels?.open == true
-    var onSetShown: ((String) -> Unit)?
-        get() = layout.onSwitch
-        set(value) { layout.onSwitch = value }
+    var onSetShown by layout::onSwitch
     var onKeyboard: () -> Unit = {}
     var onEditorDone: (() -> Unit)? = null
 
-    var keyOut: KeyOut?
-        get() = layout.keyOut
-        set(value) { layout.keyOut = value }
+    var keyOut by layout::keyOut
 
     val gestureOut = object : GestureOut {
         override fun sends(gesture: Gesture) = layout.gestures[gesture]
