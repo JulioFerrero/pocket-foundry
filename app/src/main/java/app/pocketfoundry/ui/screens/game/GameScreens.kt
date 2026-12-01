@@ -143,7 +143,7 @@ private class GameScreen(activity: MainActivity) {
                                                              temperature = { batteryTemperature(activity.applicationContext) }))
         .apply { keys = input == Input.KEYS }
     val view = ControllerView(activity, input, overlay) { overlay.sprites = it }
-    private val gestures = PointerGestures(activity, padMode = input == Input.PAD) {
+    private val gestures = PointerGestures(activity, input, view.gestureOut) {
         if (settings.vibration) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
     private val launcher = { toLauncher(activity) }
@@ -166,7 +166,6 @@ private class GameScreen(activity: MainActivity) {
                 else activity.lorieView.sendKeyEvent(0, code, down)
             }
             view.keyOut = keys
-            gestures.out = view.gestureOut
             // In a window filling the screen, a tooltip of what the cursor was on stays, and the overlay covers the
             // window's title.
             gestures.parkAfterTap = { view.windowOpen }

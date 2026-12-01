@@ -2,6 +2,7 @@ package app.pocketfoundry.ui.controller
 
 import android.os.SystemClock
 import android.view.ViewConfiguration
+import app.pocketfoundry.core.controller.Input
 import app.pocketfoundry.core.controller.PadAxis
 import app.pocketfoundry.core.controller.PadButton
 import app.pocketfoundry.core.controller.VirtualPad
@@ -18,7 +19,7 @@ import kotlin.math.pow
 import kotlin.math.sign
 
 /** In controller mode Factorio's mouse clicks only in menus. */
-class PointerGestures(activity: MainActivity, private val padMode: Boolean, private val onLongPress: () -> Unit) {
+class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, private val onLongPress: () -> Unit) {
     private val settings = Settings(activity)
     private val lorie = activity.lorieView
     /** Termux:X11 letterboxes the X screen in its view. */
@@ -33,12 +34,11 @@ class PointerGestures(activity: MainActivity, private val padMode: Boolean, priv
     private val location = IntArray(2)
     private val mapped = FloatArray(2)
 
-    private var target: GestureTarget = if (padMode) PadTarget() else MouseTarget()
-    var out: GestureOut? = null
-        set(value) {
-            field = value
-            if (!padMode) target = if (value != null) KeysTarget(value) else MouseTarget()
-        }
+    private val target = when (input) {
+        Input.PAD -> PadTarget()
+        Input.KEYS -> KeysTarget(out)
+        Input.KEYBOARD -> MouseTarget()
+    }
     /** While a window fills the screen, the cursor would keep the tooltip of what it was left on. */
     var parkAfterTap: (() -> Boolean)? = null
     private val park = Runnable {
