@@ -1,21 +1,23 @@
-apply plugin: 'com.android.application'
+plugins {
+    id 'com.android.application'
+}
 apply from: '../third_party/termux-x11/lorie/version.gradle'
 
 android {
     namespace = 'app.pocketfoundry'
-    compileSdk 36
+    compileSdk = 36
     ndkVersion = termuxX11NdkVersion
 
     defaultConfig {
-        applicationId 'dev.pocketfoundry'
-        minSdk 29
-        targetSdk 34
-        versionCode project.versionCode.toInteger()
-        versionName project.versionName
-        ndk { abiFilters 'arm64-v8a' }
+        applicationId = 'dev.pocketfoundry'
+        minSdk = 29
+        targetSdk = 34
+        versionCode = project.versionCode.toInteger()
+        versionName = project.versionName
+        ndk.abiFilters += 'arm64-v8a'
     }
 
-    externalNativeBuild.cmake.path 'src/main/cpp/CMakeLists.txt'
+    externalNativeBuild.cmake.path = file('src/main/cpp/CMakeLists.txt')
 
     // Extracted native libraries are the only files an app may exec on Android 10+.
     packaging.jniLibs.useLegacyPackaging = true
@@ -41,10 +43,10 @@ android {
         signing.withInputStream { key.load(it) }
         signingConfigs {
             pocketfoundry {
-                storeFile rootProject.file(key.storeFile)
-                storePassword key.storePassword
-                keyAlias key.keyAlias
-                keyPassword key.keyPassword
+                storeFile = rootProject.file(key.storeFile)
+                storePassword = key.storePassword
+                keyAlias = key.keyAlias
+                keyPassword = key.keyPassword
             }
         }
         buildTypes {
@@ -60,8 +62,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
