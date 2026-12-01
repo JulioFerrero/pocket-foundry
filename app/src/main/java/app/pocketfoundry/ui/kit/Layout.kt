@@ -18,6 +18,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.text.SpannableStringBuilder
+import android.text.InputType
 import android.text.TextUtils
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -25,6 +26,8 @@ import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -54,7 +57,7 @@ enum class Frame(val fill: Int, val sprites: (GuiSheet) -> NineSlice) {
     SHALLOW(Factorio.INSET_LIGHT, GuiSheet::shallowFrame),
 }
 
-const val FRAME_BORDER = 4
+private const val FRAME_BORDER = 4
 
 private class FramedDrawable(context: Context, private val frame: Frame) : PlainDrawable() {
     private val app = context.applicationContext
@@ -90,6 +93,8 @@ private class FramedDrawable(context: Context, private val frame: Frame) : Plain
         }
     }
 }
+
+private const val HINT = 0xFF8A8580.toInt()
 
 private fun Context.px(dp: Int) = if (dp > 0) dpi(dp) else dp
 
@@ -195,7 +200,7 @@ fun groove(context: Context) = View(context).apply {
     }
 }
 
-class BarView(context: Context) : View(context) {
+private class BarView(context: Context) : View(context) {
     var fraction = 0f
         set(value) { field = value.coerceIn(0f, 1f); invalidate() }
     private val paint = Paint()
@@ -247,6 +252,25 @@ fun label(context: Context, text: CharSequence = "", size: Float = 15f, color: I
         typeface = Factorio.font(context, weight)
         includeFontPadding = false
     }
+
+fun textField(context: Context, hint: CharSequence? = null, size: Float = 14f, lines: Int = 1) = EditText(context).apply {
+    this.hint = hint
+    textSize = size
+    setTextColor(Factorio.TEXT)
+    setHintTextColor(HINT)
+    background = null
+    pad(horizontal = 8, vertical = 6)
+    if (lines > 1) {
+        minLines = lines
+        gravity = Gravity.TOP or Gravity.START
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    } else {
+        isSingleLine = true
+        // Some phones type password fields on a secure keyboard that can't paste.
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+    imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+}
 
 fun heading(context: Context, text: CharSequence, size: Float = 22f) = label(context, text, size, Factorio.HEADING, 600)
 
