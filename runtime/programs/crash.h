@@ -10,8 +10,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
 #include <unistd.h>
+#if defined(__aarch64__) && defined(__linux__)
+#define CRASH_REGISTERS
+#include <ucontext.h>
+#endif
 
 #define CRASH_GIVE_UP_S 5
 #define CRASH_PATH_MOST 399
@@ -132,7 +135,7 @@ static void where(const char *what, uintptr_t address)
                 (unsigned long)(address - region.start + region.offset));
 }
 
-#if defined(__aarch64__)
+#ifdef CRASH_REGISTERS
 /* A crashed driver's registers may hold anything. */
 static int readable(uintptr_t address)
 {
@@ -204,7 +207,7 @@ static void crashed(int signal, siginfo_t *info, void *context)
     alarm(CRASH_GIVE_UP_S);
     crash_print("%s: crashed with signal %d, touching 0x%lx\n", crash_program, signal, (unsigned long)info->si_addr);
     crash_read_maps();
-#if defined(__aarch64__)
+#ifdef CRASH_REGISTERS
     const ucontext_t *state = context;
     where("in", state->uc_mcontext.pc);
     name("which is", state->uc_mcontext.pc);
