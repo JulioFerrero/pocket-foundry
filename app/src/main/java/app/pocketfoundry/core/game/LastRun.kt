@@ -47,7 +47,7 @@ object LastRun {
     }
 
     /** Some phones' cleaners kill the app after a game is swiped away. */
-    fun check(context: Context): Session.Ending? {
+    fun check(context: Context): GameEnding.Ending? {
         val prefs = Settings.prefs(context)
         val opened = prefs.getLong(OPENED, 0L).takeIf { it > 0 } ?: return null
         val driver = prefs.getString(DRIVER, null).orEmpty()
@@ -66,7 +66,7 @@ object LastRun {
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
                                (lowered?.let { " · the next game loads ${it.label} sprites on the same driver" } ?: ""))
         return ended?.let {
-            Session.Ending(driver, null, false, closedBy = lowered?.let { to -> GameEnding.spritesLowered(it, to) } ?: it,
+            GameEnding.Ending(driver, null, false, closedBy = lowered?.let { to -> GameEnding.spritesLowered(it, to) } ?: it,
                            closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
                            spritesLoweredTo = lowered)
         }

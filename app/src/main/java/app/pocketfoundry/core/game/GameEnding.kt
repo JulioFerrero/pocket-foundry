@@ -16,6 +16,13 @@ object GameEnding {
         STARTING("while starting"), SPRITES("loading sprites"), TEXTURES("loading textures"), PLAYING("in the game")
     }
 
+    class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean, val failure: Failure? = null,
+                 val stage: Stage? = null, val closedBy: String? = null, private val closedForMemory: Boolean = false,
+                 val gameError: String? = null, val spritesLoweredTo: SpriteQuality? = null) {
+        val spritesLowered get() = spritesLoweredTo != null
+        val outOfMemory get() = closedForMemory || failure == Failure.OUT_OF_MEMORY
+    }
+
     /**
      * A kill (SIGKILL) the app didn't send is Android's, short of memory. An exit code alone is Factorio's own answer
      * to a save or a mod, not the driver.
@@ -61,7 +68,7 @@ object GameEnding {
     class Played(val exit: Program.Exit, val quit: Boolean, val testing: Boolean, val windowOpened: Boolean,
                  val noWindow: Boolean, val deviceLost: Boolean)
 
-    class Verdict(val ending: Session.Ending, val outcome: Drivers.Outcome?)
+    class Verdict(val ending: Ending, val outcome: Drivers.Outcome?)
 
     fun verdict(driver: String, played: Played, sprites: SpriteQuality, log: () -> String): Verdict {
         val exit = played.exit
@@ -83,32 +90,32 @@ object GameEnding {
             else -> null
         }
         val gameError = if (read && failure == null) gameError(text) else null
-        val ending = Session.Ending(driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
+        val ending = Ending(driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
                                     spritesLoweredTo = lowered)
         return Verdict(ending, outcome)
     }
 
-    fun cause(ending: Session.Ending, driverName: String): String? = when {
+    fun cause(ending: Ending, driverName: String): String? = when {
         ending.failure != null -> sentence(driverName, ending.failure, ending.stage)
         ending.noWindow -> "$driverName didn't start."
         else -> null
     }
 
-    fun describe(ending: Session.Ending, driverName: String): String? {
+    fun describe(ending: Ending, driverName: String): String? {
         ending.closedBy?.let { return it }
         val cause = cause(ending, driverName)
             ?: return ending.gameError ?: ending.exit?.let { "Factorio stopped unexpectedly (${it.status})." }
         return ending.spritesLoweredTo?.let { spritesLowered(cause, it) } ?: cause
     }
 
-    internal fun advice(ending: Session.Ending, nextName: String?, alternative: () -> String?): String? = when {
+    internal fun advice(ending: Ending, nextName: String?, alternative: () -> String?): String? = when {
         ending.exit == null || ending.spritesLowered || ending.gameError != null -> null
         nextName != null -> "Next game: $nextName."
         ending.failure == null -> "See Logs."
         else -> alternative()?.let { "Try $it: Settings -> Driver." } ?: "See Logs."
     }
 
-    fun describe(context: Context, ending: Session.Ending, advise: Boolean = false): String? {
+    fun describe(context: Context, ending: Ending, advise: Boolean = false): String? {
         val described = describe(ending, Drivers.name(context, ending.driver)) ?: return null
         if (!advise) return described
         val next = Drivers.chosen(context)

@@ -145,7 +145,7 @@ class GameEndingTest {
     }
 
     @Test fun `what Android said when it closed the app is the whole story`() {
-        val closed = Session.Ending("turnip", null, false, closedBy = "The app crashed in the game.")
+        val closed = GameEnding.Ending("turnip", null, false, closedBy = "The app crashed in the game.")
         assertEquals("The app crashed in the game.", GameEnding.describe(closed, "Turnip"))
         assertNull(GameEnding.advice(closed, "PanVK") { "MobileGlues" })
     }

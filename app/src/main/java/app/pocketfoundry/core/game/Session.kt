@@ -41,14 +41,6 @@ import kotlin.concurrent.thread
 object Session {
     enum class State { STOPPED, RUNNING, PAUSED, QUITTING }
 
-    class Ending(val driver: String, val exit: Program.Exit?, val noWindow: Boolean,
-                 val failure: GameEnding.Failure? = null, val stage: GameEnding.Stage? = null,
-                 val closedBy: String? = null, private val closedForMemory: Boolean = false,
-                 val gameError: String? = null, val spritesLoweredTo: SpriteQuality? = null) {
-        val spritesLowered get() = spritesLoweredTo != null
-        val outOfMemory get() = closedForMemory || failure == GameEnding.Failure.OUT_OF_MEMORY
-    }
-
     private val TOOL_NAME = Regex("[a-z0-9-]+")
 
     /** A Galaxy A03s's ART, without its boot image, needs 6 s to reach the X server's main. */
@@ -75,7 +67,7 @@ object Session {
     @Volatile var input = Input.PAD
         private set
     val keyboard get() = input != Input.PAD
-    @Volatile var lastGame: Ending? = null
+    @Volatile var lastGame: GameEnding.Ending? = null
         private set
 
     private class Game(val program: Program, val driver: String, val testing: Boolean, val memory: MemoryWatch) {
