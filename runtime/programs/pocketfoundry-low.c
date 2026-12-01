@@ -166,20 +166,26 @@ struct texture {
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct texture* textures;
-static GLuint texture_room;
+static size_t texture_room;
 static long full_bytes, half_bytes;
 static int halved_count;
 
+static void* grow(void* array, size_t* room, GLuint id, size_t size) {
+    if (id < *room) return array;
+    size_t next = *room ? *room : 256;
+    while (next <= id) next *= 2;
+    void* grown = realloc(array, size * next);
+    if (!grown) return NULL;
+    memset((char*)grown + size * *room, 0, size * (next - *room));
+    *room = next;
+    return grown;
+}
+
 static struct texture* texture_of(GLuint id, int make) {
     if (id >= texture_room) {
-        if (!make) return NULL;
-        GLuint room = texture_room ? texture_room : 1024;
-        while (room <= id) room *= 2;
-        struct texture* grown = realloc(textures, sizeof *textures * room);
+        struct texture* grown = make ? grow(textures, &texture_room, id, sizeof *textures) : NULL;
         if (!grown) return NULL;
         textures = grown;
-        memset(textures + texture_room, 0, sizeof *textures * (room - texture_room));
-        texture_room = room;
     }
     return &textures[id];
 }
@@ -685,20 +691,9 @@ struct program {
 };
 
 static struct names* shader_samplers;
-static GLuint shader_room;
+static size_t shader_room;
 static struct program* programs;
-static GLuint program_room;
-
-static void* grow(void* array, GLuint* room, GLuint id, size_t size) {
-    if (id < *room) return array;
-    GLuint next = *room ? *room : 256;
-    while (next <= id) next *= 2;
-    void* grown = realloc(array, size * next);
-    if (!grown) return NULL;
-    memset((char*)grown + size * *room, 0, size * (next - *room));
-    *room = next;
-    return grown;
-}
+static size_t program_room;
 
 static void hook_glShaderSource(GLuint shader, GLsizei count, const GLchar* const* strings, const GLint* lengths) {
     struct text src = {0};
