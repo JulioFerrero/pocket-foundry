@@ -21,7 +21,7 @@ import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
 class ControllerView(activity: Activity, private val input: Input, private val counter: Movable,
-                     private val onSprites: (SpriteSet?) -> Unit = {}) : View(activity) {
+                     private val onSprites: (SpriteSet?) -> Unit) : View(activity) {
     private val layout = PadLayout(activity, keysMode = input == Input.KEYS)
     private val painter = PadPainter(activity, layout)
     private val toolbar = Toolbar(layout, painter) { editor.active }

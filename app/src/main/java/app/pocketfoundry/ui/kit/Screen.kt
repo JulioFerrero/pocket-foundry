@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
-import android.view.Display
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -41,9 +40,6 @@ fun Activity.immersive() {
         systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 }
-
-fun Activity.displayCompat(): Display? =
-    if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
 
 fun Activity.edgeToEdge() {
     if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)

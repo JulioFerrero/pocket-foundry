@@ -80,7 +80,7 @@ class KeysTest {
             assertEquals(set, listOf("mouse-left", "mouse-right", "mouse-middle"), mouse.map { it.id })
             assertTrue(set, mouse.none { it.shown })
         }
-        val picked = KeyNames.ROWS.flatMap { it.toList() }
+        val picked = KeyNames.KEYBOARD.flatten().map { it.first }
         assertTrue(listOf(KeyNames.MOUSE_LEFT, KeyNames.MOUSE_MIDDLE, KeyNames.MOUSE_RIGHT).all { it in picked })
         assertEquals(KeyNames.KEYBOARD[0].sumOf { it.second.toDouble() }, KeyNames.KEYBOARD.last().sumOf { it.second.toDouble() }, 0.001)
     }
@@ -193,7 +193,7 @@ class KeysTest {
     }
 
     @Test fun `the picker's keyboard names every key it offers`() {
-        val codes = KeyNames.ROWS.flatMap { it.toList() }
+        val codes = KeyNames.KEYBOARD.flatten().map { it.first }.filter { it != 0 }
         assertEquals(codes.size, codes.toSet().size)
         for (code in codes) assertTrue("$code", KeyNames.name(code) != "?")
     }

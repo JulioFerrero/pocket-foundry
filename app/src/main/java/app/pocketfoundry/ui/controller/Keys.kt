@@ -96,8 +96,6 @@ object KeyNames {
                KeyEvent.KEYCODE_DPAD_LEFT to 1f, KeyEvent.KEYCODE_DPAD_DOWN to 1f, KeyEvent.KEYCODE_DPAD_RIGHT to 1f),
     )
 
-    val ROWS: List<IntArray> = KEYBOARD.map { row -> row.map { it.first }.filter { it != 0 }.toIntArray() }
-
     private fun IntRange.fn() = map { (KeyEvent.KEYCODE_F1 + it - 1) to 1f }
     private fun String.keys() = map { (if (it.isDigit()) KeyEvent.KEYCODE_0 + (it - '0') else KeyEvent.KEYCODE_A + (it - 'A')) to 1f }
 

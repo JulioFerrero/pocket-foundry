@@ -15,9 +15,9 @@ class InputRouter(
     private val keyFirst: (KeyEvent) -> Boolean,
     private val motionFirst: (MotionEvent) -> Boolean,
     private val onBack: () -> Unit,
-    private val panelOpen: () -> Boolean = { false },
-    private val closePanel: () -> Unit = {},
-    private val onGameTouch: () -> Unit = {},
+    private val panelOpen: () -> Boolean,
+    private val closePanel: () -> Unit,
+    private val onGameTouch: () -> Unit,
 ) : Window.Callback by target {
 
     // A HashSet would allocate.

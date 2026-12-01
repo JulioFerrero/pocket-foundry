@@ -252,7 +252,6 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     }
 
     fun load() {
-        if (!keysMode) moveOldLayout()
         val saved = prefs.getString(savedKey, null)
         if (saved == null || saved == loaded) return
         loaded = saved
@@ -273,19 +272,6 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
             prefs.edit { putString("$savedKey-unreadable", saved) }
         }
         refreshShown()
-    }
-
-    private fun moveOldLayout() {
-        val old = prefs.getString(OLD_LAYOUT_KEY, null) ?: return
-        if (!prefs.contains(SavedLayout.PAD_LAYOUT)) try {
-            val json = JSONObject(old)
-            val carried = JSONObject().put("opacity", json.optDouble("opacity", DEFAULT_OPACITY.toDouble()))
-                .put("hidden", json.optBoolean("hidden", false)).put("controls", JSONObject())
-            prefs.edit { putString(SavedLayout.PAD_LAYOUT, carried.toString()) }
-        } catch (e: Exception) {
-            Log.w(TAG, "The old controller layout is unreadable: $old", e)
-        }
-        prefs.edit { remove(OLD_LAYOUT_KEY) }
     }
 
     fun save() {
@@ -311,7 +297,6 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     private companion object {
         const val OWN_KEY = "k"
-        const val OLD_LAYOUT_KEY = "layout-hybrid"
         const val DEFAULT_OPACITY = 0.8f
         val OPACITIES = floatArrayOf(0f, 0.1f, 0.35f, 0.55f, 0.8f, 1f)
         const val PILL_REACH_MORE = 0.2f

@@ -40,9 +40,6 @@ class SpriteSet internal constructor(internal val sprites: HashMap<String, Sprit
         if (sprite == null) load(name)
         return sprite
     }
-
-    @Deprecated("A missing sprite starts loading", ReplaceWith("getOrLoad(name)"))
-    operator fun get(name: String): Sprite? = getOrLoad(name)
 }
 
 private class Decoded(val toolbar: JSONObject?, val entries: JSONObject, val sprites: HashMap<String, Sprite>)
