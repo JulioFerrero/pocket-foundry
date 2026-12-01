@@ -1,13 +1,41 @@
 package app.pocketfoundry.core.saves
 
+import app.pocketfoundry.core.saves.GameFilesProvider.Companion.file
 import app.pocketfoundry.core.saves.GameFilesProvider.Companion.isPlainName
 import app.pocketfoundry.core.saves.GameFilesProvider.Companion.numberedName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.FileNotFoundException
+import java.nio.file.Files
 
 class GameFilesProviderTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val base by lazy { temp.newFolder("factorio").canonicalFile }
+
+    private fun refused(id: String) = assertThrows(id, FileNotFoundException::class.java) { file(base, id) }
+
+    @Test fun `a document is a file under the game's folder`() {
+        assertEquals(base, file(base, "/"))
+        assertEquals(File(base, "saves/base.zip"), file(base, "/saves/base.zip"))
+        assertEquals(File(base, "mods/player-data.json"), file(base, "/mods/player-data.json"))
+    }
+
+    @Test fun `nothing outside the game's folder, nor the login or a hidden file, is a document`() {
+        refused("/../files/debug.env")
+        refused("/saves/../../x")
+        refused("/player-data.json")
+        refused("/.hidden")
+        refused("/saves/.part")
+        Files.createSymbolicLink(File(base, "out").toPath(), temp.newFolder("outside").toPath())
+        refused("/out/x")
+    }
+
     @Test fun `the number goes before the extension`() {
         assertEquals("save (1).zip", numberedName("save.zip", 1, isDir = false))
         assertEquals("config (12).ini", numberedName("config.ini", 12, isDir = false))

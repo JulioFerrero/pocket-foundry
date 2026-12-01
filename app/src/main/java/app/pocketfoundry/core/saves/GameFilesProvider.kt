@@ -20,7 +20,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/** player-data.json holds the factorio.com login. */
 class GameFilesProvider : DocumentsProvider() {
     /** Files can't open a root that isn't a folder. */
     private val base by lazy { Paths(context!!).gameData.apply { mkdirs() }.canonicalFile }
@@ -44,7 +43,7 @@ class GameFilesProvider : DocumentsProvider() {
 
     override fun queryChildDocuments(parentId: String, projection: Array<String>?, sortOrder: String?): Cursor =
         MatrixCursor(projection ?: DOCUMENT_COLUMNS).apply {
-            file(parentId).listFiles()?.filterNot(::hidden)?.forEach { add(it) }
+            file(parentId).listFiles()?.filterNot { hidden(base, it) }?.forEach { add(it) }
             setNotificationUri(context!!.contentResolver, DocumentsContract.buildChildDocumentsUri(authority(context!!), parentId))
         }
 
@@ -61,7 +60,7 @@ class GameFilesProvider : DocumentsProvider() {
         val isDir = mimeType == Document.MIME_TYPE_DIR
         var file = File(parent, displayName)
         var n = 1
-        while (file.exists() || hidden(file)) file = File(parent, numberedName(displayName, n++, isDir))
+        while (file.exists() || hidden(base, file)) file = File(parent, numberedName(displayName, n++, isDir))
         val made = if (isDir) file.mkdir() else file.createNewFile()
         if (!made) throw IOException("Couldn't create $displayName")
         changed(parent)
@@ -77,7 +76,8 @@ class GameFilesProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = file(documentId)
         val renamed = File(file.parentFile, displayName)
-        if (file == base || !isPlainName(displayName) || renamed.exists() || hidden(renamed) || !file.renameTo(renamed)) {
+        if (file == base || !isPlainName(displayName) || renamed.exists() || hidden(base, renamed) ||
+            !file.renameTo(renamed)) {
             throw IOException("Couldn't rename ${file.name}")
         }
         changed(file.parentFile!!)
@@ -96,16 +96,9 @@ class GameFilesProvider : DocumentsProvider() {
             .add(Document.COLUMN_FLAGS, flags)
     }
 
-    private fun file(documentId: String): File {
-        val file = File(base, documentId).canonicalFile
-        if ((file != base && !file.path.startsWith(base.path + "/")) || hidden(file)) throw FileNotFoundException(documentId)
-        return file
-    }
+    private fun file(documentId: String) = file(base, documentId)
 
     private fun id(file: File) = "/" + file.relativeTo(base).path
-
-    private fun hidden(file: File) =
-        file.name.startsWith(".") || (file.parentFile == base && file.name == "player-data.json")
 
     private fun mime(file: File): String {
         if (file.isDirectory) return Document.MIME_TYPE_DIR
@@ -130,6 +123,19 @@ class GameFilesProvider : DocumentsProvider() {
                 }
                 .onFailure { Log.w(TAG, "No Files app for the game's folder", it) }
         }
+
+        /** A document id comes from the app asking, which may be any app. */
+        internal fun file(base: File, documentId: String): File {
+            val file = File(base, documentId).canonicalFile
+            if ((file != base && !file.path.startsWith(base.path + "/")) || hidden(base, file)) {
+                throw FileNotFoundException(documentId)
+            }
+            return file
+        }
+
+        /** player-data.json holds the factorio.com login. */
+        internal fun hidden(base: File, file: File) =
+            file.name.startsWith(".") || (file.parentFile == base && file.name == "player-data.json")
 
         internal fun isPlainName(name: String) = name.isNotEmpty() && name != "." && name != ".." && '/' !in name
 
