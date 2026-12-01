@@ -5,6 +5,7 @@ import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.CpuClocks
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 import java.io.IOException
 
@@ -45,8 +46,8 @@ object Benchmark {
         return Result(save.nameWithoutExtension, runs, clocks.groups())
     }
 
-    internal fun runs(log: File): List<Double> = runCatching { log.readText() }.getOrDefault("")
-        .let { text -> RUN.findAll(text).map { it.groupValues[2].toDouble() }.toList() }
+    internal fun runs(log: File): List<Double> =
+        RUN.findAll(log.readOrEmpty()).map { it.groupValues[2].toDouble() }.toList()
 
     private fun why(log: File): String {
         val lines = runCatching { log.readLines() }.getOrDefault(emptyList())

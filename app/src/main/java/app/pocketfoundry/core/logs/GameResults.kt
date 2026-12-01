@@ -18,9 +18,9 @@ import app.pocketfoundry.core.system.Settings.Consent
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.floats
+import app.pocketfoundry.core.system.readOrEmpty
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import kotlin.concurrent.thread
 
 object GameResults {
@@ -93,7 +93,7 @@ object GameResults {
         Settings.prefs(context).edit { remove(KEPT) }
         if (Settings(context).shareResults != Consent.ON) return
         // A next game, started straight away, writes over them.
-        val log = readOrEmpty(paths.gameLog)
+        val log = paths.gameLog.readOrEmpty()
         val logs = if (outcome.withLogs) logs(paths) else null
         val app = context.applicationContext
         thread(name = "pocketfoundry-game-results-send", isDaemon = true) {
@@ -118,7 +118,7 @@ object GameResults {
         if (Settings(context).shareResults != Consent.ON) return
         runCatching {
             val kept = Kept.fromJson(text)
-            val log = readOrEmpty(Paths(context).gameLog)
+            val log = Paths(context).gameLog.readOrEmpty()
             send(context, collect(context, kept.driver, Outcome.PLAYED, null, kept.drawn, log, kept.used), null)
         }.onFailure { Log.w(TAG, "Kept game results not sent", it) }
     }
@@ -196,8 +196,6 @@ object GameResults {
     private fun logs(paths: Paths) = listOf(paths.screenLog, paths.gameLog, paths.driverCheckLog).joinToString("\n") {
         "── ${it.name} ──\n" + runCatching { it.readText().trimEnd() }.getOrDefault("(none)")
     }
-
-    private fun readOrEmpty(file: File) = runCatching { file.readText() }.getOrDefault("")
 
     private const val ID = "resultsId"
     private const val WHY = "resultDriverWhy"

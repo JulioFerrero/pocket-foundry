@@ -9,6 +9,9 @@ import app.pocketfoundry.core.logs.GameResults.Outcome
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.Settings.Touch
+import app.pocketfoundry.core.system.jsonOrNull
+import app.pocketfoundry.core.system.objects
+import app.pocketfoundry.core.system.strings
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -79,7 +82,7 @@ internal class Played(
             if (sorted.isEmpty()) 0 else sorted[((sorted.size - 1) * share).roundToInt()].roundToInt()
 
         internal fun connectedWords(connected: JSONArray) = "Connected: " +
-            List(connected.length()) { connected.getJSONObject(it) }.joinToString(" · ") { d ->
+            connected.objects().joinToString(" · ") { d ->
                 d.optString("name") + ", " + d.optString("kinds") + if (d.optBoolean("external", true)) "" else ", built in"
             }
 
@@ -101,9 +104,9 @@ internal class Played(
 
         private fun setLines(key: String?, set: JSONObject): List<String> {
             val controls = set.optJSONArray(Snapshot.CONTROLS) ?: JSONArray()
-            val removed = set.optJSONArray(Snapshot.REMOVED)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+            val removed = set.optJSONArray(Snapshot.REMOVED)?.strings().orEmpty()
             return listOfNotNull(key?.let { "Set ${set.optString(Snapshot.TITLE, it)}:" }) +
-                List(controls.length()) { controls.getJSONObject(it) }.map(::buttonLine) +
+                controls.objects().map(::buttonLine) +
                 listOfNotNull(removed.takeIf { it.isNotEmpty() }?.let { "  removed: " + it.joinToString(", ") })
         }
 
@@ -150,7 +153,7 @@ internal class DriverChoice(val driver: String, val byPlayer: Boolean, val words
     fun toJson(): JSONObject = JSONObject().put("driver", driver).put("byPlayer", byPlayer).put("words", words)
 
     companion object {
-        fun fromJson(text: String): DriverChoice? = runCatching { JSONObject(text) }.getOrNull()?.let {
+        fun fromJson(text: String): DriverChoice? = jsonOrNull(text)?.let {
             DriverChoice(it.optString("driver"), it.optBoolean("byPlayer"), it.optString("words"))
         }
     }
@@ -163,7 +166,7 @@ internal class Setup(val resolution: String, val frameRate: Int, val sprites: Sp
         .put("sprites", sprites.id).put("lightGraphics", lightGraphics).put("keepCoresAwake", keepCoresAwake)
 
     companion object {
-        fun fromJson(text: String?): Setup? = text?.let { runCatching { JSONObject(it) }.getOrNull() }?.let {
+        fun fromJson(text: String?): Setup? = jsonOrNull(text)?.let {
             Setup(it.optString("resolution"), it.optInt("frameRate"),
                   Settings.choiceOf(it.optString("sprites"), SpriteQuality.HIGH), it.optBoolean("lightGraphics"),
                   it.optBoolean("keepCoresAwake"))
@@ -181,7 +184,7 @@ internal class Controls(val input: Input?, val mode: String, val touch: String, 
         fun of(input: Input, touch: Touch, connected: JSONArray) = Controls(input, modeWords(input), touch.id, connected)
 
         fun fromJson(text: String?): Controls {
-            val json = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+            val json = jsonOrNull(text) ?: JSONObject()
             return Controls(Input.entries.firstOrNull { it.name == json.optString("input") }, json.optString("mode"),
                             json.optString("touch"), json.optJSONArray("connected") ?: JSONArray())
         }

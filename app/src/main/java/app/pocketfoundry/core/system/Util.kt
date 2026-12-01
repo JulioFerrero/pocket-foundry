@@ -10,7 +10,10 @@ import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import kotlin.concurrent.thread
 
@@ -47,12 +50,19 @@ fun File.sha256(): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+fun File.readOrEmpty(): String = runCatching { readText() }.getOrDefault("")
+
+fun jsonOrNull(text: String?): JSONObject? = text?.let { runCatching { JSONObject(it) }.getOrNull() }
+
 fun JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
 fun JSONArray.strings() = List(length()) { getString(it) }
 fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 fun JSONArray.ints() = IntArray(length()) { getInt(it) }
 
 object Uris {
+    fun open(context: Context, uri: Uri): InputStream =
+        context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
+
     fun displayName(context: Context, uri: Uri): String? = query(context, uri, OpenableColumns.DISPLAY_NAME, Cursor::getString)
 
     /** Only document providers have it: others leave the column out, and some refuse a column they don't know. */

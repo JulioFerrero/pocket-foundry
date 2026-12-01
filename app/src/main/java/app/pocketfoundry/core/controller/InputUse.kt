@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import app.pocketfoundry.core.system.strings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -84,7 +85,7 @@ object InputUse {
         val parts = With.entries.mapNotNull { with ->
             used.optInt(with.key).takeIf { it > 0 }?.let { "${with.key.words()} $it" }
         }
-        val devices = used.optJSONArray("devices")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+        val devices = used.optJSONArray("devices")?.strings().orEmpty()
         return (parts.ifEmpty { listOf("nothing") } + devices.map { "with $it" }).joinToString(" · ")
     }
 

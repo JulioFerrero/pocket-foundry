@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.controller
 
 import android.content.Context
+import app.pocketfoundry.core.system.jsonOrNull
 import org.json.JSONObject
 
 object SavedLayout {
@@ -45,7 +46,6 @@ object SavedLayout {
             Input.KEYS -> SNAPSHOT_KEYS
             Input.KEYBOARD -> return null
         }
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null) ?: return null
-        return runCatching { JSONObject(saved) }.getOrNull()
+        return jsonOrNull(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null))
     }
 }

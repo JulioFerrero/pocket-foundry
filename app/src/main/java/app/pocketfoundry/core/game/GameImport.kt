@@ -35,8 +35,7 @@ object GameImport {
         val staging = paths.gameStaging
         staging.deleteRecursively()
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
-            ProgressInputStream(input, Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
+            ProgressInputStream(Uris.open(context, uri), Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
             refusal(paths, staging)?.let { throw IOException(it) }
             paths.game.deleteRecursively()
             if (!staging.renameTo(paths.game)) throw IOException("Couldn't move the game into place")

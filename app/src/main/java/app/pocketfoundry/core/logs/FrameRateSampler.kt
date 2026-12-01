@@ -2,6 +2,7 @@ package app.pocketfoundry.core.logs
 
 import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.readOrEmpty
 import kotlin.concurrent.thread
 
 internal class FrameRateSampler(private val paths: Paths) {
@@ -22,7 +23,7 @@ internal class FrameRateSampler(private val paths: Paths) {
     private fun waitForMap() {
         do {
             Thread.sleep(EVERY_MS)
-            val log = runCatching { paths.gameLog.readText() }.getOrDefault("")
+            val log = paths.gameLog.readOrEmpty()
         } while (MAP_LOADED.none { it in log })
     }
 

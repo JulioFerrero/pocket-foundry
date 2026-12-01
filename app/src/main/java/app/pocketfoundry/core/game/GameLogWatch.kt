@@ -3,6 +3,7 @@ package app.pocketfoundry.core.game
 import android.os.SystemClock
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.runtime.Program
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 import java.io.RandomAccessFile
 import kotlin.concurrent.thread
@@ -88,7 +89,7 @@ internal class GameLogWatch(private val startedAt: Long) {
 
     private fun waits(pid: Int): String = runCatching {
         File("/proc/$pid/task").listFiles().orEmpty()
-            .mapNotNull { task -> runCatching { File(task, "wchan").readText().trim() }.getOrNull() }
+            .map { task -> File(task, "wchan").readOrEmpty().trim() }
             .filter { it.isNotEmpty() && it != "0" }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
             .joinToString(", ") { "${it.key} ${it.value}" }
@@ -138,12 +139,12 @@ internal object CrashFrames {
 
     fun log(game: Program, log: File) {
         val deadline = SystemClock.elapsedRealtime() + WAIT_MS
-        var text = runCatching { log.readText() }.getOrDefault("")
+        var text = log.readOrEmpty()
         while (TRACE_DONE !in text && game.isAlive && SystemClock.elapsedRealtime() < deadline) {
             Thread.sleep(POLL_MS)
-            text = runCatching { log.readText() }.getOrDefault("")
+            text = log.readOrEmpty()
         }
-        val maps = runCatching { File("/proc/${game.pid}/maps").readText() }.getOrDefault("")
+        val maps = File("/proc/${game.pid}/maps").readOrEmpty()
         val frames = frames(text, maps)
         if (frames.isNotEmpty()) ScreenLog.add("Factorio crashed in: " + frames.joinToString(" · "))
     }

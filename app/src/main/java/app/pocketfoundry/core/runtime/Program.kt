@@ -4,6 +4,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -85,7 +86,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
             val me = android.os.Process.myPid().toString()
             val child = File("/proc").listFiles { f -> f.name.all(Char::isDigit) }?.firstOrNull { dir ->
                 val parent = runCatching { File(dir, "stat").readText().substringAfterLast(") ").split(' ')[1] }.getOrNull()
-                parent == me && runCatching { File(dir, "cmdline").readText() }.getOrDefault("").contains(needle)
+                parent == me && File(dir, "cmdline").readOrEmpty().contains(needle)
             }
             return child?.name?.toInt() ?: throw IOException("Can't find the process of $needle")
         }

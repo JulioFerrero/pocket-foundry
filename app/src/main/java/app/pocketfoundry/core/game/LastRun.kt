@@ -11,6 +11,7 @@ import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
+import app.pocketfoundry.core.system.readOrEmpty
 
 /**
  * Short of memory, Android's low-memory killer closes the app, the only process of the two it knows, and the game goes
@@ -57,7 +58,7 @@ object LastRun {
         val paths = Paths(context)
         val exit = lastExit(context, opened)
         val stage = if (launched) GameEnding.stage(paths.gameLog) else null
-        val memory = runCatching { paths.lastMemory.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+        val memory = paths.lastMemory.readOrEmpty().takeIf { it.isNotBlank() }
         val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
         val settings = Settings(context)
         val lowered = if (ended != null) lowerSprites(exit, stage, settings.spriteQuality) else null

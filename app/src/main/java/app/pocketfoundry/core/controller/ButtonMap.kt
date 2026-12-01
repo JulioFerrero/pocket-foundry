@@ -3,6 +3,7 @@ package app.pocketfoundry.core.controller
 import android.content.Context
 import android.view.KeyEvent
 import app.pocketfoundry.core.system.Settings
+import app.pocketfoundry.core.system.jsonOrNull
 import org.json.JSONObject
 
 enum class PadTarget(val title: String, val button: PadButton? = null, val trigger: PadAxis? = null,
@@ -69,7 +70,7 @@ class ButtonMap(private val read: () -> String, private val write: (String) -> U
         val now = read()
         if (now != raw) {
             raw = now
-            moves = runCatching { JSONObject(now) }.getOrDefault(JSONObject())
+            moves = jsonOrNull(now) ?: JSONObject()
         }
         return moves
     }

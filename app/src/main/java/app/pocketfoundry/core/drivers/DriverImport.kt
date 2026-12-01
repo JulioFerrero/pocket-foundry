@@ -152,8 +152,7 @@ object DriverImport {
         Runtime.prepare(context)
         return staged(paths) { staging ->
             val fileName = Uris.displayName(context, uri)
-            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't open the selected file")
-            val (icd, libraries) = BufferedInputStream(input).use { unpack(it, staging, fileName) }
+            val (icd, libraries) = BufferedInputStream(Uris.open(context, uri)).use { unpack(it, staging, fileName) }
             if (libraries.any { it.name == MOBILEGLUES } && libraries.any { it.name == MOBILEGLUES_SHIM })
                 return@staged keepMobileGlues(paths, libraries, fileName)
             val named = icd?.optString("library_path")?.substringAfterLast('/')

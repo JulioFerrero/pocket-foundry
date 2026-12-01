@@ -32,6 +32,7 @@ import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.mainHandler
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
@@ -329,9 +330,7 @@ object Session {
             val settings = Settings(context)
             val played = GameEnding.Played(exit, quit, game.testing, game.watch.windowOpened, noWindow,
                                            deviceLost = game.watch.stopped == Stop.LOST_GPU)
-            val verdict = GameEnding.verdict(game.driver, played, settings.spriteQuality) {
-                runCatching { paths.gameLog.readText() }.getOrDefault("")
-            }
+            val verdict = GameEnding.verdict(game.driver, played, settings.spriteQuality) { paths.gameLog.readOrEmpty() }
             val name = Drivers.name(context, game.driver)
             AutoChanges.around(context, { GameEnding.cause(verdict.ending, name) }) { react(context, verdict, settings) }
             lastGame = verdict.ending
