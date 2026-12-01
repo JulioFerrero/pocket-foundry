@@ -2,5 +2,7 @@ Vendored from https://github.com/termux-pacman/glibc-packages (gpkg/glibc)
 at commit c2b00b9e5c58d87f548b1793149d389f48bf9bc5, MIT (LICENSE.md). Patches apply to GNU glibc (LGPL-2.1+).
 glibc32.subpackage.sh dropped (32-bit only).
 sdt.h and sdt-config.h dropped (systemtap only, which our build leaves off).
+build.sh dropped: build-glibc.sh takes its steps for aarch64.
+locale-gen and locale.gen.txt dropped: nothing installs them, and assemble makes the one locale, C.UTF-8, itself.
 mprotect.c reads /proc/self/maps without the heap and copies the whole range, not a string's worth of it.
 android_passwd_group.c zeroes its name buffers and reads an all_ group name in place, not from uninitialized memory.

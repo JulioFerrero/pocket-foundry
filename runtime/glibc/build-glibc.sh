@@ -18,7 +18,7 @@ for p in "$PATCHES"/*.patch; do
 done
 apply_patches "$RUNTIME/glibc/patches"
 
-# As termux_step_pre_configure in termux-patches/build.sh, aarch64 only.
+# As termux_step_pre_configure in Termux's build.sh (termux-patches/SOURCE), aarch64 only.
 rm sysdeps/unix/sysv/linux/*/clone3.S
 cp "$PATCHES"/{shm{at,ctl,dt,get}.c,mprotect.c,syscall.c,fakesyscall*.h,fake_epoll_pwait2.c,setfs{u,g}id.c} \
     sysdeps/unix/sysv/linux/
@@ -28,7 +28,7 @@ bash "$PATCHES"/gen-android-ids.sh "${PREFIX%/usr}" nss/android_ids.h \
 cp "$PATCHES"/syslog.c misc/
 cp "$PATCHES"/shmem-android.* sysvipc/
 
-# Android's seccomp filter traps some syscalls. Copied from termux-patches/build.sh (the fakesyscall block).
+# Android's seccomp filter traps some syscalls. Copied from Termux's build.sh (the fakesyscall block).
 A=sysdeps/unix/sysv/linux/aarch64
 J="$PATCHES"/fakesyscall.json
 mv $A/syscall.S $A/syscallS.S
@@ -65,7 +65,7 @@ for i in /dev/stderr:/proc/self/fd/2 /dev/stdin:/proc/self/fd/0 /dev/stdout:/pro
 done
 sed -i "s/\"$VERSION\"/\"$VERSION-pocketfoundry\"/" version.h
 
-# As termux_step_configure in termux-patches/build.sh, without systemtap.
+# As termux_step_configure in Termux's build.sh, without systemtap.
 mkdir -p build && cd build
 {
     echo "slibdir=$PREFIX/lib"
