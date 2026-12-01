@@ -190,13 +190,11 @@ class DriversTest {
     }
 
     @Test fun `the CPU is for any GPU, like the phone's driver`() {
-        val cpu = Drivers.Driver("cpu", "CPU", Drivers.Origin.CATALOG, "", entry = entry("cpu", "cpu"))
+        val cpu = Drivers.Driver("cpu", "CPU", Drivers.Origin.CATALOG, entry = entry("cpu", "cpu"))
         assertTrue(Route.of(cpu).anyGpu)
         assertTrue(Drivers.fits(cpu))
-        assertFalse(Route.of(Drivers.Driver("turnip", "Turnip", Drivers.Origin.CATALOG, "",
-                                            entry = entry("turnip", "vulkan"))).anyGpu)
-        assertTrue(Route.of(Drivers.Driver("mobileglues", "MobileGlues", Drivers.Origin.CATALOG, "",
-                                           entry = entry("mobileglues", "gles"))).anyGpu)
+        assertFalse(Route.of(Drivers.fromCatalog(entry("turnip", "vulkan"))).anyGpu)
+        assertTrue(Route.of(Drivers.fromCatalog(entry("mobileglues", "gles"))).anyGpu)
     }
 
     @Test fun `the phone's driver keeps textures through its compat layer only`() {

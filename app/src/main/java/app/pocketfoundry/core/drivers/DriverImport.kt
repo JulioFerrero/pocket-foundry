@@ -66,7 +66,7 @@ object DriverImport {
         if (info.has(CATALOG)) return@mapNotNull null
         // "detail" is "Imported · <file>" in drivers imported before 0.8.18.
         Drivers.Driver(kept.folder.name, info.getString("name"), Drivers.Origin.IMPORTED,
-                       info.optString("file").ifEmpty { info.optString("detail").substringAfter(" · ") })
+                       file = info.optString("file").ifEmpty { info.optString("detail").substringAfter(" · ") })
     }
 
     fun downloaded(paths: Paths): List<Catalog.Entry> = kept(paths).mapNotNull { it.entry }
@@ -167,8 +167,8 @@ object DriverImport {
             val kind = KIND_NAMES[KIND_PATTERN.find(named ?: library.name)?.groupValues?.get(1)] ?: "Vulkan"
             val version = mesaVersion(library) ?: "unknown"
             val id = driverId(kind, version, library.sha256())
-            val driver = Drivers.Driver(id, "$kind $version", Drivers.Origin.IMPORTED, fileName ?: "driver")
-            keep(id, JSONObject().put("name", driver.name).put("file", driver.note), libraries, library, icd, paths)
+            val driver = Drivers.Driver(id, "$kind $version", Drivers.Origin.IMPORTED, file = fileName ?: "driver")
+            keep(id, JSONObject().put("name", driver.name).put("file", driver.file), libraries, library, icd, paths)
             driver
         }
     }
@@ -189,9 +189,7 @@ object DriverImport {
             .put("version", "imported").put("about", "MobileGlues imported from ${fileName ?: "a file"}.")
             .put("for", "Any GPU").put("file", JSONObject().put("url", "").put("sha256", "").put("size", 0))
         keep(id, JSONObject().put("name", entry.getString("name")).put(CATALOG, entry), libraries, null, null, paths)
-        val listed = Catalog.Entry(entry)
-        return Drivers.Driver(id, listed.name, Drivers.Origin.CATALOG, listed.version, listed.about, listed.forGpus,
-                              listed)
+        return Drivers.fromCatalog(Catalog.Entry(entry))
     }
 
     /** An archive's ICD manifest, and the libraries it held. */

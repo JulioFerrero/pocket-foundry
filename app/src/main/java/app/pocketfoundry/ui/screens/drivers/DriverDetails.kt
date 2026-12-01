@@ -223,7 +223,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
             }
             // MaliBridge's licence asks for this credit wherever the app shows credits.
             Drivers.isPhone(driver.id) -> byline.add(link(launcher, "Uses MaliBridge by ASEbrahim", MALIBRIDGE, 13f))
-            else -> byline.add(label(launcher, "Imported from ${driver.note}", 13f, Factorio.FAINT).capped(1))
+            else -> byline.add(label(launcher, "Imported from ${driver.file}", 13f, Factorio.FAINT).capped(1))
         }
     }
 

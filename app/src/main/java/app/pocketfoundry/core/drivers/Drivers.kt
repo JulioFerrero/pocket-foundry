@@ -15,8 +15,8 @@ import java.util.Locale
 object Drivers {
     enum class Origin { APP, CATALOG, IMPORTED }
 
-    class Driver(val id: String, val name: String, val origin: Origin, val note: String, val about: String = "",
-                 val forGpus: String = "", val entry: Catalog.Entry? = null)
+    class Driver(val id: String, val name: String, val origin: Origin, val about: String = "", val forGpus: String = "",
+                 val entry: Catalog.Entry? = null, val file: String = "")
 
     enum class Outcome { RAN, STOPPED, DIDNT_START, FAILED }
 
@@ -39,13 +39,13 @@ object Drivers {
     }
 
     private fun app() = listOf(
-        Driver(PHONE, "Phone's Vulkan", Origin.APP, "Android's own, through libhybris",
+        Driver(PHONE, "Phone's Vulkan", Origin.APP,
                "Zink on the Vulkan driver your phone already has, loaded through libhybris. The way in for Mali, " +
                "PowerVR and Xclipse.", "Any GPU"),
     )
 
-    private fun fromCatalog(entry: Catalog.Entry) =
-        Driver(entry.id, entry.name, Origin.CATALOG, entry.version, entry.about, entry.forGpus, entry)
+    internal fun fromCatalog(entry: Catalog.Entry) =
+        Driver(entry.id, entry.name, Origin.CATALOG, entry.about, entry.forGpus, entry)
 
     fun find(context: Context, id: String?) = all(context).firstOrNull { it.id == id }
 
@@ -54,7 +54,7 @@ object Drivers {
     fun version(context: Context, driver: Driver): String {
         val build = when (driver.origin) {
             Origin.APP -> Gpu.driverVersion?.let(::makersVersion) ?: "Android's own"
-            Origin.IMPORTED -> driver.note
+            Origin.IMPORTED -> driver.file
             Origin.CATALOG -> (DriverImport.downloaded(Paths(context), driver.id) ?: driver.entry)
                 ?.let { buildVersion(it.version, it.mesa, it.updated, LocalDate.now()) }.orEmpty()
         }
