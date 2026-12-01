@@ -14,10 +14,11 @@ import app.pocketfoundry.core.system.ResolutionScale
 import app.pocketfoundry.core.system.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-class SourceContractTest {
+class ContractTest {
     private val sdl = File("../runtime/sdl/pocketfoundry/SDL_pocketfoundry.c").readText()
     private val environment = Sdl.environment(Paths(File("/files"), File("/lib")))
 
@@ -129,5 +130,38 @@ class SourceContractTest {
     @Test fun `the smallest UI scale the app asks for is one our SDL takes`() {
         assertIn(File("../runtime/sdl/patches/0003-pocketfoundry-scale-below-one.patch").readText(),
                  "value >= ${ResolutionScale.MIN_UI_SCALE}f", "sdl 0003")
+    }
+
+    private val paths = Paths(File("/files"), File("/lib"))
+
+    @Test fun `every file the app reads is in the runtime`() {
+        val entries = runtimeEntries()
+        for (file in paths.shipped) {
+            val path = file.relativeTo(paths.files).path
+            assertTrue("$path isn't in the runtime", entries.any { it.removeSuffix("/") == path })
+        }
+    }
+
+    @Test fun `Mesa's library names its version`() {
+        assertTrue(runtimeEntries().any { it.startsWith("usr/lib/libgallium-") && it.endsWith(".so") })
+    }
+
+    @Test fun `the runtime says where it was built to be unpacked`() {
+        runtimeEntries()
+        assertTrue(File(APK, "assets/runtime.prefix").readText().trim().endsWith("/files/usr"))
+    }
+
+    private fun runtimeEntries(): List<String> {
+        assumeTrue("the runtime isn't built", RUNTIME.exists())
+        return entries
+    }
+
+    companion object {
+        private val APK = File("../runtime/out/apk")
+        private val RUNTIME = File(APK, "assets/runtime.tar.xz")
+        private val entries: List<String> by lazy {
+            val tar = ProcessBuilder("sh", "-c", "xz -dc '${RUNTIME.path}' | tar -t").redirectErrorStream(true).start()
+            tar.inputStream.bufferedReader().readLines().also { assertTrue("xz or tar failed", tar.waitFor() == 0) }
+        }
     }
 }
