@@ -99,6 +99,12 @@ class LayoutJsonTest {
         assertTrue(keys.titles.isEmpty())
     }
 
+    @Test fun `own keys doubled at every game start before 0_9_6 load once`() {
+        val keys = loadKeys(KEYS_DOUBLED)
+        assertEquals(listOf("k1"), keys.sets.getValue(KeySets.GAME).filter { it.own }.map { it.id })
+        assertEquals(tree(KEYS_DOUBLED_ONCE), tree(keys.save()))
+    }
+
     @Test fun `an untouched Mouse & keys layout saves no set`() {
         val keys = loadKeys(KEYS_UNTOUCHED)
         assertEquals(tree(KEYS_UNTOUCHED), tree(keys.save()))
@@ -226,6 +232,13 @@ class LayoutJsonTest {
 
         const val KEYS_BEFORE_OWN_SETS = """{"sets":{"game":{"controls":{"e":[0.699999988079071,0.6000000238418579,""" +
             """1.2000000476837158]},"removed":["m"]}},"opacity":1,"hidden":false}"""
+
+        const val KEYS_DOUBLED = """{"sets":{"game":{"own":[{"id":"k1","codes":[35],"units":1},""" +
+            """{"id":"k1","codes":[35],"units":1},{"id":"k1","codes":[35],"units":1}],""" +
+            """"controls":{"k1":[0.75,0.44999998807907104,1]},"long":{"k1":500}}},"opacity":1,"hidden":false}"""
+
+        const val KEYS_DOUBLED_ONCE = """{"sets":{"game":{"own":[{"id":"k1","codes":[35],"units":1}],""" +
+            """"controls":{"k1":[0.75,0.44999998807907104,1]},"long":{"k1":500}}},"opacity":1,"hidden":false}"""
 
         const val KEYS_UNTOUCHED = """{"sets":{},"opacity":1,"hidden":true}"""
     }

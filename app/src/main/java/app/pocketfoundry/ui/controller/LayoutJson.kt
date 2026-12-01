@@ -130,7 +130,8 @@ internal object LayoutJson {
 
     /** Reads [json] whole, or throws; the step it returns puts it on [controls]. */
     fun read(json: JSONObject, controls: MutableList<Control>): () -> Unit {
-        val own = json.optJSONArray("own")?.objects().orEmpty().map { o ->
+        // Before 0.9.6 the player's keys were added again at every game start, and saved so.
+        val own = json.optJSONArray("own")?.objects().orEmpty().distinctBy { it.getString("id") }.map { o ->
             Keys.own(o.getString("id"), o.getJSONArray("codes").ints(), o.optDouble("units", 1.0).toFloat(),
                      o.optString("shows").ifEmpty { null })
         }
