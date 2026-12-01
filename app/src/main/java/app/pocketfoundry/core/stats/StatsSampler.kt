@@ -3,6 +3,7 @@ package app.pocketfoundry.core.stats
 import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.game.FrameRate
 import app.pocketfoundry.core.system.KernelFiles
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 
 interface StatsSource {
@@ -130,7 +131,7 @@ class StatsSampler(
         else -> null
     }
 
-    private fun readStat(pid: Int) = runCatching { CpuUse.ticks(File("/proc/$pid/stat").readText()) }.getOrNull()
+    private fun readStat(pid: Int) = CpuUse.ticks(File("/proc/$pid/stat").readOrEmpty())
 
     private companion object {
         const val STALE_NS = 1_500_000_000L

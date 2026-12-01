@@ -7,7 +7,7 @@ import java.io.File
 object KernelFiles {
     private val SPACES = Regex("\\s+")
 
-    fun long(file: File): Long? = runCatching { file.readText().trim().toLong() }.getOrNull()
+    fun long(file: File): Long? = file.readOrEmpty().trim().toLongOrNull()
 
     fun cpuList(file: File): List<Int>? =
         runCatching { file.readText() }.getOrNull()?.trim()?.split(SPACES)?.mapNotNull { it.toIntOrNull() }

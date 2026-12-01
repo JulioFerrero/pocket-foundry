@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import android.system.Os
 import android.system.OsConstants
 import app.pocketfoundry.core.system.KernelFiles
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 
 /** An app may read its own processes' files, but not the phone's /proc/stat. */
@@ -92,7 +93,7 @@ class CoreLoad(private val cores: Int, private val clockTicks: Long) {
 
         fun read(pid: Int): Map<Int, Pair<Long, Int>> = File("/proc/$pid/task").listFiles().orEmpty().mapNotNull { dir ->
             val tid = dir.name.toIntOrNull() ?: return@mapNotNull null
-            runCatching { thread(File(dir, "stat").readText()) }.getOrNull()?.let { tid to it }
+            thread(File(dir, "stat").readOrEmpty())?.let { tid to it }
         }.toMap()
     }
 }
@@ -102,7 +103,7 @@ class CoreLoad(private val cores: Int, private val clockTicks: Long) {
  * MediaTek's block them all (a Xiaomi 12T).
  */
 class GpuLoad private constructor(private val file: File, private val parse: (String) -> Float?) {
-    fun read(): Float? = runCatching { parse(file.readText()) }.getOrNull()
+    fun read(): Float? = parse(file.readOrEmpty())
 
     companion object {
         private fun files(): List<Pair<File, (String) -> Float?>> = listOf(

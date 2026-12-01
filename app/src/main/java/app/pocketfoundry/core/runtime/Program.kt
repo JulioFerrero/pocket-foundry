@@ -3,6 +3,7 @@ package app.pocketfoundry.core.runtime
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
@@ -85,7 +86,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
         private fun childPid(needle: String): Int {
             val me = android.os.Process.myPid().toString()
             val child = File("/proc").listFiles { f -> f.name.all(Char::isDigit) }?.firstOrNull { dir ->
-                val parent = runCatching { File(dir, "stat").readText().substringAfterLast(") ").split(' ')[1] }.getOrNull()
+                val parent = KernelFiles.statFields(File(dir, "stat").readOrEmpty()).getOrNull(1)
                 parent == me && File(dir, "cmdline").readOrEmpty().contains(needle)
             }
             return child?.name?.toInt() ?: throw IOException("Can't find the process of $needle")

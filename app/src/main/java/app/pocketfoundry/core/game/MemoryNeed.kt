@@ -8,7 +8,8 @@ import app.pocketfoundry.core.system.MIB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
-import org.json.JSONObject
+import app.pocketfoundry.core.system.jsonOrNull
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -100,7 +101,7 @@ object MemoryNeed {
     internal fun spaceAge(paths: Paths): Boolean {
         if (!File(paths.gameReadData, "space-age").isDirectory) return false
         val list = File(paths.gameData, "mods/mod-list.json")
-        val mods = runCatching { JSONObject(list.readText()).getJSONArray("mods") }.getOrNull() ?: return true
+        val mods = jsonOrNull(list.readOrEmpty())?.optJSONArray("mods") ?: return true
         for (i in 0 until mods.length()) {
             val mod = mods.optJSONObject(i) ?: continue
             if (mod.optString("name") == "space-age") return mod.optBoolean("enabled", true)
