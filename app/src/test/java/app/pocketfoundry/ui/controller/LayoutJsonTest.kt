@@ -105,6 +105,16 @@ class LayoutJsonTest {
         assertTrue(keys.look.hidden)
     }
 
+    @Test fun `loaded again, every set is as saved, one the layout doesn't name at its defaults`() {
+        val keys = loadKeys(KEYS)
+        val close = keys.sets.getValue(KeySets.WINDOW).first { it.id == "close" }.apply { x = 0.9f; shown = false }
+        val q = keys.sets.getValue(KeySets.GAME).first { it.id == "q" }.apply { x = 0.9f }
+        LayoutJson.readSets(JSONObject(KEYS), keys.sets, keys.titles, keys.gestures, ::catalog)()
+        assertEquals(close.defaultX, close.x)
+        assertTrue(close.shown)
+        assertEquals(0.3f, q.x)
+    }
+
     @Test fun `a bad value anywhere is refused before any set changes`() {
         val keys = loadKeys(KEYS)
         val broken = JSONObject(KEYS)
@@ -163,7 +173,7 @@ class LayoutJsonTest {
         return controls to LayoutJson.readLook(json, 0.8f)
     }
 
-    private class LoadedKeys(val sets: Map<String, MutableList<Control>>, val titles: Map<String, String>,
+    private class LoadedKeys(val sets: MutableMap<String, MutableList<Control>>, val titles: MutableMap<String, String>,
                              val gestures: GestureSends, val look: LayoutJson.Look) {
         fun save() = LayoutJson.putLook(LayoutJson.writeSets(sets, titles, gestures), look)
     }

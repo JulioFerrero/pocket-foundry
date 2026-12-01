@@ -116,7 +116,7 @@ internal object LayoutJson {
         val titles = readOwnTitles(json)
         val lists = KeySets.BUILT_IN.keys.associateWith(sets::getValue) + titles.keys.associateWith(catalog)
         val each = json.optJSONObject("sets") ?: JSONObject()
-        val reads = lists.mapNotNull { (key, controls) -> each.optJSONObject(key)?.let { read(it, controls) } }
+        val reads = lists.map { (key, controls) -> read(each.optJSONObject(key) ?: JSONObject(), controls) }
         val gesturesRead = gestures.read(json.optJSONObject("gestures"))
         return {
             sets.clear()

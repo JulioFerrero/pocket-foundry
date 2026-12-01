@@ -57,9 +57,13 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     private val frameWidth get() = frame * FRAME_ASPECT
     private val point = PointF()
 
+    /** Shown again, the game's screen would lose the editor's changes to a second load of the same layout. */
+    private var loaded: String? = null
+
     init {
         if (keysMode) KeySets.BUILT_IN.keys.forEach { sets[it] = catalogKeys(it) }
         else sets[KeySets.PAD] = defaultControls().toMutableList()
+        refreshShown()
     }
 
     fun resize(width: Int, height: Int) {
@@ -249,7 +253,9 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun load() {
         if (!keysMode) moveOldLayout()
-        val saved = prefs.getString(savedKey, null) ?: return refreshShown()
+        val saved = prefs.getString(savedKey, null)
+        if (saved == null || saved == loaded) return
+        loaded = saved
         try {
             val json = JSONObject(saved)
             val look = LayoutJson.readLook(json, defaultOpacity)
@@ -282,8 +288,8 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun save() {
         val json = if (keysMode) LayoutJson.writeSets(sets, ownTitles, gestures) else LayoutJson.writePad(allControls)
-        LayoutJson.putLook(json, look())
-        prefs.edit { putString(savedKey, json.toString()) }
+        loaded = LayoutJson.putLook(json, look()).toString()
+        prefs.edit { putString(savedKey, loaded) }
         writeSnapshot()
     }
 
