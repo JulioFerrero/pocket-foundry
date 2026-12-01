@@ -46,6 +46,7 @@ static void POCKETFOUNDRY_Log(SDL_PRINTF_FORMAT_STRING const char *format, ...)
     va_end(args);
 }
 
+/* System.nanoTime's clock, which the app's FrameCounter compares the stamps with; SDL_GetTicksNS starts with SDL. */
 static Uint64 POCKETFOUNDRY_Now(void)
 {
     struct timespec now;
@@ -410,6 +411,8 @@ struct FrameStamp
     Uint32 unused;
 };
 
+SDL_COMPILE_TIME_ASSERT(frame_stamp, sizeof(struct FrameStamp) == 32);
+
 #define FPSGO_UNOPENED (-1)
 #define FPSGO_NONE (-2)
 static int fpsgo = FPSGO_UNOPENED;
@@ -568,8 +571,7 @@ static void POCKETFOUNDRY_OpenHints(void)
         POCKETFOUNDRY_Log("Pocket Foundry performance hints: Android has none here");
         return;
     }
-    // Android refuses a session for a list with a thread that has just ended, and Factorio starts and ends threads as
-    // it loads.
+    // Factorio starts and ends threads as it loads, so a list of them made now may already be refused.
     self = (int32_t)syscall(SYS_gettid);
     hints.target_ns = POCKETFOUNDRY_Target();
     hints.session = hints.create(manager, &self, 1, hints.target_ns);
