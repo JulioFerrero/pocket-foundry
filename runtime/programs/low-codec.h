@@ -164,31 +164,41 @@ static void encode_color(const uint8_t in[16][4], uint8_t* b) {
     b[4] = (uint8_t)bits, b[5] = (uint8_t)(bits >> 8), b[6] = (uint8_t)(bits >> 16), b[7] = (uint8_t)(bits >> 24);
 }
 
+static void decode_channel(const uint8_t* b, uint8_t out[16][4], int k) {
+    uint8_t channel[16];
+    decode_bc4(b, channel);
+    for (int t = 0; t < 16; t++) out[t][k] = channel[t];
+}
+
+static void encode_channel(const uint8_t in[16][4], int k, uint8_t* b) {
+    uint8_t channel[16];
+    for (int t = 0; t < 16; t++) channel[t] = in[t][k];
+    encode_bc4(channel, b);
+}
+
+static void decode_block(enum codec c, const uint8_t* b, uint8_t out[16][4]) {
+    memset(out, 0, 16 * 4);
+    switch (c) {
+    case BC1: decode_color(b, out); break;
+    case BC3: decode_channel(b, out, 3), decode_color(b + 8, out); break;
+    case BC4: decode_channel(b, out, 0); break;
+    case BC5: decode_channel(b, out, 0), decode_channel(b + 8, out, 1); break;
+    }
+}
+
+static void encode_block(enum codec c, const uint8_t in[16][4], uint8_t* b) {
+    switch (c) {
+    case BC1: encode_color(in, b); break;
+    case BC3: encode_channel(in, 3, b), encode_color(in, b + 8); break;
+    case BC4: encode_channel(in, 0, b); break;
+    case BC5: encode_channel(in, 0, b), encode_channel(in, 1, b + 8); break;
+    }
+}
+
 // The game's sprites are premultiplied.
 static void halve_blocks(enum codec c, const uint8_t* const src[4], uint8_t* out) {
     uint8_t texels[4][16][4];
-    for (int q = 0; q < 4; q++) {
-        memset(texels[q], 0, sizeof texels[q]);
-        uint8_t channel[16];
-        switch (c) {
-        case BC1: decode_color(src[q], texels[q]); break;
-        case BC3:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][3] = channel[t];
-            decode_color(src[q] + 8, texels[q]);
-            break;
-        case BC4:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][0] = channel[t];
-            break;
-        case BC5:
-            decode_bc4(src[q], channel);
-            for (int t = 0; t < 16; t++) texels[q][t][0] = channel[t];
-            decode_bc4(src[q] + 8, channel);
-            for (int t = 0; t < 16; t++) texels[q][t][1] = channel[t];
-            break;
-        }
-    }
+    for (int q = 0; q < 4; q++) decode_block(c, src[q], texels[q]);
     uint8_t half[16][4];
     for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++) {
@@ -199,25 +209,7 @@ static void halve_blocks(enum codec c, const uint8_t* const src[4], uint8_t* out
                 half[y * 4 + x][k] = (uint8_t)((sum + 2) / 4);
             }
         }
-    uint8_t channel[16];
-    switch (c) {
-    case BC1: encode_color(half, out); break;
-    case BC3:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][3];
-        encode_bc4(channel, out);
-        encode_color(half, out + 8);
-        break;
-    case BC4:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][0];
-        encode_bc4(channel, out);
-        break;
-    case BC5:
-        for (int t = 0; t < 16; t++) channel[t] = half[t][0];
-        encode_bc4(channel, out);
-        for (int t = 0; t < 16; t++) channel[t] = half[t][1];
-        encode_bc4(channel, out + 8);
-        break;
-    }
+    encode_block(c, half, out);
 }
 
 static void index_quarter(const uint8_t* src, uint8_t* out, int q, int bits) {
