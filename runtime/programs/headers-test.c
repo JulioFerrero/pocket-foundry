@@ -75,12 +75,15 @@ static void bc3_four_colours_either_way(void)
 static void bc4_eight_and_six_values(void)
 {
     const uint8_t eight[8] = { 255, 0, 0x88, 0xC6, 0xFA, 0, 0, 0 }, six[8] = { 0, 255, 0x88, 0xC6, 0xFA, 0, 0, 0 };
-    static const int eight_values[8] = { 255, 0, 218, 182, 145, 109, 72, 36 }, six_values[8] = { 0, 255, 51, 102, 153, 204, 0, 255 };
+    static const int eight_values[8] = { 255, 0, 218, 182, 145, 109, 72, 36 },
+                     six_values[8] = { 0, 255, 51, 102, 153, 204, 0, 255 };
     uint8_t got[16];
     decode_bc4(eight, got);
-    for (int t = 0; t < 8; t++) CHECK(got[t] == eight_values[t], "BC4 8 values: texel %d is %d, not %d", t, got[t], eight_values[t]);
+    for (int t = 0; t < 8; t++)
+        CHECK(got[t] == eight_values[t], "BC4 8 values: texel %d is %d, not %d", t, got[t], eight_values[t]);
     decode_bc4(six, got);
-    for (int t = 0; t < 8; t++) CHECK(got[t] == six_values[t], "BC4 6 values: texel %d is %d, not %d", t, got[t], six_values[t]);
+    for (int t = 0; t < 8; t++)
+        CHECK(got[t] == six_values[t], "BC4 6 values: texel %d is %d, not %d", t, got[t], six_values[t]);
 }
 
 static void bc4_round_trip(void)
@@ -89,11 +92,14 @@ static void bc4_round_trip(void)
     for (int t = 0; t < 16; t++) ramp[t] = t * 17;
     encode_bc4(ramp, block);
     decode_bc4(block, got);
-    for (int t = 0; t < 16; t++) CHECK(abs(got[t] - ramp[t]) <= BC4_STEP / 2 + 1, "BC4 ramp: %d came back %d", ramp[t], got[t]);
+    for (int t = 0; t < 16; t++)
+        CHECK(abs(got[t] - ramp[t]) <= BC4_STEP / 2 + 1, "BC4 ramp: %d came back %d", ramp[t], got[t]);
 }
 
 /* A block's colours lie on a line between its two ends, so the four quarters can only be told apart along one. */
-static const uint8_t QUARTERS[4][4] = { { 0, 0, 0, 255 }, { 85, 85, 85, 170 }, { 170, 170, 170, 85 }, { 255, 255, 255, 0 } };
+static const uint8_t QUARTERS[4][4] = {
+    { 0, 0, 0, 255 }, { 85, 85, 85, 170 }, { 170, 170, 170, 85 }, { 255, 255, 255, 0 },
+};
 
 /* Each block one colour, halved into a quarter each, then given back at full size one quarter at a time. */
 static void halved_and_doubled(enum codec c, const char *name)
@@ -160,13 +166,13 @@ static void shaders(void)
               "pocketfoundry_half_b)) - 1) >> pocketfoundry_half_a),  0); }\n", 2);
     rewritten("uniform sampler2D atlas;\nvoid main() { ivec2 s = mytextureSize(atlas, 0) + textureSize (atlas,0); }\n",
               "uniform sampler2D atlas;\nuniform int pocketfoundry_half_atlas;\n"
-              "void main() { ivec2 s = mytextureSize(atlas, 0) + (textureSize(atlas, 0) << pocketfoundry_half_atlas); }\n",
-              1);
+              "void main() { ivec2 s = mytextureSize(atlas, 0) + "
+              "(textureSize(atlas, 0) << pocketfoundry_half_atlas); }\n", 1);
     rewritten("// uniform sampler2D atlas; was here\nuniform sampler2D atlas;\n/* uniform sampler2D atlas; */\n"
               "void main() { ivec2 s = textureSize(atlas, 0); }\n",
               "// uniform sampler2D atlas; was here\nuniform sampler2D atlas;\nuniform int pocketfoundry_half_atlas;\n"
-              "/* uniform sampler2D atlas; */\nvoid main() { ivec2 s = (textureSize(atlas,  0) << pocketfoundry_half_atlas); }\n",
-              1);
+              "/* uniform sampler2D atlas; */\n"
+              "void main() { ivec2 s = (textureSize(atlas,  0) << pocketfoundry_half_atlas); }\n", 1);
     rewritten("uniform sampler2D atlas;\nvoid main() { vec4 c = texture(atlas, uv); }\n", NULL, 0);
     rewritten("vec4 f(sampler2D s) { return texelFetch(s, ivec2(0), 0); }\n", NULL, 0);
 }
