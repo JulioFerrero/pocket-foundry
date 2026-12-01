@@ -305,11 +305,11 @@ class LauncherActivity : FullScreenActivity() {
         background("drivers", {
             Drivers.refreshCatalog(this)
             show(finding(), 0.1f)
-            runCatching { if (!Session.inGame) Session.setUpDriver(this, show) }
+            if (!Session.inGame) Session.setUpDriver(this, show)
         }) { result ->
             loading = false
             fetching = null
-            result.getOrThrow().onFailure { error = it.message }
+            result.onFailure { error = it.message }
             refresh()
             then()
         }
