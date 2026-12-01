@@ -8,10 +8,12 @@ import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.GuiSheet
 import kotlin.math.hypot
 
+data class Spot(val x: Float, val y: Float)
+
 interface Movable {
     fun bounds(out: RectF)
 
-    fun moveTo(spot: PointF?, scale: Float)
+    fun moveTo(spot: Spot?, scale: Float)
 }
 
 /** Two fingers wouldn't fit on [counter]. */
@@ -94,7 +96,7 @@ class LayoutEditor(private val layout: PadLayout, private val painter: PadPainte
             } else {
                 val left = (x - grab.x).coerceIn(0f, maxOf(0f, layout.width - counterBox.width()))
                 val top = (y - grab.y).coerceIn(0f, maxOf(0f, layout.height - counterBox.height()))
-                layout.counter = PointF(left / layout.width, top / layout.height)
+                layout.counter = Spot(left / layout.width, top / layout.height)
             }
             placeCounter()
             return true

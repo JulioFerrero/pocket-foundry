@@ -25,12 +25,21 @@ internal object LayoutJson {
         return json
     }
 
-    fun putCommon(json: JSONObject, layout: PadLayout): JSONObject {
-        json.put("opacity", layout.opacity.toDouble()).put("hidden", layout.hidden)
-        layout.counter?.let { json.put("counter", JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
-        if (layout.counterScale != 1f) json.put("counterScale", layout.counterScale.toDouble())
+    class Look(val opacity: Float, val hidden: Boolean, val counter: Spot?, val counterScale: Float)
+
+    fun putLook(json: JSONObject, look: Look): JSONObject {
+        json.put(Snapshot.OPACITY, look.opacity.toDouble()).put(Snapshot.HIDDEN, look.hidden)
+        look.counter?.let { json.put(COUNTER, JSONArray(listOf(it.x.toDouble(), it.y.toDouble()))) }
+        if (look.counterScale != 1f) json.put(COUNTER_SCALE, look.counterScale.toDouble())
         return json
     }
+
+    fun readLook(json: JSONObject, defaultOpacity: Float) = Look(
+        json.optDouble(Snapshot.OPACITY, defaultOpacity.toDouble()).toFloat(),
+        json.optBoolean(Snapshot.HIDDEN, false),
+        json.optJSONArray(COUNTER)?.floats()?.takeIf { it.size == 2 }?.let { Spot(it[0], it[1]) },
+        json.optDouble(COUNTER_SCALE, 1.0).toFloat(),
+    )
 
     fun write(controls: List<Control>): JSONObject {
         val json = JSONObject()
@@ -101,16 +110,25 @@ internal object LayoutJson {
         return titles
     }
 
-    fun readSets(json: JSONObject, sets: Map<String, MutableList<Control>>, gestures: GestureSends): () -> Unit {
+    /** Reads [json] whole, or throws; the step it returns puts it in [sets], [ownTitles] and [gestures]. */
+    fun readSets(json: JSONObject, sets: MutableMap<String, MutableList<Control>>, ownTitles: MutableMap<String, String>,
+                 gestures: GestureSends, catalog: (String) -> MutableList<Control>): () -> Unit {
+        val titles = readOwnTitles(json)
+        val lists = KeySets.BUILT_IN.keys.associateWith(sets::getValue) + titles.keys.associateWith(catalog)
         val each = json.optJSONObject("sets") ?: JSONObject()
-        val reads = sets.mapNotNull { (key, controls) -> each.optJSONObject(key)?.let { read(it, controls) } }
+        val reads = lists.mapNotNull { (key, controls) -> each.optJSONObject(key)?.let { read(it, controls) } }
         val gesturesRead = gestures.read(json.optJSONObject("gestures"))
         return {
+            sets.clear()
+            sets.putAll(lists)
+            ownTitles.clear()
+            ownTitles.putAll(titles)
             reads.forEach { it() }
             gesturesRead()
         }
     }
 
+    /** Reads [json] whole, or throws; the step it returns puts it on [controls]. */
     fun read(json: JSONObject, controls: MutableList<Control>): () -> Unit {
         val own = json.optJSONArray("own")?.objects().orEmpty().map { o ->
             Keys.own(o.getString("id"), o.getJSONArray("codes").ints(), o.optDouble("units", 1.0).toFloat(),
@@ -119,40 +137,43 @@ internal object LayoutJson {
         val all = controls.filterNot { it.own } + own
         val removed = json.optJSONArray("removed")?.strings()?.toSet().orEmpty()
         val added = json.optJSONArray("added")?.strings()?.toSet().orEmpty()
-        val placed = json.optJSONObject("controls") ?: JSONObject()
-        val placements = all.associateWith { c ->
-            placed.optJSONArray(c.id)?.let { a ->
-                require(a.length() == 3) { "${c.id} has ${a.length()} numbers" }
+        val placements = json.byControl(all, "controls") { id ->
+            optJSONArray(id)?.let { a ->
+                require(a.length() == 3) { "$id has ${a.length()} numbers" }
                 a.floats()
             }
         }
-        val latch = json.optJSONObject("latch") ?: JSONObject()
-        val long = json.optJSONObject("long") ?: JSONObject()
-        val drawer = json.optJSONObject("drawer") ?: JSONObject()
-        val codes = json.optJSONObject("codes") ?: JSONObject()
-        val sent = all.associateWith { c -> codes.optJSONArray(c.id)?.ints() }
-        val units = json.optJSONObject("units") ?: JSONObject()
-        val shows = json.optJSONObject("shows") ?: JSONObject()
+        val latch = json.byControl(all, "latch") { optBoolean(it) }
+        val long = json.byControl(all, "long") { optInt(it) }
+        val drawers = json.byControl(all, "drawer") { optString(it).ifEmpty { null } }
+        val sent = json.byControl(all, "codes") { optJSONArray(it)?.ints() }
+        val units = json.byControl(all, "units") { getDouble(it).toFloat() }
+        val shows = json.byControl(all, "shows") { optString(it).ifEmpty { null } }
         return {
             controls.removeAll { it.own }
             controls += own
-            for ((c, placement) in placements) {
+            for (c in all) {
                 c.resetPlacement()
                 if (c.id in removed) c.shown = false
                 if (c.id in added) c.shown = true
-                c.latch = latch.optBoolean(c.id, c.defaultLatch)
-                c.longPressMs = long.optInt(c.id, 0)
-                if (drawer.has(c.id)) c.drawer = drawer.getString(c.id).ifEmpty { null }
+                latch[c]?.let { c.latch = it }
+                long[c]?.let { c.longPressMs = it }
+                if (c in drawers) c.drawer = drawers[c]
                 sent[c]?.let { c.codes = it }
-                if (units.has(c.id)) c.units = units.getDouble(c.id).toFloat()
-                if (shows.has(c.id)) c.shows = shows.getString(c.id).ifEmpty { null }
-                placement?.let { (x, y, scale) ->
+                units[c]?.let { c.units = it }
+                if (c in shows) c.shows = shows[c]
+                placements[c]?.let { (x, y, scale) ->
                     c.x = x
                     c.y = y
                     c.scale = scale
                 }
             }
         }
+    }
+
+    private fun <T> JSONObject.byControl(controls: List<Control>, key: String, value: JSONObject.(String) -> T): Map<Control, T> {
+        val saved = optJSONObject(key) ?: return emptyMap()
+        return controls.filter { saved.has(it.id) }.associateWith { saved.value(it.id) }
     }
 
     private fun changes(controls: List<Control>, now: (Control) -> Boolean, default: (Control) -> Boolean): JSONObject? {
@@ -166,4 +187,7 @@ internal object LayoutJson {
         for (c in controls) json.put(c.id, value(c))
         return json.takeIf { it.length() > 0 }
     }
+
+    private const val COUNTER = "counter"
+    private const val COUNTER_SCALE = "counterScale"
 }

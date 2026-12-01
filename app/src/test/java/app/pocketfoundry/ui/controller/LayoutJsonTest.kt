@@ -2,17 +2,23 @@ package app.pocketfoundry.ui.controller
 
 import android.view.KeyEvent
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LayoutJsonTest {
     @Test fun `the pad's layout as 0_9 saved it loads and saves back the same`() {
-        val controls = loadPad(PAD)
-        assertEquals(tree(PAD).withoutLook(), tree(LayoutJson.writePad(controls)))
+        val (controls, look) = loadPad(PAD)
+        assertEquals(tree(PAD), tree(LayoutJson.putLook(LayoutJson.writePad(controls), look)))
+        assertEquals(0.55f, look.opacity)
+        assertTrue(look.hidden)
+        assertEquals(Spot(0.7f, 0.02f), look.counter)
+        assertEquals(1.2f, look.counterScale)
         val ls = controls.first { it.id == "LS" }
         assertEquals(0.12f, ls.x)
         assertEquals(0.68f, ls.y)
@@ -28,15 +34,19 @@ class LayoutJsonTest {
     }
 
     @Test fun `a pad layout of only its look, as 0_9 carried over the one before, loads at the defaults`() {
-        val controls = loadPad(PAD_LOOK_ONLY)
-        assertEquals(tree(PAD_LOOK_ONLY).withoutLook(), tree(LayoutJson.writePad(controls)))
+        val (controls, look) = loadPad(PAD_LOOK_ONLY)
+        assertEquals(tree(PAD_LOOK_ONLY), tree(LayoutJson.putLook(LayoutJson.writePad(controls), look)))
         assertTrue(controls.all { it.shown && it.x == it.defaultX && it.y == it.defaultY && it.scale == 1f })
+        assertNull(look.counter)
+        assertEquals(1f, look.counterScale)
     }
 
     @Test fun `Mouse & keys' layout as 0_9 saved it loads and saves back the same`() {
         val keys = loadKeys(KEYS)
-        assertEquals(tree(KEYS).withoutLook(), tree(keys.save()))
+        assertEquals(tree(KEYS), tree(keys.save()))
         assertEquals(mapOf("set-1" to "Trains"), keys.titles)
+        assertEquals(listOf(KeySets.GAME, KeySets.WINDOW, KeySets.MAP, "set-1"), keys.sets.keys.toList())
+        assertEquals(Spot(0.4f, 0.02f), keys.look.counter)
         val game = keys.sets.getValue(KeySets.GAME)
         fun key(id: String) = game.first { it.id == id }
         with(key("q")) {
@@ -83,7 +93,7 @@ class LayoutJsonTest {
 
     @Test fun `a Mouse & keys layout saved before sets and gestures of the player's own still loads`() {
         val keys = loadKeys(KEYS_BEFORE_OWN_SETS)
-        assertEquals(tree(KEYS_BEFORE_OWN_SETS).withoutLook(), tree(keys.save()))
+        assertEquals(tree(KEYS_BEFORE_OWN_SETS), tree(keys.save()))
         assertEquals(0.7f, keys.sets.getValue(KeySets.GAME).first { it.id == "e" }.x)
         assertFalse(keys.sets.getValue(KeySets.GAME).first { it.id == "m" }.shown)
         assertTrue(keys.titles.isEmpty())
@@ -91,7 +101,23 @@ class LayoutJsonTest {
 
     @Test fun `an untouched Mouse & keys layout saves no set`() {
         val keys = loadKeys(KEYS_UNTOUCHED)
-        assertEquals(tree(KEYS_UNTOUCHED).withoutLook(), tree(keys.save()))
+        assertEquals(tree(KEYS_UNTOUCHED), tree(keys.save()))
+        assertTrue(keys.look.hidden)
+    }
+
+    @Test fun `a bad value anywhere is refused before any set changes`() {
+        val keys = loadKeys(KEYS)
+        val broken = JSONObject(KEYS)
+        broken.getJSONObject("sets").getJSONObject("set-1").put("units", JSONObject().put("k4", "wide"))
+        val sets = LinkedHashMap(keys.sets)
+        val titles = LinkedHashMap(keys.titles)
+        val q = sets.getValue(KeySets.GAME).first { it.id == "q" }.apply { x = 0.9f }
+        assertThrows(JSONException::class.java) {
+            LayoutJson.readSets(broken, sets, titles, GestureSends(), ::catalog)
+        }
+        assertEquals(0.9f, q.x)
+        assertEquals(keys.sets.getValue("set-1"), sets.getValue("set-1"))
+        assertEquals(mapOf("set-1" to "Trains"), titles)
     }
 
     @Test fun `the sets, their names and the gestures come back as saved, an unchanged set saving nothing`() {
@@ -104,10 +130,9 @@ class LayoutJsonTest {
         assertEquals(setOf(KeySets.GAME, "set-1"), json.getJSONObject("sets").keys().asSequence().toSet())
         assertEquals(mapOf("set-1" to "Trains"), LayoutJson.readOwnTitles(json))
 
-        val back = mapOf(KeySets.GAME to Keys.controls(KeySets.GAME).toMutableList(),
-                         "set-1" to Keys.controls("set-1").toMutableList())
+        val back = KeySets.BUILT_IN.keys.associateWithTo(LinkedHashMap(), ::catalog)
         val gesturesBack = GestureSends()
-        LayoutJson.readSets(json, back, gesturesBack)()
+        LayoutJson.readSets(json, back, LinkedHashMap(), gesturesBack, ::catalog)()
         assertEquals(0.3f, back.getValue(KeySets.GAME).first { it.id == "q" }.x, 0.0001f)
         assertTrue(back.getValue("set-1").any { it.id == "k1" && it.own })
         assertTrue(gesturesBack[Gesture.TWO_FINGER_TAP].contentEquals(intArrayOf(KeyEvent.KEYCODE_Q)))
@@ -131,27 +156,28 @@ class LayoutJsonTest {
         assertEquals("Left click", json.getJSONObject("gestures").getString(Gesture.DOUBLE_TAP_HOLD.id))
     }
 
-    private fun loadPad(saved: String): List<Control> {
+    private fun loadPad(saved: String): Pair<List<Control>, LayoutJson.Look> {
+        val json = JSONObject(saved)
         val controls = defaultControls().toMutableList()
-        LayoutJson.read(JSONObject(saved), controls)()
-        return controls
+        LayoutJson.read(json, controls)()
+        return controls to LayoutJson.readLook(json, 0.8f)
     }
 
     private class LoadedKeys(val sets: Map<String, MutableList<Control>>, val titles: Map<String, String>,
-                             val gestures: GestureSends) {
-        fun save() = LayoutJson.writeSets(sets, titles, gestures)
+                             val gestures: GestureSends, val look: LayoutJson.Look) {
+        fun save() = LayoutJson.putLook(LayoutJson.writeSets(sets, titles, gestures), look)
     }
 
     private fun loadKeys(saved: String): LoadedKeys {
         val json = JSONObject(saved)
-        val titles = LayoutJson.readOwnTitles(json)
-        val sets = (KeySets.BUILT_IN.keys + titles.keys).associateWith { Keys.controls(it).toMutableList() }
+        val sets = KeySets.BUILT_IN.keys.associateWithTo(LinkedHashMap(), ::catalog)
+        val titles = LinkedHashMap<String, String>()
         val gestures = GestureSends()
-        LayoutJson.readSets(json, sets, gestures)()
-        return LoadedKeys(sets, titles, gestures)
+        LayoutJson.readSets(json, sets, titles, gestures, ::catalog)()
+        return LoadedKeys(sets, titles, gestures, LayoutJson.readLook(json, 1f))
     }
 
-    private fun Map<String, Any?>.withoutLook() = this - LOOK
+    private fun catalog(set: String) = Keys.controls(set).toMutableList()
 
     /** Keys sorted, numbers as doubles: org.json here keeps no order, and reads a decimal as a BigDecimal. */
     private fun tree(json: String) = tree(JSONObject(json))
@@ -167,8 +193,6 @@ class LayoutJsonTest {
     }
 
     private companion object {
-        val LOOK = setOf("opacity", "hidden", "counter", "counterScale")
-
         // As 0.9.x saves them on a phone, where JSONObject keeps the order its keys were put in.
         const val PAD = """{"controls":{"LS":[0.11999999731779099,0.6800000071525574,1.2000000476837158],""" +
             """"A":[0.8500000238418579,0.8999999761581421,1.2999999523162842],"hide":[0.6200000047683716,0.07989999651908875,1]},""" +

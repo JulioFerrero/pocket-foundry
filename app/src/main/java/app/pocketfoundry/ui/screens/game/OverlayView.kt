@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
@@ -19,6 +18,7 @@ import app.pocketfoundry.core.stats.StatsSampler
 import app.pocketfoundry.core.stats.StatsSource
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.ui.controller.Movable
+import app.pocketfoundry.ui.controller.Spot
 import app.pocketfoundry.ui.controller.Sprite
 import app.pocketfoundry.ui.controller.SpriteSet
 import kotlin.math.ceil
@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 class OverlayView(context: Context, private val sampler: StatsSource) : View(context), Movable {
     private val density = resources.displayMetrics.density
     var border = 0
-    private var spot: PointF? = null
+    private var spot: Spot? = null
     private val paints = OverlayPaints(context)
     private var look = OverlayStyle.PANEL
     private var rows: List<StatsSampler.Row> = emptyList()
@@ -156,7 +156,7 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
         } else out.setEmpty()
     }
 
-    override fun moveTo(spot: PointF?, scale: Float) {
+    override fun moveTo(spot: Spot?, scale: Float) {
         this.spot = spot
         sizeTo(scale)
         place()

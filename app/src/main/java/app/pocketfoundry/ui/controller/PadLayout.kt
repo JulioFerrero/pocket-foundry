@@ -8,7 +8,6 @@ import androidx.core.content.edit
 import app.pocketfoundry.core.controller.SavedLayout
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
-import app.pocketfoundry.core.system.floats
 import app.pocketfoundry.ui.kit.dp
 import org.json.JSONObject
 import kotlin.math.abs
@@ -46,7 +45,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     var opacity = defaultOpacity
         private set
     var hidden = false
-    var counter: PointF? = null
+    var counter: Spot? = null
     var counterScale = 1f
 
     var width = 0
@@ -253,36 +252,19 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         val saved = prefs.getString(savedKey, null) ?: return refreshShown()
         try {
             val json = JSONObject(saved)
-            val apply = if (keysMode) readSets(json) else LayoutJson.read(json, sets.getValue(KeySets.PAD))
-            readCommon(json)
+            val look = LayoutJson.readLook(json, defaultOpacity)
+            val apply = if (keysMode) LayoutJson.readSets(json, sets, ownTitles, gestures, ::catalogKeys)
+                        else LayoutJson.read(json, sets.getValue(KeySets.PAD))
             apply()
+            if (set !in sets) set = KeySets.GAME
+            opacity = look.opacity
+            hidden = look.hidden
+            counter = look.counter
+            counterScale = look.counterScale
         } catch (e: Exception) {
             Log.w(TAG, "The saved controller layout is unreadable: $saved", e)
         }
         refreshShown()
-    }
-
-    private fun readSets(json: JSONObject): () -> Unit {
-        val titles = LayoutJson.readOwnTitles(json)
-        val lists = sets + titles.keys.associateWith(::catalogKeys)
-        val read = LayoutJson.readSets(json, lists, gestures)
-        return {
-            for (gone in ownTitles.keys - titles.keys) sets.remove(gone)
-            ownTitles.clear()
-            for ((key, title) in titles) {
-                ownTitles[key] = title
-                sets[key] = lists.getValue(key)
-            }
-            if (set !in sets) set = KeySets.GAME
-            read()
-        }
-    }
-
-    private fun readCommon(json: JSONObject) {
-        opacity = json.optDouble("opacity", defaultOpacity.toDouble()).toFloat()
-        hidden = json.optBoolean("hidden", false)
-        counter = json.optJSONArray("counter")?.floats()?.takeIf { it.size == 2 }?.let { PointF(it[0], it[1]) }
-        counterScale = json.optDouble("counterScale", 1.0).toFloat()
     }
 
     private fun moveOldLayout() {
@@ -300,7 +282,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun save() {
         val json = if (keysMode) LayoutJson.writeSets(sets, ownTitles, gestures) else LayoutJson.writePad(allControls)
-        LayoutJson.putCommon(json, this)
+        LayoutJson.putLook(json, look())
         prefs.edit { putString(savedKey, json.toString()) }
         writeSnapshot()
     }
@@ -310,9 +292,11 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         val json = if (keysMode) LayoutJson.snapshotSets(sets, ::title, gestures, ::pixels)
                    else LayoutJson.snapshot(allControls, ::pixels)
         LayoutJson.putScreen(json, this)
-        LayoutJson.putCommon(json, this)
+        LayoutJson.putLook(json, look())
         prefs.edit { putString(snapshotKey, json.toString()) }
     }
+
+    private fun look() = LayoutJson.Look(opacity, hidden, counter, counterScale)
 
     private fun pixels(c: Control) =
         intArrayOf(cx(c).roundToInt(), cy(c).roundToInt(), (2 * halfWidth(c)).roundToInt(), (2 * radius(c)).roundToInt())
