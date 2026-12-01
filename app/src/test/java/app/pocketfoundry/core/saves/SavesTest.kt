@@ -47,6 +47,13 @@ class SavesTest {
         assertEquals("base.zip", Saves.freeName(dir, "base", file(temp.root, "in", "new"))?.name)
     }
 
+    @Test fun `a name that isn't a plain file name can't put the save outside the saves`() {
+        val dir = temp.newFolder()
+        for (name in listOf("../base.zip", "/data/base.zip", "..", null)) {
+            assertEquals(File(dir, "imported.zip"), Saves.freeName(dir, name, file(temp.root, "in", "new")))
+        }
+    }
+
     @Test fun `another save by that name is kept beside it`() {
         val dir = temp.newFolder()
         file(dir, "base.zip", "old")

@@ -61,7 +61,7 @@ object Saves {
         for (uri in uris) {
             val incoming = File(dir, ".importing")
             context.contentResolver.openInputStream(uri)?.use { input -> incoming.outputStream().use { input.copyTo(it) } } ?: continue
-            val target = if (isSave(incoming)) freeName(dir, Uris.displayName(context, uri) ?: "imported", incoming) else null
+            val target = if (isSave(incoming)) freeName(dir, Uris.displayName(context, uri), incoming) else null
             if (target == null) { incoming.delete(); continue }
             if (!incoming.renameTo(target)) throw IOException("Couldn't add ${target.name}")
             Uris.lastModified(context, uri)?.let { target.setLastModified(it) }
@@ -70,8 +70,9 @@ object Saves {
         return added
     }
 
-    internal fun freeName(dir: File, name: String, incoming: File): File? {
-        val base = name.removeSuffix(".zip")
+    /** A document provider can name a file anything, "../x.zip" too. */
+    internal fun freeName(dir: File, name: String?, incoming: File): File? {
+        val base = name?.takeIf(GameFilesProvider::isPlainName)?.removeSuffix(".zip") ?: "imported"
         var target = File(dir, "$base.zip")
         var n = 2
         while (target.exists()) {
