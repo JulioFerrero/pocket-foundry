@@ -87,10 +87,10 @@ class StatsSampler(
     }
 
     private fun gameMb(pid: Int?): Float? {
-        val phone = KernelFiles.keyValues(File("/proc/meminfo"))
+        val phone = KernelFiles.meminfo()
         phone["MemTotal"]?.let { phoneTotalMb = it / 1024f }
         phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
-        val game = pid?.let { KernelFiles.keyValues(File("/proc/$it/status")) }
+        val game = pid?.let(KernelFiles::status)
         return game?.get("VmRSS")?.let { it / 1024f }
     }
 

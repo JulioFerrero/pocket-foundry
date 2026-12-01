@@ -25,5 +25,9 @@ object KernelFiles {
         }.toMap()
     }.getOrDefault(emptyMap())
 
+    fun meminfo() = keyValues(File("/proc/meminfo"))
+
+    fun status(pid: Int) = keyValues(File("/proc/$pid/status"))
+
     fun cpuCount(): Int = Os.sysconf(OsConstants._SC_NPROCESSORS_CONF).toInt().coerceAtLeast(1)
 }

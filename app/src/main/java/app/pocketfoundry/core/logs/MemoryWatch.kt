@@ -3,7 +3,6 @@ package app.pocketfoundry.core.logs
 import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.Paths
-import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -24,8 +23,8 @@ class MemoryWatch private constructor() {
             thread(name = "pocketfoundry-game-memory", isDaemon = true) {
                 var logged: Pair<Long, Long>? = null
                 while (game.isAlive) {
-                    val status = KernelFiles.keyValues(File("/proc/${game.pid}/status"))
-                    val phone = KernelFiles.keyValues(File("/proc/meminfo"))
+                    val status = KernelFiles.status(game.pid)
+                    val phone = KernelFiles.meminfo()
                     val used = status["VmRSS"]
                     val free = phone["MemAvailable"]
                     if (used != null && free != null) {

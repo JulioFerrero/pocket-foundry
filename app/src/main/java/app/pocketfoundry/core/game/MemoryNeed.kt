@@ -47,7 +47,7 @@ object MemoryNeed {
         val paths = Paths(context)
         val cached = Settings(context).fastStart && paths.atlasCache.exists()
         val map = mapMb(save)
-        return Check(freeMb(KernelFiles.keyValues(File("/proc/meminfo"))),
+        return Check(freeMb(KernelFiles.meminfo()),
                      neededMb(spaceAge(paths), sprites, cached) + map, map)
     }
 
