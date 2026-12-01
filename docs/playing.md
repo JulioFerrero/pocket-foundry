@@ -145,12 +145,11 @@ still works as the mouse too.
   with Medium sprites, shown next to it), so every start after the first loads in seconds and with a third less
   memory. It builds them again when the sprites, the mods or the driver's texture compression change. Off, it frees
   the room.
-- **Fast CPU:** while the game falls behind its frame rate, Pocket Foundry keeps the phone's fast cores looking busy
-  at the lowest priority, which takes no time from the game but keeps their clocks up. The phone gets warmer and the
-  battery goes faster. It stops when the game keeps up without it, when the phone reports heat and with battery saver
+- **Keep fast cores awake:** while the game falls behind its frame rate, Pocket Foundry keeps the phone's fast cores
+  looking busy at the lowest priority, so their clocks stay up. The phone gets warmer and the battery goes faster. It stops when the game keeps up without it, when the phone reports heat and with battery saver
   on. On MediaTek phones the game also tells their own booster about its frames, which raises the clocks only as far
-  as each frame needs, and Fast CPU stays off while the booster has the game. On a Xiaomi 12T a heavy map went from 18
-  to 54 FPS with Fast CPU, and to 57-59 with the booster. It's off until you turn it on: on a POCO F3's Snapdragon it
+  as each frame needs, and this stays off while the booster has the game. On a Xiaomi 12T a heavy map went from 18
+  to 54 FPS with it, and to 57-59 with the booster. It's off until you turn it on: on a POCO F3's Snapdragon it
   made the frame rate lower and jumpy, and on a Redmi Note 10 Pro, whose only two fast cores the phone also gives its
   compositor, loading sprites fell to 3 FPS.
 - **Detailed logs:** for a problem report. Logs then also shows how the game's frames get to the screen and every
@@ -159,7 +158,7 @@ still works as the mouse too.
 - **Share results:** off until you say yes; Pocket Foundry asks once, after your first game. Then after each game it
   sends how it ran to reports.pocketfoundry.dev: the phone's model and the name it's sold under, its Android version,
   the GPU, the driver and its version, whether you or the app chose it and why, what each driver's check and speed
-  test found, Factorio's version, the resolution, sprites and graphics, Fast CPU, the controls (pad or Mouse & keys,
+  test found, Factorio's version, the resolution, sprites and graphics, Keep fast cores awake, the controls (pad or Mouse & keys,
   where each of your buttons is and its size, the gamepads, keyboards and mice connected and how many presses came from each, never which
   keys), the FPS, the minutes played and how the game ended, with the logs when it didn't end well: it didn't start, failed or stopped, it
   was quit after a minute or more still loading, or Android closed the app during it (sent at the app's next start). No

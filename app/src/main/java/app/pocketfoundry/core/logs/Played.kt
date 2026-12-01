@@ -25,7 +25,7 @@ internal class Played(
     val frameRate: Int,
     val sprites: SpriteQuality,
     val lightGraphics: Boolean,
-    val fastCpu: Boolean,
+    val keepCoresAwake: Boolean,
     drawn: List<Float>,
     val android: String,
     val controls: Controls,
@@ -54,7 +54,7 @@ internal class Played(
         .put("frameRate", frameRate)
         .put("sprites", sprites.id)
         .put("graphics", if (lightGraphics) "light" else "full")
-        .put("fastCpu", fastCpu)
+        .put("fastCpu", keepCoresAwake)
         .put("fps", fps)
         .put("fpsLow", fpsLow)
         .put("minutesDrawn", minutesDrawn)

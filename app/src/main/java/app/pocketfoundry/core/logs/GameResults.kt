@@ -142,7 +142,7 @@ object GameResults {
             frameRate = settings.frameRate,
             sprites = settings.spriteQuality,
             lightGraphics = settings.lightGraphics,
-            fastCpu = settings.fastCpu,
+            keepCoresAwake = settings.keepCoresAwake,
             drawn = drawn,
             android = Build.VERSION.RELEASE,
             controls = controls,

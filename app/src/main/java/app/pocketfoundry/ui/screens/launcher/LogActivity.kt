@@ -233,7 +233,7 @@ class LogActivity : ComponentActivity() {
                             "pause in background ${onOff(settings.pauseInBackground)}",
                             "detailed logs ${onOff(settings.detailedLogs)}",
                             "fast start ${onOff(settings.fastStart)}",
-                            "fast CPU ${onOff(settings.fastCpu)}")
+                            "fast cores kept awake ${onOff(settings.keepCoresAwake)}")
         "── phone ──\n" + facts.joinToString(" · ") + "\n" +
             (lastGame?.let { "Last game: $it\n" } ?: "") +
             "Settings: ${chosen.joinToString(" · ")}\n" +

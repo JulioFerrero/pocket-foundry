@@ -36,10 +36,10 @@ class Settings(context: Context) {
     /**
      * On a Xiaomi 12T's MediaTek it took a heavy map from 18 to 54 FPS; on a POCO F3's Snapdragon it made the frame
      * rate lower and jumpy (#92); on a Redmi Note 10 Pro, whose only two fast cores MIUI also gives its compositor,
-     * loading sprites fell to 3 FPS (#106). It was on by default on MediaTek before, and on in some players' settings:
-     * a new key starts everyone with it off.
+     * loading sprites fell to 3 FPS (#106). Fast CPU, as it was called, was on by default on MediaTek and on in some
+     * players' settings: a new key starts everyone with it off.
      */
-    var fastCpu by prefs.bool("fastCpuOptIn", false)
+    var keepCoresAwake by prefs.bool("keepCoresAwake", false)
     var testDrivers by prefs.bool("testDrivers", false)
     var lightGraphics by prefs.bool(LIGHT_GRAPHICS, false)
     var graphicsChosen by prefs.bool(GRAPHICS_CHOSEN, false)

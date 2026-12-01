@@ -31,7 +31,7 @@ object CpuBoost {
         stop()
         val settings = Settings(context)
         val cores = CpuClocks.fastCores()
-        if (!settings.fastCpu || cores.isEmpty()) return
+        if (!settings.keepCoresAwake || cores.isEmpty()) return
         val power = context.getSystemService(PowerManager::class.java)
         val frames = FrameCounter(Paths(context).frames)
         val rate = FrameRate()
@@ -59,12 +59,12 @@ object CpuBoost {
                     }
                     if (wanted) {
                         busy = BusyCores.start(cores)
-                        if (busy == 0L) return@thread ScreenLog.add("fast CPU: its loops didn't start")
+                        if (busy == 0L) return@thread ScreenLog.add("keep fast cores awake: its loops didn't start")
                     } else {
                         BusyCores.stop(busy)
                         busy = 0
                     }
-                    ScreenLog.add("fast CPU ${if (wanted) "on, cores ${cores.joinToString(",")}" else "off"}: $why")
+                    ScreenLog.add("fast cores ${if (wanted) "kept awake, cores ${cores.joinToString(",")}" else "left alone"}: $why")
                 }
             } catch (_: InterruptedException) {
             } finally {
