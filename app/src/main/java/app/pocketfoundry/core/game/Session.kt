@@ -17,7 +17,6 @@ import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.drivers.Recommender
 import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.game.GameLogWatch.Stop
-import app.pocketfoundry.core.logs.DetailedLogs
 import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.MemoryWatch
 import app.pocketfoundry.core.logs.ScreenLog
@@ -44,13 +43,6 @@ object Session {
     private val TOOL_NAME = Regex("[a-z0-9-]+")
 
     private const val KILL_AFTER_MS = 10_000L
-    /**
-     * glibc keeps the blocks the game frees for later. Giving back those of 1 MB and more, loading the sprites peaked
-     * 18% lower on a vivo X200 Ultra (1.69 GB -> 1.39), and the game held 23% less once loaded.
-     */
-    private val MEMORY = mapOf("GLIBC_TUNABLES" to
-                                   "glibc.malloc.mmap_threshold=1048576:glibc.malloc.trim_threshold=1048576")
-
     class NoOpenGL(driverName: String) :
         IOException("$driverName gives the game no OpenGL on this phone: choose another in Settings -> Driver.")
 
@@ -135,7 +127,7 @@ object Session {
     fun checkDriver(context: Context, driver: String, onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord =
         outOfGame {
             val paths = Paths(context)
-            checkNow(context, paths, driver, gameEnvironment(context, paths, driver), onStep)
+            checkNow(context, paths, driver, GameEnvironment.of(context, paths, driver), onStep)
         }
 
     private fun <T> outOfGame(work: () -> T): T = synchronized(setup) {
@@ -159,7 +151,7 @@ object Session {
         while (true) {
             Drivers.prepare(context) { name, percent -> onStep("Downloading $name", percent / 100f) }
             val driver = Drivers.chosen(context)
-            val environment = gameEnvironment(context, paths, driver)
+            val environment = GameEnvironment.of(context, paths, driver)
             if (DriverCheck.needed(context, paths, driver, environment)) {
                 val found = checkNow(context, paths, driver, environment, onStep)
                 val next = Drivers.chosen(context)
@@ -174,7 +166,7 @@ object Session {
                 }
             }
             val other = Recommender.toTime(context) ?: return driver
-            checkNow(context, paths, other, gameEnvironment(context, paths, other), onStep)
+            checkNow(context, paths, other, GameEnvironment.of(context, paths, other), onStep)
             val faster = Drivers.chosen(context)
             if (faster == driver) return driver
             Log.i(TAG, "${Drivers.name(context, faster)} drew the speed test faster: chosen")
@@ -262,9 +254,9 @@ object Session {
         val applied = withCheck(context, paths, driver, testing)
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
-        val low = settings.spriteQuality == SpriteQuality.LOW
-        writeConfig(context, paths, driver, route, applied, settings.fastStart, low)
-        val environment = if (low) LowSprites.over(applied.environment, paths.lowSprites.path) else applied.environment
+        FactorioConfig.write(context, paths, driver, applied, keyboard)
+        val environment = if (settings.spriteQuality != SpriteQuality.LOW) applied.environment
+                          else GameEnvironment.lowSprites(applied.environment, paths.lowSprites.path)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         val started = Program.start(paths, command, paths.gameLog,
                                     Sdl.environment(paths) + environment + ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
@@ -296,7 +288,7 @@ object Session {
     }
 
     private fun withCheck(context: Context, paths: Paths, driver: String, testing: Boolean): DriverCheck.Applied {
-        val environment = gameEnvironment(context, paths, driver)
+        val environment = GameEnvironment.of(context, paths, driver)
         if (testing) return DriverCheck.Applied(environment)
         val applied = DriverCheck.applied(context, paths, driver, environment)
         if (applied.opens) return applied
@@ -310,16 +302,6 @@ object Session {
         throw NoOpenGL(name)
     }
 
-    private fun writeConfig(context: Context, paths: Paths, driver: String, route: Route,
-                            applied: DriverCheck.Applied, fastStart: Boolean, low: Boolean) {
-        val atlasCache = fastStart && applied.keepsCache
-        val maker = DriverCheck.cacheMaker(context, driver)
-        AtlasCache.prepare(context, paths, if (low) LowSprites.cacheMaker(maker) else maker, atlasCache)
-        val compression = Drivers.compression(paths, driver, applied.gpuCompression, applied.environment)
-        FactorioConfig.write(context, paths, keyboard, if (low) LowSprites.compression(compression) else compression,
-                             atlasCache, route == Route.MOBILEGLUES)
-    }
-
     fun keepAlive(context: Context) {
         if (!inGame) return
         try {
@@ -331,13 +313,8 @@ object Session {
         }
     }
 
-    private fun gameEnvironment(context: Context, paths: Paths, driver: String): Map<String, String> {
-        return Drivers.environment(context, driver) + PerformanceHints.environment(context, paths) + MEMORY +
-               DetailedLogs.environment(context) + Drivers.overrides(context, driver)
-    }
-
     private fun xServerEnvironment(context: Context) = Drivers.xServerEnvironment(context, Drivers.chosen(context)) +
-        DetailedLogs.environment(context) + DebugEnv.read(context, "x11")
+        GameEnvironment.detailedLogs(context) + DebugEnv.read(context, "x11")
 
     private fun onGameExit(context: Context, game: Game, exit: Program.Exit) {
         synchronized(setup) {

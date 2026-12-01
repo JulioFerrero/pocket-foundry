@@ -86,6 +86,18 @@ class FactorioConfigTest {
         assertEquals("high", value(high, "graphics", "graphics-quality"))
     }
 
+    @Test fun `the CPU compresses for Low, and no compression stays none`() {
+        assertEquals(Compression.CPU, FactorioConfig.compression(Compression.GPU, low = true))
+        assertEquals(Compression.CPU, FactorioConfig.compression(Compression.CPU, low = true))
+        assertEquals(Compression.NONE, FactorioConfig.compression(Compression.NONE, low = true))
+        assertEquals(Compression.GPU, FactorioConfig.compression(Compression.GPU, low = false))
+    }
+
+    @Test fun `a cache made with Low has its own maker`() {
+        assertEquals("mobileglues · 2.3.0 · low sprites", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = true))
+        assertEquals("mobileglues · 2.3.0", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = false))
+    }
+
     @Test fun `the player's other settings and the version header stay`() {
         val config = update("; version=11\n[general]\nlocale=es\n\n" +
                             "[graphics]\ngraphics-quality=high\nmax-texture-size=4096\n")

@@ -6,9 +6,8 @@ import app.pocketfoundry.core.drivers.DriverCheck
 import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.controller.PadButton
 import app.pocketfoundry.core.game.FrameCounter
-import app.pocketfoundry.core.game.PerformanceHints
 import app.pocketfoundry.core.game.AudioBridge
-import app.pocketfoundry.core.logs.DetailedLogs
+import app.pocketfoundry.core.game.GameEnvironment
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ResolutionScale
@@ -71,7 +70,7 @@ class SourceContractTest {
         for (patch in listOf("../runtime/mesa/patches/0004-zink-log-presents.patch",
                              "../runtime/mesa/patches/0005-zink-hide-extensions.patch",
                              "../third_party/patches/termux-x11/0011-detailed-logs.patch")) {
-            assertIn(File(patch).readText(), "\"${DetailedLogs.SWITCH}\"", File(patch).name)
+            assertIn(File(patch).readText(), "\"${GameEnvironment.DETAILED_LOGS}\"", File(patch).name)
         }
     }
 
@@ -104,7 +103,14 @@ class SourceContractTest {
 
     @Test fun `our SDL takes Android's performance hints by the name the app sets`() {
         assertIn(File("../runtime/sdl/pocketfoundry/SDL_pocketfoundry.c").readText(),
-                 "SDL_getenv(\"${PerformanceHints.SWITCH}\")", "SDL_pocketfoundry.c")
+                 "SDL_getenv(\"${GameEnvironment.HINTS}\")", "SDL_pocketfoundry.c")
+    }
+
+    @Test fun `Low sprites' layer loads the OpenGL and EGL the app names`() {
+        val low = File("../runtime/programs/pocketfoundry-low.c").readText()
+        for (name in listOf(GameEnvironment.LOW_GL, GameEnvironment.LOW_EGL)) {
+            assertIn(low, "getenv(\"$name\")", "pocketfoundry-low.c")
+        }
     }
 
     @Test fun `libhybris reads Android's properties by the names the app sets`() {

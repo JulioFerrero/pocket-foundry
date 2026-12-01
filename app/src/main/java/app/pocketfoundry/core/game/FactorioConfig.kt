@@ -1,11 +1,15 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.pocketfoundry.core.drivers.DriverCheck
+import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.drivers.Drivers.Compression
+import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
-import app.pocketfoundry.core.drivers.Drivers.Compression
 
 object FactorioConfig {
     /** Without its version header Factorio calls the file invalid and offers a reset. */
@@ -23,18 +27,24 @@ object FactorioConfig {
     private const val LOW_VRAM_APPLIED = "lowVramApplied"
     /** 0.8.3 to 0.8.5 left the textures uncompressed without noting it. */
     private const val UNCOMPRESSED_APPLIED = "uncompressedApplied"
+    private const val ATLAS_CACHE_MAKER = "atlasCacheMaker"
 
-    fun write(context: Context, paths: Paths, keyboard: Boolean, compression: Compression, atlasCache: Boolean,
-              noGpuMemory: Boolean = false) {
+    fun write(context: Context, paths: Paths, driver: String, applied: DriverCheck.Applied, keyboard: Boolean) {
         val settings = Settings(context)
         val prefs = Settings.prefs(context)
+        val low = settings.spriteQuality == SpriteQuality.LOW
+        val atlasCache = settings.fastStart && applied.keepsCache
+        keepAtlasCache(prefs, paths, cacheMaker(DriverCheck.cacheMaker(context, driver), low), atlasCache)
+        val compression =
+            compression(Drivers.compression(paths, driver, applied.gpuCompression, applied.environment), low)
         val light = settings.lightGraphics
         val uncompressed = compression == Compression.NONE
         val old = if (paths.config.exists()) paths.config.readText() else ""
         // Factorio derives its paths from its executable (here the loader).
         val config = update(old, paths.gameReadData.path, paths.gameData.path, keyboard, settings.spriteQuality,
                             compression, textures(uncompressed, prefs.getBoolean(UNCOMPRESSED_APPLIED, true)),
-                            effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache, noGpuMemory,
+                            effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
+                            noGpuMemory = Route.of(paths, driver) == Route.MOBILEGLUES,
                             lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false))
         paths.config.parentFile?.mkdirs()
         paths.config.writeText(config)
@@ -44,6 +54,25 @@ object FactorioConfig {
             putBoolean(LOW_VRAM_APPLIED, true)
         }
     }
+
+    /**
+     * Fast start's cache holds the atlases as the driver gave them back, and Factorio loads it whatever driver made
+     * it: one made by PanVK, whose BC emulation skips the copy, would load on the phone's driver too. Factorio names
+     * other files after the cache.
+     */
+    private fun keepAtlasCache(prefs: SharedPreferences, paths: Paths, maker: String, kept: Boolean) {
+        if (!kept || prefs.getString(ATLAS_CACHE_MAKER, null) != maker) {
+            paths.gameData.listFiles { file -> file.name.startsWith(paths.atlasCache.name) }?.forEach { it.delete() }
+        }
+        prefs.edit { putString(ATLAS_CACHE_MAKER, maker.takeIf { kept }) }
+    }
+
+    /** Fast start's cache holds the atlases as the game reads them back, which Low sprites' layer doubles from half. */
+    internal fun cacheMaker(maker: String, low: Boolean) = if (low) "$maker · low sprites" else maker
+
+    /** The game's GPU compressor writes into the atlases itself, past Low sprites' layer. */
+    internal fun compression(compression: Compression, low: Boolean) =
+        if (low && compression == Compression.GPU) Compression.CPU else compression
 
     internal fun textures(uncompressed: Boolean, uncompressedApplied: Boolean): String? = when {
         uncompressed -> "none"
