@@ -82,9 +82,7 @@ id_t app_id_from_name_android(const char* name, int is_group) {
 	int is_shared_gid = 0;
 
 	if (is_group && name[0] == 'a' && name[1] == 'l' && name[2] == 'l') {
-		end = malloc(strlen(name));
-		for (int i=3; i<strlen(name); i++)
-			strncat(end, &name[i], 1);
+		end = (char *)name + 3;
 		userid = 0;
 		is_shared_gid = 1;
 	} else if (name[0] == 'u' && isdigit(name[1])) {
@@ -209,7 +207,7 @@ struct group * get_group_android(const char* name, gid_t gid) {
 }
 
 struct passwd * getpwuid_android(uid_t uid) {
-	char* name_res = malloc(64);
+	char* name_res = calloc(1, 64);
 
 	if (is_oem_id_android(uid))
 		sprintf(name_res, "oem_%u", uid);
@@ -225,7 +223,7 @@ struct passwd * getpwuid_android(uid_t uid) {
 }
 
 struct group * getgrgid_android(gid_t gid) {
-	char* name_res = malloc(64);
+	char* name_res = calloc(1, 64);
 
 	if (is_oem_id_android(gid))
 		sprintf(name_res, "oem_%u", gid);
