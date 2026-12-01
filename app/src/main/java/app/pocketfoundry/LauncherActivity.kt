@@ -5,6 +5,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.provider.DocumentsContract
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -274,6 +275,8 @@ class LauncherActivity : ComponentActivity() {
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            // Android's picker opens on Recent files, empty on a phone that never picked one (#97).
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS)
             if (mimeTypes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
             if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
@@ -416,5 +419,6 @@ class LauncherActivity : ComponentActivity() {
         const val SETTINGS_WIDTH = 660
         var checked = false
         var started = false
+        val DOWNLOADS: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
     }
 }
