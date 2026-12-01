@@ -71,8 +71,10 @@ int main(void)
         fprintf(stderr, "pocketfoundry-wm: another window manager is running\n");
         return 1;
     }
-    xcb_randr_select_input(connection, screen->root, XCB_RANDR_NOTIFY_MASK_SCREEN_CHANGE);
     const xcb_query_extension_reply_t *randr = xcb_get_extension_data(connection, &xcb_randr_id);
+    const int resized = randr && randr->present ? randr->first_event + XCB_RANDR_SCREEN_CHANGE_NOTIFY : -1;
+    if (resized >= 0)
+        xcb_randr_select_input(connection, screen->root, XCB_RANDR_NOTIFY_MASK_SCREEN_CHANGE);
 
     net_supported = atom("_NET_SUPPORTED");
     net_check = atom("_NET_SUPPORTING_WM_CHECK");
@@ -106,7 +108,7 @@ int main(void)
             xcb_client_message_event_t *m = (xcb_client_message_event_t *)e;
             if (m->type == net_wm_state)
                 manage(m->window);
-        } else if (randr && type == randr->first_event + XCB_RANDR_SCREEN_CHANGE_NOTIFY) {
+        } else if (type == resized) {
             xcb_randr_screen_change_notify_event_t *s = (xcb_randr_screen_change_notify_event_t *)e;
             screen->width_in_pixels = s->width;
             screen->height_in_pixels = s->height;
