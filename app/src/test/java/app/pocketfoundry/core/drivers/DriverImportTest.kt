@@ -1,6 +1,8 @@
 package app.pocketfoundry.core.drivers
 
 import app.pocketfoundry.core.system.MIB
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +61,48 @@ class DriverImportTest {
 
     @Test fun `a version whose suffix the 1 MiB read cuts is still whole`() {
         assertEquals("26.3.0-devel", DriverImport.mesaVersion(library("Mesa 26.3.0-devel", at = MIB - 14)))
+    }
+
+    private fun tar(vararg entries: Pair<String, String>, links: Map<String, String> = emptyMap()) =
+        BufferedInputStream(ByteArrayOutputStream().also { bytes ->
+            TarArchiveOutputStream(bytes).use { tar ->
+                for ((name, text) in entries) {
+                    tar.putArchiveEntry(TarArchiveEntry(name).apply { size = text.length.toLong() })
+                    tar.write(text.toByteArray())
+                    tar.closeArchiveEntry()
+                }
+                for ((name, target) in links) {
+                    tar.putArchiveEntry(TarArchiveEntry(name, TarArchiveEntry.LF_SYMLINK).apply { linkName = target })
+                    tar.closeArchiveEntry()
+                }
+            }
+        }.toByteArray().inputStream())
+
+    @Test fun `a driver's ICD and libraries come out of the archive, and nothing else`() {
+        val staging = temp.newFolder()
+        val icd = """{"ICD": {"library_path": "/usr/lib/libvulkan_freedreno.so", "api_version": "1.3.289"}}"""
+        val found = DriverImport.unpack(tar("usr/lib/libvulkan_freedreno.so" to "driver", "README" to "x",
+                                            "usr/share/vulkan/icd.d/freedreno_icd.aarch64.json" to icd),
+                                        staging, "turnip.tar.gz")
+        assertEquals("1.3.289", found?.getString("api_version"))
+        assertEquals(listOf("libvulkan_freedreno.so"), staging.list()!!.toList())
+    }
+
+    @Test fun `each link of a chain becomes a copy of the file at its end, whatever order the links come in`() {
+        // Mesa's OpenGL: libGL.so -> libGL.so.1 -> libGL.so.1.7.0.
+        val staging = temp.newFolder()
+        DriverImport.unpack(tar("lib/libGL.so.1.7.0" to "gl", links = mapOf("lib/libGL.so" to "libGL.so.1",
+                                                                             "lib/libGL.so.1" to "libGL.so.1.7.0")),
+                            staging, null)
+        assertEquals(setOf("libGL.so", "libGL.so.1", "libGL.so.1.7.0"), staging.list()!!.toSet())
+        for (file in staging.listFiles()!!) assertEquals(file.name, "gl", file.readText())
+    }
+
+    @Test fun `links that go round in a circle are left out`() {
+        val staging = temp.newFolder()
+        DriverImport.unpack(tar("libvulkan_x.so" to "driver", links = mapOf("liba.so" to "libb.so", "libb.so" to "liba.so")),
+                            staging, null)
+        assertEquals(listOf("libvulkan_x.so"), staging.list()!!.toList())
     }
 
     private val loadAddress = 0x10000L

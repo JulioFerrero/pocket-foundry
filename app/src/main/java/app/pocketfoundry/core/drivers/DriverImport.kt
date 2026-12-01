@@ -165,7 +165,7 @@ object DriverImport {
                               listed)
     }
 
-    private fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): JSONObject? {
+    internal fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): JSONObject? {
         if (Elf.isElf(stream)) {
             File(staging, fileName?.substringAfterLast('/')?.takeIf { SHARED_LIBRARY.matches(it) } ?: "libvulkan_driver.so")
                 .outputStream().use { stream.copyTo(it) }
@@ -187,7 +187,12 @@ object DriverImport {
                 }
             }
         }
-        for ((name, target) in links) File(staging, target).takeIf { it.exists() }?.copyTo(File(staging, name), overwrite = true)
+        for ((name, first) in links) {
+            var target = first
+            val seen = mutableSetOf(name)
+            while (target in links && seen.add(target)) target = links.getValue(target)
+            File(staging, target).takeIf { it.exists() }?.copyTo(File(staging, name), overwrite = true)
+        }
         return icd
     }
 
