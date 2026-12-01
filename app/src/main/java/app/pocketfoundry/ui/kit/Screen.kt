@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -14,10 +15,36 @@ import kotlin.math.roundToInt
 // At the game's scale the screens were too big for a phone, with room for little text.
 const val UI_SCALE = 0.85f
 
-fun Activity.scaleUi(base: Context) = applyOverrideConfiguration(Configuration().apply {
-    fontScale = 0f   // the default, 1, would override the player's font size
-    densityDpi = (base.resources.configuration.densityDpi * UI_SCALE).roundToInt()
-})
+open class FullScreenActivity(private val scaled: Boolean = true) : ComponentActivity() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        if (scaled) applyOverrideConfiguration(Configuration().apply {
+            fontScale = 0f   // the default, 1, would override the player's font size
+            densityDpi = (base.resources.configuration.densityDpi * UI_SCALE).roundToInt()
+        })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Otherwise the strip beside the camera cutout shows the theme's own background.
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        immersive()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
+    }
+}
 
 /** Configuration.screenWidthDp keeps Android's unscaled dp. */
 val Context.screenWidthDp: Int get() = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
@@ -38,15 +65,6 @@ fun Activity.immersive() {
     window.insetsController?.apply {
         hide(WindowInsets.Type.systemBars())
         systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    }
-}
-
-fun Activity.edgeToEdge() {
-    if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-    else {
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 }
 

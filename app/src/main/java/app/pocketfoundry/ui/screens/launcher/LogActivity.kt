@@ -4,7 +4,6 @@ import androidx.core.net.toUri
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -20,7 +19,6 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.Settings
@@ -42,7 +40,6 @@ import app.pocketfoundry.core.system.REPOSITORY
 import app.pocketfoundry.core.system.appVersion
 import app.pocketfoundry.core.system.mainHandler
 import app.pocketfoundry.ui.kit.link
-import app.pocketfoundry.ui.kit.scaleUi
 import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.button
@@ -50,27 +47,21 @@ import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.FButton
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
+import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.buttonBar
 import app.pocketfoundry.ui.kit.dpi
-import app.pocketfoundry.ui.kit.immersive
 import app.pocketfoundry.ui.kit.pad
 import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.padForCutout
-import app.pocketfoundry.ui.kit.edgeToEdge
 import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.textField
 import java.io.File
 import kotlin.concurrent.thread
 
-class LogActivity : ComponentActivity() {
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
-        scaleUi(base)
-    }
-
+class LogActivity : FullScreenActivity() {
     private val paths by lazy { Paths(this) }
     private val text by lazy {
         TextView(this).apply {
@@ -107,8 +98,6 @@ class LogActivity : ComponentActivity() {
             add(stack(context, Frame.DEEP) { add(scroll, MATCH, MATCH) }, height = 0, weight = 1f)
             add(buttonBar(context, "Back", ::finish, report, copy))
         }
-        // The strip beside the camera cutout shows the theme's own background.
-        edgeToEdge()
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Factorio.BODY)
             padForCutout()
@@ -119,7 +108,6 @@ class LogActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        immersive()
         mainHandler.post(refresh)
         // Back from the browser, the Logs resume.
         if (intent.getBooleanExtra(REPORT, false)) {

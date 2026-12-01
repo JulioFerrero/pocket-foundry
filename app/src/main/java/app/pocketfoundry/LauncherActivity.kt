@@ -3,7 +3,6 @@ package app.pocketfoundry
 import androidx.core.net.toUri
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
 import android.content.pm.PackageManager
@@ -14,7 +13,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
-import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -50,23 +48,21 @@ import app.pocketfoundry.ui.stage.Stage
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
+import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.Window
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
-import app.pocketfoundry.ui.kit.edgeToEdge
-import app.pocketfoundry.ui.kit.immersive
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.padForCutout
-import app.pocketfoundry.ui.kit.scaleUi
 import app.pocketfoundry.ui.kit.shown
 import java.io.File
 
-class LauncherActivity : ComponentActivity() {
+class LauncherActivity : FullScreenActivity() {
     private val paths by lazy { Paths(this) }
     private val settings by lazy { Settings(this) }
     val host = DialogHost(this, onClosed = { refresh() })
@@ -110,15 +106,9 @@ class LauncherActivity : ComponentActivity() {
 
     private class Showing(val screen: View, val scene: Stage.Scene, val dim: Float = 1f, val saturate: Float = 1f)
 
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
-        scaleUi(base)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!started) startUp()
-        edgeToEdge()
         val overlay = FrameLayout(this).apply {
             padForCutout()
             add(welcome.view, 460, WRAP, Gravity.CENTER)
@@ -161,7 +151,6 @@ class LauncherActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         stage?.resume()
-        immersive()
         Session.addListener(sessionChanged)
         Session.keepAlive(this)
         refresh()
@@ -185,11 +174,6 @@ class LauncherActivity : ComponentActivity() {
                                             event.metaState, event.deviceId, event.scanCode, event.flags, event.source))
         }
         return true
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) immersive()
     }
 
     private fun back(): Boolean {
