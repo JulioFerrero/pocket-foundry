@@ -19,8 +19,8 @@ import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 
 class PadPainter(private val context: Context, private val layout: PadLayout) {
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -255,7 +255,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     /** At 1 px Android rounds each letter's width. */
     private fun fitted(text: String, size: Float, room: Float) = minOf(size, room * 100 / textWidth(text, 100f))
 
-    private fun keyIcon(canvas: Canvas, sign: KeyIcon, x: Float, y: Float, size: Float, colour: Int) {
+    fun keyIcon(canvas: Canvas, sign: KeyIcon, x: Float, y: Float, size: Float, colour: Int) {
         val shape = signs.getOrPut(sign) { PathParser.createPathFromPathData(sign.path) }
         icon.color = colour
         icon.strokeWidth = sign.stroke

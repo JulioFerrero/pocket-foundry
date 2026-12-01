@@ -270,17 +270,16 @@ fun defaultControls() = listOf(
     Control("MENU", Kind.Button(PadButton.START), 0.5f + TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, icon = Icon.MENU, name = "Menu"),
     Control(Keys.DRAWER, Kind.Drawer(columns = 3), 0.5f, TOP_ROW_Y, 0.085f, label = "", name = "More",
             keyIcon = KeyIcon.DOTS),
-    tool("edit", Tool.ADJUST, "Edit controls", KeyIcon.EDIT),
-    tool("keyboard", Tool.KEYBOARD, "Keyboard", KeyIcon.KEYBOARD),
-    tool("hide", Tool.HIDE, "Hide controls", KeyIcon.HIDE),
+    tool("edit", Tool.ADJUST, "Edit controls"),
+    tool("keyboard", Tool.KEYBOARD, "Keyboard"),
+    tool("hide", Tool.HIDE, "Hide controls"),
     Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.64f, 0.74f, 0.24f, label = "R", name = "R stick"),
     Control("L3", Kind.Button(PadButton.LEFT_STICK), 0.215f, 0.56f, 0.085f),
     Control("R3", Kind.Button(PadButton.RIGHT_STICK), 0.785f, 0.56f, 0.085f),
 )
 
-private fun tool(id: String, tool: Tool, name: String, icon: KeyIcon) =
-    Control(id, Kind.ToolKey(tool), 0f, 0f, Keys.KEY, label = "", name = name, keyIcon = icon,
-            defaultDrawer = Keys.DRAWER)
+private fun tool(id: String, tool: Tool, name: String) =
+    Control(id, Kind.ToolKey(tool), 0f, 0f, Keys.KEY, label = "", name = name, keyIcon = tool.icon, defaultDrawer = Keys.DRAWER)
 
 fun editorScale(value: Float) = value.coerceIn(MIN_SCALE, MAX_SCALE)
 
