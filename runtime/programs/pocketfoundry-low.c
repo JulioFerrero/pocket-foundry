@@ -1,6 +1,9 @@
 // Factorio's trees take a pixel position from textureSize and turn it back into a place in the atlas with the size they
 // know. The game's GPU compressor writes into the atlases itself.
 #define _GNU_SOURCE
+#define GL_GLEXT_PROTOTYPES
+#include <GL/gl.h>
+#include <GL/glext.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -13,30 +16,6 @@
 #include "low-codec.h"
 #include "low-shader.h"
 
-typedef unsigned int GLenum, GLuint, GLbitfield;
-typedef int GLint, GLsizei;
-typedef unsigned char GLboolean;
-typedef float GLfloat;
-typedef long GLintptr, GLsizeiptr;
-typedef char GLchar;
-
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE_WIDTH 0x1000
-#define GL_TEXTURE_HEIGHT 0x1001
-#define GL_TEXTURE_BINDING_2D 0x8069
-#define GL_TEXTURE_COMPRESSED_IMAGE_SIZE 0x86A0
-#define GL_TEXTURE0 0x84C0
-#define GL_PIXEL_UNPACK_BUFFER 0x88EC
-#define GL_PIXEL_UNPACK_BUFFER_BINDING 0x88EF
-#define GL_MAP_READ_BIT 0x0001
-#define GL_PIXEL_PACK_BUFFER 0x88EB
-#define GL_PIXEL_PACK_BUFFER_BINDING 0x88ED
-#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
-#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
-#define GL_COMPRESSED_SRGB_S3TC_DXT1_EXT 0x8C4C
-#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT 0x8C4F
-#define GL_COMPRESSED_RED_RGTC1 0x8DBB
-#define GL_COMPRESSED_RG_RGTC2 0x8DBD
 #define MAX_UNITS 192
 
 static void say(const char* format, ...) {
@@ -122,80 +101,54 @@ __attribute__((constructor)) static void open_real(void) {
     say("in front of %s and %s", gl && *gl ? gl : "libGL.so.1", egl && *egl ? egl : "libEGL.so.1");
 }
 
-#define REAL(ret, name, params) static ret(*real_##name) params;
 #define HOOKS(X) \
-    X(void, glActiveTexture, (GLenum)) \
-    X(void, glBindTexture, (GLenum, GLuint)) \
-    X(void, glBindTextureUnit, (GLuint, GLuint)) \
-    X(void, glBindTextures, (GLuint, GLsizei, const GLuint*)) \
-    X(void, glDeleteTextures, (GLsizei, const GLuint*)) \
-    X(void, glTexStorage2D, (GLenum, GLsizei, GLenum, GLsizei, GLsizei)) \
-    X(void, glTextureStorage2D, (GLuint, GLsizei, GLenum, GLsizei, GLsizei)) \
-    X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
-    X(void, glCompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*)) \
-    X(void, glCompressedTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void*)) \
-    X(void, glCompressedTextureSubImage2D, (GLuint, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, \
-                                            const void*)) \
-    X(void, glGetTexLevelParameteriv, (GLenum, GLint, GLenum, GLint*)) \
-    X(void, glGetTexLevelParameterfv, (GLenum, GLint, GLenum, GLfloat*)) \
-    X(void, glGetTextureLevelParameteriv, (GLuint, GLint, GLenum, GLint*)) \
-    X(void, glGetTextureLevelParameterfv, (GLuint, GLint, GLenum, GLfloat*)) \
-    X(void, glCopyImageSubData, (GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, \
-                                 GLint, GLsizei, GLsizei, GLsizei)) \
-    X(void, glGetCompressedTexImage, (GLenum, GLint, void*)) \
-    X(void, glGetCompressedTextureImage, (GLuint, GLint, GLsizei, void*)) \
-    X(void, glShaderSource, (GLuint, GLsizei, const GLchar* const*, const GLint*)) \
-    X(void, glAttachShader, (GLuint, GLuint)) \
-    X(void, glLinkProgram, (GLuint)) \
-    X(void, glUseProgram, (GLuint)) \
-    X(void, glUniform1i, (GLint, GLint)) \
-    X(void, glUniform1iv, (GLint, GLsizei, const GLint*)) \
-    X(void, glProgramUniform1i, (GLuint, GLint, GLint)) \
-    X(void, glProgramUniform1iv, (GLuint, GLint, GLsizei, const GLint*)) \
-    X(void, glDrawArrays, (GLenum, GLint, GLsizei)) \
-    X(void, glDrawArraysInstanced, (GLenum, GLint, GLsizei, GLsizei)) \
-    X(void, glDrawArraysInstancedBaseInstance, (GLenum, GLint, GLsizei, GLsizei, GLuint)) \
-    X(void, glDrawArraysIndirect, (GLenum, const void*)) \
-    X(void, glMultiDrawArrays, (GLenum, const GLint*, const GLsizei*, GLsizei)) \
-    X(void, glMultiDrawArraysIndirect, (GLenum, const void*, GLsizei, GLsizei)) \
-    X(void, glDrawElements, (GLenum, GLsizei, GLenum, const void*)) \
-    X(void, glDrawElementsInstanced, (GLenum, GLsizei, GLenum, const void*, GLsizei)) \
-    X(void, glDrawElementsBaseVertex, (GLenum, GLsizei, GLenum, const void*, GLint)) \
-    X(void, glDrawElementsInstancedBaseVertex, (GLenum, GLsizei, GLenum, const void*, GLsizei, GLint)) \
-    X(void, glDrawElementsInstancedBaseInstance, (GLenum, GLsizei, GLenum, const void*, GLsizei, GLuint)) \
-    X(void, glDrawElementsInstancedBaseVertexBaseInstance, (GLenum, GLsizei, GLenum, const void*, GLsizei, GLint, \
-                                                            GLuint)) \
-    X(void, glDrawRangeElements, (GLenum, GLuint, GLuint, GLsizei, GLenum, const void*)) \
-    X(void, glDrawRangeElementsBaseVertex, (GLenum, GLuint, GLuint, GLsizei, GLenum, const void*, GLint)) \
-    X(void, glDrawElementsIndirect, (GLenum, GLenum, const void*)) \
-    X(void, glMultiDrawElements, (GLenum, const GLsizei*, GLenum, const void* const*, GLsizei)) \
-    X(void, glMultiDrawElementsBaseVertex, (GLenum, const GLsizei*, GLenum, const void* const*, GLsizei, \
-                                            const GLint*)) \
-    X(void, glMultiDrawElementsIndirect, (GLenum, GLenum, const void*, GLsizei, GLsizei))
-HOOKS(REAL)
+    X(glActiveTexture) X(glBindTexture) X(glBindTextureUnit) X(glBindTextures) X(glDeleteTextures) X(glTexStorage2D) \
+    X(glTextureStorage2D) X(glTexImage2D) X(glCompressedTexImage2D) X(glCompressedTexSubImage2D) \
+    X(glCompressedTextureSubImage2D) X(glGetTexLevelParameteriv) X(glGetTexLevelParameterfv) \
+    X(glGetTextureLevelParameteriv) X(glGetTextureLevelParameterfv) X(glCopyImageSubData) X(glGetCompressedTexImage) \
+    X(glGetCompressedTextureImage) X(glShaderSource) X(glAttachShader) X(glLinkProgram) X(glUseProgram) X(glUniform1i) \
+    X(glUniform1iv) X(glProgramUniform1i) X(glProgramUniform1iv)
+#define DRAWS(X) \
+    X(glDrawArrays, (GLenum m, GLint f, GLsizei c), (m, f, c)) \
+    X(glDrawArraysInstanced, (GLenum m, GLint f, GLsizei c, GLsizei n), (m, f, c, n)) \
+    X(glDrawArraysInstancedBaseInstance, (GLenum m, GLint f, GLsizei c, GLsizei n, GLuint b), (m, f, c, n, b)) \
+    X(glDrawArraysIndirect, (GLenum m, const void* i), (m, i)) \
+    X(glMultiDrawArrays, (GLenum m, const GLint* f, const GLsizei* c, GLsizei n), (m, f, c, n)) \
+    X(glMultiDrawArraysIndirect, (GLenum m, const void* i, GLsizei n, GLsizei s), (m, i, n, s)) \
+    X(glDrawElements, (GLenum m, GLsizei c, GLenum t, const void* i), (m, c, t, i)) \
+    X(glDrawElementsInstanced, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n), (m, c, t, i, n)) \
+    X(glDrawElementsBaseVertex, (GLenum m, GLsizei c, GLenum t, const void* i, GLint v), (m, c, t, i, v)) \
+    X(glDrawElementsInstancedBaseVertex, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLint v), \
+      (m, c, t, i, n, v)) \
+    X(glDrawElementsInstancedBaseInstance, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLuint b), \
+      (m, c, t, i, n, b)) \
+    X(glDrawElementsInstancedBaseVertexBaseInstance, \
+      (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLint v, GLuint b), (m, c, t, i, n, v, b)) \
+    X(glDrawRangeElements, (GLenum m, GLuint s, GLuint e, GLsizei c, GLenum t, const void* i), (m, s, e, c, t, i)) \
+    X(glDrawRangeElementsBaseVertex, (GLenum m, GLuint s, GLuint e, GLsizei c, GLenum t, const void* i, GLint v), \
+      (m, s, e, c, t, i, v)) \
+    X(glDrawElementsIndirect, (GLenum m, GLenum t, const void* i), (m, t, i)) \
+    X(glMultiDrawElements, (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n), (m, c, t, i, n)) \
+    X(glMultiDrawElementsBaseVertex, \
+      (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n, const GLint* v), (m, c, t, i, n, v)) \
+    X(glMultiDrawElementsIndirect, (GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s), (m, t, i, n, s))
+#define OWN(X) X(glGetIntegerv) X(glBindBuffer) X(glMapBufferRange) X(glUnmapBuffer) X(glGetUniformLocation) \
+    X(glGetUniformiv) X(glBufferSubData)
 
-static void (*gl_GetIntegerv)(GLenum, GLint*);
-static void (*gl_BindBuffer)(GLenum, GLuint);
-static void* (*gl_MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
-static GLboolean (*gl_UnmapBuffer)(GLenum);
-static GLint (*gl_GetUniformLocation)(GLuint, const GLchar*);
-static void (*gl_GetUniformiv)(GLuint, GLint, GLint*);
-static void (*gl_BufferSubData)(GLenum, GLintptr, GLsizeiptr, const void*);
+#define REAL(name) static __typeof__(name)* real_##name;
+#define DRAW_REAL(name, params, args) REAL(name)
+HOOKS(REAL)
+DRAWS(DRAW_REAL)
+OWN(REAL)
+#define HOOK(name) static __typeof__(name) hook_##name;
+HOOKS(HOOK)
 
 static pthread_once_t own_loaded = PTHREAD_ONCE_INIT;
 
 static void resolve_own(void) {
-    gl_GetIntegerv = real_gl("glGetIntegerv");
-    gl_BindBuffer = real_gl("glBindBuffer");
-    gl_MapBufferRange = real_gl("glMapBufferRange");
-    gl_UnmapBuffer = real_gl("glUnmapBuffer");
-    gl_GetUniformLocation = real_gl("glGetUniformLocation");
-    gl_GetUniformiv = real_gl("glGetUniformiv");
-    gl_BufferSubData = real_gl("glBufferSubData");
-    if (!real_glGetCompressedTexImage) real_glGetCompressedTexImage = real_gl("glGetCompressedTexImage");
-    if (!real_glGetCompressedTextureImage) real_glGetCompressedTextureImage = real_gl("glGetCompressedTextureImage");
-    if (!real_glCompressedTexSubImage2D) real_glCompressedTexSubImage2D = real_gl("glCompressedTexSubImage2D");
-    if (!real_glBindTexture) real_glBindTexture = real_gl("glBindTexture");
+#define RESOLVE(name) if (!real_##name) real_##name = real_gl(#name);
+    OWN(RESOLVE)
+    HOOKS(RESOLVE)
 }
 
 static void load_own(void) { pthread_once(&own_loaded, resolve_own); }
@@ -247,7 +200,7 @@ static GLsizei blocks(GLsizei size) { return (size + 3) / 4; }
 static GLuint bound_2d(void) {
     load_own();
     GLint id = 0;
-    gl_GetIntegerv(GL_TEXTURE_BINDING_2D, &id);
+    real_glGetIntegerv(GL_TEXTURE_BINDING_2D, &id);
     return (GLuint)id;
 }
 
@@ -470,11 +423,11 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
     }
     load_own();
     GLint unpack = 0;
-    gl_GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+    real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
     const uint8_t* src = data;
     if (unpack) {
         const double started = now();
-        src = gl_MapBufferRange(GL_PIXEL_UNPACK_BUFFER, (GLintptr)data, size, GL_MAP_READ_BIT);
+        src = real_glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, (GLintptr)data, size, GL_MAP_READ_BIT);
         if (!src) {
             say("atlas %u: its unpack buffer can't be read", id);
             return 1;
@@ -482,18 +435,18 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
         // The layer's own uploads read client memory, not the unpack buffer.
         uint8_t* copy = malloc(size);
         if (!copy) {
-            gl_UnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+            real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
             return 0;
         }
         memcpy(copy, src, size);
-        gl_UnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
-        gl_BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+        real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         pthread_mutex_lock(&lock);
         buffer_uploads++;
         buffer_seconds += now() - started;
         pthread_mutex_unlock(&lock);
         const int done = upload_half(id, &t, level, x / 4, y / 4, sw, sh, copy);
-        gl_BindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
+        real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
         free(copy);
         return done;
     }
@@ -585,7 +538,7 @@ static void hook_glCompressedTexImage2D(GLenum target, GLint level, GLenum forma
                                         blocks(w) * blocks(h) * block_bytes(t.codec), NULL);
             load_own();
             GLint unpack = 0;
-            gl_GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+            real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
             if (data || unpack) sub_image(id, level, 0, 0, width, height, format, size, data);
             return;
         }
@@ -675,14 +628,14 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     const size_t want = (size_t)game_w * game_h * size;
     if (room >= 0 && (size_t)room < want) return 1;
     GLint pack = 0;
-    gl_GetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    real_glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
     uint8_t* half = malloc((size_t)half_w * half_h * size);
     uint8_t* full = pack && half ? malloc(want) : out;
     if (!half || (pack && !full)) {
         free(half);
         return 0;
     }
-    if (pack) gl_BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    if (pack) real_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     // MobileGlues has no DSA one, and the app's driver check finds this call right.
     if (real_glGetCompressedTexImage) {
         const GLuint was = bound_2d();
@@ -701,8 +654,8 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
         }
     free(half);
     if (pack) {
-        gl_BindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)pack);
-        gl_BufferSubData(GL_PIXEL_PACK_BUFFER, (GLintptr)out, want, full);
+        real_glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)pack);
+        real_glBufferSubData(GL_PIXEL_PACK_BUFFER, (GLintptr)out, want, full);
         free(full);
     }
     static int told;
@@ -798,8 +751,8 @@ static void hook_glLinkProgram(GLuint program) {
         for (int i = 0; p->uniforms && i < p->samplers.count; i++) {
             char shift[160];
             snprintf(shift, sizeof shift, HALF_PREFIX "%s", p->samplers.name[i]);
-            const GLint sampler = gl_GetUniformLocation(program, p->samplers.name[i]);
-            const GLint location = gl_GetUniformLocation(program, shift);
+            const GLint sampler = real_glGetUniformLocation(program, p->samplers.name[i]);
+            const GLint location = real_glGetUniformLocation(program, shift);
             if (sampler >= 0 && location >= 0) p->uniforms[p->count++] = (struct uniform){sampler, location, -1, -1};
         }
         p->dirty = 1;
@@ -845,7 +798,7 @@ static void before_draw(void) {
         struct program* p = &programs[program];
         if (p->dirty) {
             load_own();
-            for (int i = 0; i < p->count; i++) gl_GetUniformiv(program, p->uniforms[i].sampler, &p->uniforms[i].unit);
+            for (int i = 0; i < p->count; i++) real_glGetUniformiv(program, p->uniforms[i].sampler, &p->uniforms[i].unit);
             p->dirty = 0;
         }
         for (int i = 0; i < p->count; i++) {
@@ -862,33 +815,12 @@ static void before_draw(void) {
 }
 
 #define DRAW(name, params, args) \
+    static __typeof__(name) hook_##name; \
     static void hook_##name params { \
         before_draw(); \
         real_##name args; \
     }
-DRAW(glDrawArrays, (GLenum m, GLint f, GLsizei c), (m, f, c))
-DRAW(glDrawArraysInstanced, (GLenum m, GLint f, GLsizei c, GLsizei n), (m, f, c, n))
-DRAW(glDrawArraysInstancedBaseInstance, (GLenum m, GLint f, GLsizei c, GLsizei n, GLuint b), (m, f, c, n, b))
-DRAW(glDrawArraysIndirect, (GLenum m, const void* i), (m, i))
-DRAW(glMultiDrawArrays, (GLenum m, const GLint* f, const GLsizei* c, GLsizei n), (m, f, c, n))
-DRAW(glMultiDrawArraysIndirect, (GLenum m, const void* i, GLsizei n, GLsizei s), (m, i, n, s))
-DRAW(glDrawElements, (GLenum m, GLsizei c, GLenum t, const void* i), (m, c, t, i))
-DRAW(glDrawElementsInstanced, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n), (m, c, t, i, n))
-DRAW(glDrawElementsBaseVertex, (GLenum m, GLsizei c, GLenum t, const void* i, GLint v), (m, c, t, i, v))
-DRAW(glDrawElementsInstancedBaseVertex, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLint v),
-     (m, c, t, i, n, v))
-DRAW(glDrawElementsInstancedBaseInstance, (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLuint b),
-     (m, c, t, i, n, b))
-DRAW(glDrawElementsInstancedBaseVertexBaseInstance,
-     (GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLint v, GLuint b), (m, c, t, i, n, v, b))
-DRAW(glDrawRangeElements, (GLenum m, GLuint s, GLuint e, GLsizei c, GLenum t, const void* i), (m, s, e, c, t, i))
-DRAW(glDrawRangeElementsBaseVertex, (GLenum m, GLuint s, GLuint e, GLsizei c, GLenum t, const void* i, GLint v),
-     (m, s, e, c, t, i, v))
-DRAW(glDrawElementsIndirect, (GLenum m, GLenum t, const void* i), (m, t, i))
-DRAW(glMultiDrawElements, (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n), (m, c, t, i, n))
-DRAW(glMultiDrawElementsBaseVertex,
-     (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n, const GLint* v), (m, c, t, i, n, v))
-DRAW(glMultiDrawElementsIndirect, (GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s), (m, t, i, n, s))
+DRAWS(DRAW)
 
 struct hook {
     const char* name;
@@ -896,8 +828,9 @@ struct hook {
     void** real;
 };
 
-#define ENTRY(ret, name, params) {#name, (void*)hook_##name, (void**)&real_##name},
-static struct hook hooks[] = {HOOKS(ENTRY)};
+#define ENTRY(name) {#name, (void*)hook_##name, (void**)&real_##name},
+#define DRAW_ENTRY(name, params, args) ENTRY(name)
+static struct hook hooks[] = {HOOKS(ENTRY) DRAWS(DRAW_ENTRY)};
 
 static void* lookup(const char* name) {
     if (!name) return NULL;
