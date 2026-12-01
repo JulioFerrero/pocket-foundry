@@ -1,0 +1,61 @@
+Termux:X11's renderer asks the GPU for high priority where the driver offers priorities, as Android's compositor does.
+
+Its one drawing a frame then goes ahead of the game's queued work instead of behind it: on a realme 9 Pro 5G (Adreno
+619) the drawings took longer than a refresh and showed half the game's frames. Detailed logs say what the driver
+granted.
+
+Upstream: yes.
+Drop: when Termux:X11 takes it.
+
+diff --git a/lorie/src/main/cpp/lorie/renderer.cpp b/lorie/src/main/cpp/lorie/renderer.cpp
+index 7e0cd01..a68a78d 100644
+--- a/lorie/src/main/cpp/lorie/renderer.cpp
++++ b/lorie/src/main/cpp/lorie/renderer.cpp
+@@ -82,6 +82,12 @@ static void screenLog(const char* format, ...) {
+     pthread_mutex_unlock(&lock);
+ }
+ 
++/* Pocket Foundry: the renderer's context asks the GPU for high priority where the driver offers priorities, as
++ * Android's own compositor does. Its one drawing a frame then goes ahead of the game's queued work instead of behind
++ * it: on a realme 9 Pro 5G (Adreno 619) the drawings took longer than a refresh and showed half the game's frames.
++ * What the driver granted, for Detailed logs, which turn on only once the X server connects. */
++static const char* contextPriority = "normal, the driver offers no priorities";
++
+ /* Pocket Foundry: how long the drawings take, for Detailed logs. The renderer draws at most once a refresh, so
+  * drawings longer than one show the game's frames at half their rate: waiting for the X server's lock, for the GPU
+  * (behind the game's own work, as both share it) or for the swap to hand back a buffer. A line every 5 s while
+@@ -334,7 +340,24 @@ void* Renderer::initThread() {
+         eglChooseConfig(egl_display, configAttribs, &cfg, 1, &numConfigs) != EGL_TRUE)
+         return printEglError("eglChooseConfig failed", __LINE__);
+ 
+-    ctx = eglCreateContext(egl_display, cfg, nullptr, ctxattribs);
++    const char* eglExtensions = eglQueryString(egl_display, EGL_EXTENSIONS);
++    if (eglExtensions && strstr(eglExtensions, "EGL_IMG_context_priority")) {
++        const EGLint highAttribs[] = {
++                EGL_CONTEXT_CLIENT_VERSION, 2, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_HIGH_IMG, EGL_NONE
++        };
++        EGLint level = 0;
++        ctx = eglCreateContext(egl_display, cfg, nullptr, highAttribs);
++        if (ctx == EGL_NO_CONTEXT)
++            contextPriority = "normal, the driver refused high";
++        else if (eglQueryContext(egl_display, ctx, EGL_CONTEXT_PRIORITY_LEVEL_IMG, &level) != EGL_TRUE)
++            contextPriority = "unknown, the driver doesn't say";
++        else
++            contextPriority = level == EGL_CONTEXT_PRIORITY_HIGH_IMG ? "high, as asked"
++                              : level == EGL_CONTEXT_PRIORITY_MEDIUM_IMG ? "medium, asked high"
++                              : level == EGL_CONTEXT_PRIORITY_LOW_IMG ? "low, asked high" : "unknown, asked high";
++    }
++    if (ctx == EGL_NO_CONTEXT)
++        ctx = eglCreateContext(egl_display, cfg, nullptr, ctxattribs);
+     if (ctx == EGL_NO_CONTEXT)
+         return printEglError("eglCreateContext failed", __LINE__);
+ 
+@@ -1138,6 +1161,8 @@ void Renderer::threadLoop() {
+             pendingState = nullptr;
+             stateChanged = false;
+             detailedLogs = state && state->detailedLogs;
++            if (detailedLogs)
++                log("GPU priority for drawing: %s", contextPriority);
+             waitingForBuffers = false;
+ 
+             if (state)

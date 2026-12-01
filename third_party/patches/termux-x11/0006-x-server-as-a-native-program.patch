@@ -1,8 +1,20 @@
+Termux:X11's X server runs as a native program, and the screen connects to it on a socket.
+
+Termux:X11 runs its X server in a Java VM of its own (app_process), only to announce itself to the screen with a
+broadcast. On a vivo X200 Ultra that process took 71 MB (PSS) in a game, 40 of them the Java VM; as a native program,
+libXlorie-server.so, which runs lorieServerMain in the libXlorie.so that XLORIE_LIB names, 15-17 MB at the same 60 FPS.
+It listens on $LORIE_SOCKET, the path the app also gives MainActivity.serverSocket, and the screen connects straight
+to it: no knocks and no broadcasts, which some ROMs drop or hold back. Without Android's Choreographer it would redraw
+60 times a second.
+
+Upstream: maybe, as a second way to run the server.
+Drop: never.
+
 diff --git a/lorie/src/main/cpp/lorie/InitOutput.c b/lorie/src/main/cpp/lorie/InitOutput.c
-index 900e063..fc032b5 100644
+index a161911..cb139f1 100644
 --- a/lorie/src/main/cpp/lorie/InitOutput.c
 +++ b/lorie/src/main/cpp/lorie/InitOutput.c
-@@ -835,14 +835,18 @@ static void lorieWorkingQueueCallback(int fd, int __unused ready, void __unused
+@@ -839,14 +839,18 @@ static void lorieWorkingQueueCallback(int fd, int __unused ready, void __unused
      eventfd_read(fd, &dummy);
  }
  
@@ -24,7 +36,7 @@ index 900e063..fc032b5 100644
      static int eventFd = -1;
      pScreenPtr = pScreen;
 diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
-index c7e83a7..34c4788 100644
+index 3b14993..ff7a958 100644
 --- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 +++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
 @@ -31,6 +31,8 @@ extern "C" {
@@ -226,7 +238,7 @@ index c7e83a7..34c4788 100644
  
      // Even in the case if it will fail for some reason everything will work fine
 diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
-index bf1bef1..0b7f202 100644
+index de7146b..bc637d9 100644
 --- a/lorie/src/main/cpp/lorie/lorie.h
 +++ b/lorie/src/main/cpp/lorie/lorie.h
 @@ -35,6 +35,7 @@ void lorieHandleClipboardData(const char* data);
@@ -239,30 +251,21 @@ index bf1bef1..0b7f202 100644
  void lorieSendSharedServerState(int memfd);
 diff --git a/lorie/src/main/cpp/lorie/server.c b/lorie/src/main/cpp/lorie/server.c
 new file mode 100644
-index 0000000..09f331c
+index 0000000..6302c6c
 --- /dev/null
 +++ b/lorie/src/main/cpp/lorie/server.c
-@@ -0,0 +1,29 @@
-+// Pocket Foundry: the X server as a native program, run by the host app: lorieServerMain in libXlorie.so, which
-+// $XLORIE_LIB names or which sits next to this program. Named like a library (libXlorie-server.so) so Android installs
-+// it where an app may run programs.
+@@ -0,0 +1,20 @@
++// Pocket Foundry: the X server as a native program, run by the host app: lorieServerMain in the libXlorie.so that
++// $XLORIE_LIB names. Named like a library (libXlorie-server.so) so Android installs it where an app may run programs.
 +#include <dlfcn.h>
-+#include <libgen.h>
-+#include <limits.h>
 +#include <stdio.h>
 +#include <stdlib.h>
-+#include <unistd.h>
 +
 +int main(int argc, char **argv) {
-+    char path[PATH_MAX], self[PATH_MAX] = {0};
 +    const char *lib = getenv("XLORIE_LIB");
 +    if (!lib) {
-+        if (readlink("/proc/self/exe", self, sizeof(self) - 1) < 0) {
-+            perror("Xlorie-server: /proc/self/exe");
-+            return 1;
-+        }
-+        snprintf(path, sizeof(path), "%s/libXlorie.so", dirname(self));
-+        lib = path;
++        fputs("Xlorie-server: XLORIE_LIB isn't set\n", stderr);
++        return 1;
 +    }
 +    void *handle = dlopen(lib, RTLD_NOW);
 +    int (*serverMain)(int, char **) = handle ? (int (*)(int, char **)) dlsym(handle, "lorieServerMain") : NULL;

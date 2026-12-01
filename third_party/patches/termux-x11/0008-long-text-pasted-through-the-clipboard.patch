@@ -1,6 +1,18 @@
+Termux:X11 sends a long text from the phone's keyboard through the clipboard and Ctrl+V.
+
+Text sent as keys takes 2.5 ms a character on the main thread: a pasted blueprint (10,000 to 100,000 characters) took
+minutes, and Android closed the app as not responding (#107). From 200 characters on, the text goes to the clipboard,
+unless the clip already starts with it (Gboard pastes 20,000 characters of a longer clip). The clipboard's log gives
+the length, not the text, which may be a password.
+
+Upstream: yes.
+Drop: when Termux:X11 takes it.
+
+diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
+index 2830fec..b8c1c97 100644
 --- a/lorie/src/main/java/com/termux/x11/LorieView.java
 +++ b/lorie/src/main/java/com/termux/x11/LorieView.java
-@@ -265,6 +265,10 @@
+@@ -265,6 +265,10 @@ public class LorieView extends SurfaceView implements InputStub {
                  // beginBatchEdit was not called so it will not be reported otherwise
                  sendCursorPosition();
  
@@ -11,7 +23,7 @@
              return replaceText(text, false);
          }
  
-@@ -610,6 +614,30 @@
+@@ -610,6 +614,30 @@ public class LorieView extends SurfaceView implements InputStub {
          activity.mInputHandler.refreshInputDevices();
      }
  
@@ -42,7 +54,7 @@
      // It is used in native code
      void setClipboardText(String text) {
          clipboard.setPrimaryClip(ClipData.newPlainText("X11 clipboard", text));
-@@ -630,8 +658,9 @@
+@@ -630,8 +658,9 @@ public class LorieView extends SurfaceView implements InputStub {
          // A requesting X11 client blocks on a SelectionNotify, so this must always answer, even
          // with an empty string, or the request is left unresolved.
          sendClipboardEvent(mNativeContext, text.getBytes(UTF_8));

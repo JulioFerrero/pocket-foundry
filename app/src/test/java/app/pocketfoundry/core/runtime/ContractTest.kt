@@ -67,7 +67,7 @@ class ContractTest {
 
     @Test fun `Detailed logs reach the Mesa and Termux X11 patches by one name`() {
         for (patch in listOf("../runtime/mesa/patches/0003-zink-detailed-logs-and-hidden-extensions.patch",
-                             "../third_party/patches/termux-x11/0011-detailed-logs.patch")) {
+                             "../third_party/patches/termux-x11/0005-logs-for-the-app.patch")) {
             assertIn(File(patch).readText(), "\"${GameEnvironment.DETAILED_LOGS}\"", File(patch).name)
         }
     }
@@ -124,9 +124,8 @@ class ContractTest {
     }
 
     @Test fun `the screen's lines in screen log start as our Termux X11 patches write them`() {
-        val patches = listOf("0010-screen-buffers-to-stderr.patch", "0011-detailed-logs.patch")
-            .joinToString("") { File("../third_party/patches/termux-x11/$it").readText() }
-        for (start in ScreenLog.SCREEN_LINES) assertIn(patches, "fprintf(stderr, \"$start", "termux-x11 0010/0011")
+        val patch = File("../third_party/patches/termux-x11/0005-logs-for-the-app.patch").readText()
+        for (start in ScreenLog.SCREEN_LINES) assertIn(patch, "fprintf(stderr, \"$start", "termux-x11 0005")
     }
 
     @Test fun `the smallest UI scale the app asks for is one our SDL takes`() {

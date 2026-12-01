@@ -1,0 +1,233 @@
+Termux:X11's cursor suits a phone: hidden until a mouse moves, scaled to the screen, redrawn with the game's frames.
+
+- Hidden at the start: Termux:X11 drew the X arrow from the moment the server started, and touch never moves it. A
+  real mouse still shows it.
+- Drawn a whole number of times larger, after the screen's density, with sharp pixels and its hot spot still at the
+  pointer: X's cursors are drawn for a desktop, and Factorio's arrow was 17 px tall, under a millimetre on a phone.
+- A moved cursor alone doesn't redraw the screen at once: it goes with the game's next frame, or every 16 ms while the
+  game isn't drawing. Each redraw is the whole picture, and up to 102 a second against the game's 60 took the GPU from
+  it on a Xiaomi 12T, from 60 FPS to 45-50 while the cursor moved.
+
+Upstream: the scaling and the redraws yes; hiding it serves the app alone.
+Drop: hiding never; the rest when Termux:X11 takes them.
+
+diff --git a/lorie/src/main/cpp/lorie/InitOutput.c b/lorie/src/main/cpp/lorie/InitOutput.c
+index 2b0edd0..ce128ba 100644
+--- a/lorie/src/main/cpp/lorie/InitOutput.c
++++ b/lorie/src/main/cpp/lorie/InitOutput.c
+@@ -163,7 +163,8 @@ void OsVendorInit(void) {
+     pthread_mutexattr_settype(&mutex_attr, PTHREAD_MUTEX_RECURSIVE);
+     pthread_mutex_init(&lorieScreen.state->lock, &mutex_attr);
+     pthread_mutex_init(&lorieScreen.state->cursor.lock, &mutex_attr);
+-    lorieScreen.state->cursor.visible = TRUE;
++    // Hidden until a real mouse moves: touch never shows it (Pocket Foundry).
++    lorieScreen.state->cursor.visible = FALSE;
+ 
+     lorieListenForKnocks(documentTag ? DOCUMENT_PORT_BASE + atoi(display) : PORT, documentTag);
+ }
+diff --git a/lorie/src/main/cpp/lorie/activity.cpp b/lorie/src/main/cpp/lorie/activity.cpp
+index 5d6fecc..9be4ba7 100644
+--- a/lorie/src/main/cpp/lorie/activity.cpp
++++ b/lorie/src/main/cpp/lorie/activity.cpp
+@@ -547,6 +547,12 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
+             {"markUserActivity", "()V", (void *) +[](__unused JNIEnv* env, __unused jclass clazz) {
+                 lastInputTimestampMs = nowMs();
+             }},
++            // Last: the @CriticalNative methods' indices below stay as they are.
++            {"setCursorScale", "(JI)V", (void *) +[](__unused JNIEnv *env, __unused jobject thiz, jlong ptr, jint scale) {
++                auto* r = (LorieViewResources*) ptr;
++                if (!r || r->destroyed) return;
++                r->renderer.setCursorScale(scale);
++            }},
+     };
+     vm->AttachCurrentThread(&env, nullptr);
+     jclass cls = env->FindClass("com/termux/x11/LorieView");
+diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
+index 7cda375..2d53e21 100644
+--- a/lorie/src/main/cpp/lorie/lorie.h
++++ b/lorie/src/main/cpp/lorie/lorie.h
+@@ -269,6 +269,9 @@ struct Renderer {
+     volatile float pinchAnchorSourceX = -1.f, pinchAnchorSourceY = -1.f;
+     volatile float pinchAnchorFracX = 0.5f, pinchAnchorFracY = 0.5f;
+     volatile bool followCursorPan = true;
++    // Screen pixels for each of the cursor's: X's cursors are drawn for a desktop's screen, a phone's has 3 or 4 times
++    // as many pixels to the inch.
++    volatile int cursorScale = 1;
+     float panSourceLeft = 0.f, panSourceTop = 0.f;
+     float hiddenPanSourceTop = -1.f; // the vertical pan of the other keyboard state, negative until there was one
+     bool bottomWasHidden = false;
+@@ -329,6 +332,7 @@ struct Renderer {
+     void setZoomAnchor(float sourceX, float sourceY, float fracX, float fracY);
+     void clearZoomAnchor();
+     void setFollowCursorPan(bool enabled);
++    void setCursorScale(int scale);
+     void releaseWinAndSurface(ANativeWindow** anw, EGLSurface* esfc);
+     void refreshContext();
+     void redrawLocked(bool* waitingForBuffers);
+@@ -336,7 +340,8 @@ struct Renderer {
+     void threadLoop();
+     void bindTexture(GLuint id) const;
+     void reportViewport(int dstX, int dstY, int dstW, int dstH, float left, float top, float width, float height);
+-    void drawRegion(GLuint id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint8_t flip);
++    void drawRegion(GLuint id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint8_t flip,
++                    GLint filter = 0);
+     void drawCursor(float displayWidth, float displayHeight, float sourceLeft, float sourceTop, float cursorX, float cursorY);
+ };
+ #endif
+diff --git a/lorie/src/main/cpp/lorie/renderer.cpp b/lorie/src/main/cpp/lorie/renderer.cpp
+index 333ad48..3a90bfb 100644
+--- a/lorie/src/main/cpp/lorie/renderer.cpp
++++ b/lorie/src/main/cpp/lorie/renderer.cpp
+@@ -723,6 +723,10 @@ void Renderer::setFollowCursorPan(bool enabled) {
+     withStateLock({ followCursorPan = enabled; });
+ }
+ 
++void Renderer::setCursorScale(int scale) {
++    withStateLock({ cursorScale = scale < 1 ? 1 : scale; });
++}
++
+ void Renderer::refreshContext() {
+     int width = pendingWin ? ANativeWindow_getWidth(pendingWin) : 0;
+     int height = pendingWin ? ANativeWindow_getHeight(pendingWin) : 0;
+@@ -964,6 +968,18 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
+     state->renderedFrames++;
+ }
+ 
++// Pocket Foundry: a moved cursor alone doesn't redraw the screen at once. Every redraw is the whole picture, and at
++// every move, as fast as the display went (120 Hz on a Xiaomi 12T), they took the GPU from the game, which fell from 60
++// FPS to 45-50 while the cursor moved. While the game is drawing, the cursor goes with its next frame (within 34 ms);
++// when it isn't, at most every 16 ms. A new cursor image still draws at once.
++static int64_t lastDrawNs, lastFrameNs, cursorDueNs;
++
++static int64_t monotonicNs() {
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return (int64_t) t.tv_sec * 1000000000LL + t.tv_nsec;
++}
++
+ bool Renderer::shouldWait(bool *waitingForBuffers) {
+     bool buffersChanged;
+     if (viewportChanged) {
+@@ -989,10 +1005,20 @@ bool Renderer::shouldWait(bool *waitingForBuffers) {
+         // Even in the case if there are pending changes, we can not draw it without rendering surface
+         return true;
+ 
+-    if (state->drawRequested || state->cursor.moved || state->cursor.updated)
+-        // X server reported drawing or cursor changes, no need to wait.
++    cursorDueNs = 0;
++    if (state->drawRequested || state->cursor.updated)
++        // X server reported drawing or a new cursor, no need to wait.
+         return false;
+ 
++    if (state->cursor.moved) {
++        const int64_t now = monotonicNs();
++        const bool gameDrawing = now - lastFrameNs < 100000000LL;
++        const int64_t due = lastDrawNs + (gameDrawing ? 34000000LL : 16000000LL);
++        if (now >= due)
++            return false;
++        cursorDueNs = due;
++    }
++
+     // Probably spurious wake, no changes we can work with.
+     return true;
+ }
+@@ -1001,8 +1027,19 @@ void Renderer::threadLoop() {
+     LorieBuffer* buf;
+     bool waitingForBuffers = false;
+     while (!stopping) {
+-        while (!stopping && shouldWait(&waitingForBuffers))
+-            pthread_cond_wait(stateCond, &stateLock);
++        while (!stopping && shouldWait(&waitingForBuffers)) {
++            if (!cursorDueNs) {
++                pthread_cond_wait(stateCond, &stateLock);
++                continue;
++            }
++            // A moved cursor waits for the game's next frame, or its turn.
++            struct timespec at;
++            clock_gettime(CLOCK_REALTIME, &at);
++            const int64_t ns = at.tv_nsec + (cursorDueNs - monotonicNs());
++            at.tv_sec += (time_t) (ns / 1000000000LL);
++            at.tv_nsec = (long) (ns % 1000000000LL);
++            pthread_cond_timedwait(stateCond, &stateLock, &at);
++        }
+         if (stopping)
+             break;
+ 
+@@ -1044,8 +1081,13 @@ void Renderer::threadLoop() {
+         pthread_mutex_unlock(&stateLock);
+ 
+         if (state && state->surfaceAvailable && !state->waitForNextFrame &&
+-            (state->drawRequested || state->cursor.moved || state->cursor.updated))
++            (state->drawRequested || state->cursor.moved || state->cursor.updated)) {
++            const bool frame = state->drawRequested;
+             redrawLocked(&waitingForBuffers);
++            lastDrawNs = monotonicNs();
++            if (frame)
++                lastFrameNs = lastDrawNs;
++        }
+ 
+         pthread_spin_lock(&bufferLock);
+         // Remove all buffers which were attached to GL.
+@@ -1138,7 +1180,8 @@ static GLuint createProgram(const char* p_vertex_source, const char* p_fragment_
+     return 0;
+ }
+ 
+-void Renderer::drawRegion(GLuint id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint8_t flip) {
++void Renderer::drawRegion(GLuint id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint8_t flip,
++                          GLint filter) {
+     float coords[16] = {
+         x0, -y0, u0, v0,
+         x1, -y0, u1, v0,
+@@ -1153,8 +1196,8 @@ void Renderer::drawRegion(GLuint id, float x0, float y0, float x1, float y1, flo
+     if (id)
+         glBindTexture(GL_TEXTURE_2D, id);
+ 
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filtering);
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filtering);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter ? filter : filtering);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter ? filter : filtering);
+     glVertexAttribPointer(p, 2, GL_FLOAT, GL_FALSE, 16, coords);
+     glVertexAttribPointer(c, 2, GL_FLOAT, GL_FALSE, 16, &coords[2]);
+     glEnableVertexAttribArray(p);
+@@ -1168,12 +1211,15 @@ void Renderer::drawCursor(float displayWidth, float displayHeight, float sourceL
+     if (!state->cursor.width || !state->cursor.height || !state->cursor.visible)
+         return;
+ 
+-    x = 2.f * (cursorX - sourceLeft - (float) state->cursor.xhot) / displayWidth - 1.f;
+-    y = 2.f * (cursorY - sourceTop - (float) state->cursor.yhot) / displayHeight - 1.f;
+-    w = 2.f * (float) state->cursor.width / displayWidth;
+-    h = 2.f * (float) state->cursor.height / displayHeight;
++    // Larger by cursorScale, round its hot spot, which stays at the pointer.
++    auto scale = (float) cursorScale;
++    x = 2.f * (cursorX - sourceLeft - scale * (float) state->cursor.xhot) / displayWidth - 1.f;
++    y = 2.f * (cursorY - sourceTop - scale * (float) state->cursor.yhot) / displayHeight - 1.f;
++    w = 2.f * scale * (float) state->cursor.width / displayWidth;
++    h = 2.f * scale * (float) state->cursor.height / displayHeight;
+     glEnable(GL_BLEND);
+     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+-    drawRegion(cursor.id, x, y, x + w, y + h, 0.f, 0.f, 1.f, 1.f, false);
++    // Each of its pixels a whole square of the screen's: as sharp as it was drawn.
++    drawRegion(cursor.id, x, y, x + w, y + h, 0.f, 0.f, 1.f, 1.f, false, GL_NEAREST);
+     glDisable(GL_BLEND);
+ }
+diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
+index e1de3b5..2830fec 100644
+--- a/lorie/src/main/java/com/termux/x11/LorieView.java
++++ b/lorie/src/main/java/com/termux/x11/LorieView.java
+@@ -602,6 +602,8 @@ public class LorieView extends SurfaceView implements InputStub {
+         String filtering = p.displayFilteringMode.get();
+         setFiltering(mNativeContext, "nearest".equals(filtering) ? GLES20.GL_NEAREST : GLES20.GL_LINEAR);
+         setFollowCursorPan(mNativeContext, p.zoomFollowsCursor.get());
++        // Larger for a phone's dense screen, a whole number of times, so it stays sharp: 3 on one of 3.75 pixels a dp.
++        setCursorScale(mNativeContext, Math.max(1, Math.round(getResources().getDisplayMetrics().density * 0.8f)));
+         hardwareKbdScancodesWorkaround = p.hardwareKbdScancodesWorkaround.get();
+         clipboardSyncEnabled = p.clipboardEnable.get();
+         setClipboardSyncEnabled(mNativeContext, clipboardSyncEnabled, clipboardSyncEnabled);
+@@ -712,6 +714,7 @@ public class LorieView extends SurfaceView implements InputStub {
+     @FastNative private native void setZoomAnchor(long ptr, float sourceX, float sourceY, float fracX, float fracY);
+     @FastNative private native void clearZoomAnchor(long ptr);
+     @FastNative private native void setFollowCursorPan(long ptr, boolean enabled);
++    @FastNative private native void setCursorScale(long ptr, int scale);
+     @FastNative private native long getCursorPosition(long ptr);
+     @FastNative private native void sendSync(long ptr, int serial);
+ 

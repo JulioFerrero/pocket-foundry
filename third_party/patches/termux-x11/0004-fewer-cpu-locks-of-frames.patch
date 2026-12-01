@@ -1,6 +1,58 @@
+Termux:X11 takes fewer CPU locks of the game's frames.
+
+- The renderer locks the root buffer for reading only, as the X server is its one writer: gralloc allows one writer a
+  buffer, and Mali's logged every write lock taken while another process held one. Where the driver still refuses
+  the lock while the X server holds its own, the renderer lets go and the X server syncs the buffer, as on drivers
+  that fail the probe.
+- A client's hardware buffer flipped in (a Present flip), which only its GPU draws, gets no CPU locks: each lock and
+  unlock of a buffer the CPU may read syncs a whole frame's cache. With Turnip drawing into hardware buffers, the app
+  went from 60% to 15% of a CPU on a vivo X200 Ultra at 3168x1440. The X server still locks one if it draws on it.
+
+Upstream: yes, both.
+Drop: when Termux:X11 takes them.
+
+diff --git a/lorie/src/main/cpp/lorie/InitOutput.c b/lorie/src/main/cpp/lorie/InitOutput.c
+index ce128ba..d2f557d 100644
+--- a/lorie/src/main/cpp/lorie/InitOutput.c
++++ b/lorie/src/main/cpp/lorie/InitOutput.c
+@@ -567,6 +567,8 @@ static Bool lorieRedraw(__unused ClientPtr pClient, __unused void *closure) {
+ 
+     nonEmpty = RegionNotEmpty(DamageRegion(pvfb->damage));
+     priv = root ? exaGetPixmapDriverPrivate(root) : NULL;
++    pvfb->state->rootIsClients = root && priv && priv->buffer && root != (*pScreenPtr->GetScreenPixmap)(pScreenPtr) &&
++                                 LorieBuffer_description(priv->buffer)->type == LORIEBUFFER_AHARDWAREBUFFER;
+ 
+     if (!priv)
+         // Impossible situation, but let's skip this step
+@@ -578,7 +580,8 @@ static Bool lorieRedraw(__unused ClientPtr pClient, __unused void *closure) {
+         // and this is not needed. But according to docs we should do it for any case.
+         // Also according to AHardwareBuffer docs simultaneous reading in rendering thread and
+         // locking for writing in other thread is fine. Performing it on renderer side where possible.
+-        if (!pvfb->rendererRelock && priv->locked) {
++        // Pocket Foundry: the shared state's, which the renderer turns off when the driver refuses its relock.
++        if (!pvfb->state->rendererRelock && priv->locked) {
+             LorieBuffer_unlock(priv->buffer);
+             status = LorieBuffer_lock(priv->buffer, &priv->locked);
+             if (status)
+@@ -656,7 +659,12 @@ void lorieSetWindowPixmap(WindowPtr pWindow, PixmapPtr newPixmap) {
+             old->locked = NULL;
+             old->wasLocked = false;
+         }
+-        if (new && new->buffer && !new->locked) {
++        // Pocket Foundry: not a client's hardware buffer flipped in, which only its GPU draws: each lock and unlock of
++        // one the CPU may read syncs its cache, a whole frame's worth each time. loriePrepareAccess locks it if the
++        // server ever draws on it.
++        bool clients = newPixmap != pScreenPtr->GetScreenPixmap(pScreenPtr) && new && new->buffer &&
++                       LorieBuffer_description(new->buffer)->type == LORIEBUFFER_AHARDWAREBUFFER;
++        if (new && new->buffer && !new->locked && !clients) {
+             LorieBuffer_lock(new->buffer, &new->locked);
+             new->wasLocked = false;
+         }
+diff --git a/lorie/src/main/cpp/lorie/buffer.c b/lorie/src/main/cpp/lorie/buffer.c
+index b5ae39c..79fa5de 100644
 --- a/lorie/src/main/cpp/lorie/buffer.c
 +++ b/lorie/src/main/cpp/lorie/buffer.c
-@@ -308,7 +308,7 @@
+@@ -307,7 +307,7 @@ __LIBC_HIDDEN__ const LorieBuffer_Desc* LorieBuffer_description(LorieBuffer* buf
      return buffer ? &buffer->desc : &none;
  }
  
@@ -9,7 +61,7 @@
      int ret = 0;
      if (!buffer)
          return ENODEV;
-@@ -324,7 +324,7 @@
+@@ -323,7 +323,7 @@ __LIBC_HIDDEN__ int LorieBuffer_lock(LorieBuffer* buffer, void** out) {
          buffer->lockedData = buffer->desc.data;
      else if (buffer->desc.type == LORIEBUFFER_AHARDWAREBUFFER) {
          if (__builtin_available(android 26, *))
@@ -18,16 +70,14 @@
      }
  
      if (out)
-@@ -333,8 +333,16 @@
-     buffer->locked = 1;
- 
+@@ -334,6 +334,14 @@ __LIBC_HIDDEN__ int LorieBuffer_lock(LorieBuffer* buffer, void** out) {
      return ret;
-+}
-+
-+__LIBC_HIDDEN__ int LorieBuffer_lock(LorieBuffer* buffer, void** out) {
-+    return lockFor(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, out);
  }
  
++__LIBC_HIDDEN__ int LorieBuffer_lock(LorieBuffer* buffer, void** out) {
++    return lockFor(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, out);
++}
++
 +__LIBC_HIDDEN__ int LorieBuffer_lockForReading(LorieBuffer* buffer, void** out) {
 +    return lockFor(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, out);
 +}
@@ -35,24 +85,43 @@
  __LIBC_HIDDEN__ bool LorieBuffer_isLocked(LorieBuffer* buffer) {
      return buffer && buffer->locked;
  }
+diff --git a/lorie/src/main/cpp/lorie/buffer.h b/lorie/src/main/cpp/lorie/buffer.h
+index 94ac653..100ef34 100644
 --- a/lorie/src/main/cpp/lorie/buffer.h
 +++ b/lorie/src/main/cpp/lorie/buffer.h
-@@ -126,6 +126,12 @@
-  * @return 0 on success, not 0 on failure
+@@ -127,6 +127,12 @@ const LorieBuffer_Desc* _Nonnull LorieBuffer_description(LorieBuffer* _Nullable
   */
  int LorieBuffer_lock(LorieBuffer* _Nullable buffer, void* _Nullable * _Nonnull out);
-+
+ 
 +/**
 + * LorieBuffer_lock for a process that only reads the buffer. Gralloc allows one writer per buffer, and Mali's
 + * logs every write lock taken while another process holds one ("lock*() for writing on an already locked buffer").
 + */
 +int LorieBuffer_lockForReading(LorieBuffer* _Nullable buffer, void* _Nullable * _Nonnull out);
- 
++
  /**
   * Unlock the AHardwareBuffer from direct CPU access.
+  * See AHardwareBuffer_unlock() description for details
+diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
+index 2d53e21..57868f4 100644
+--- a/lorie/src/main/cpp/lorie/lorie.h
++++ b/lorie/src/main/cpp/lorie/lorie.h
+@@ -237,6 +237,10 @@ struct lorie_shared_server_state {
+         // Signals to renderer to update cursor's texture or its coordinates
+         volatile uint8_t updated, moved, visible;
+     } cursor;
++
++    /* Pocket Foundry: the root window shows a client's hardware buffer (a Present flip), which its GPU drew: no CPU
++     * cache to sync before the renderer samples it. */
++    volatile uint8_t rootIsClients;
+ };
+ 
+ #ifdef __cplusplus
+diff --git a/lorie/src/main/cpp/lorie/renderer.cpp b/lorie/src/main/cpp/lorie/renderer.cpp
+index 3a90bfb..547a1af 100644
 --- a/lorie/src/main/cpp/lorie/renderer.cpp
 +++ b/lorie/src/main/cpp/lorie/renderer.cpp
-@@ -398,9 +398,10 @@
+@@ -361,9 +361,10 @@ void Renderer::setFiltering(jint f) {
  static const int relockProbeSize = 64;
  static const uint64_t relockProbeCpuUsage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
  
@@ -65,7 +134,7 @@
  int rendererRelockProbeChild(int fd) {
      AHardwareBuffer *buf = nullptr;
      AHardwareBuffer_Desc desc;
-@@ -410,25 +411,26 @@
+@@ -373,25 +374,26 @@ int rendererRelockProbeChild(int fd) {
      if (__builtin_available(android 26, *)) {
          if (AHardwareBuffer_recvHandleFromUnixSocket(fd, &buf) == 0) {
              AHardwareBuffer_describe(buf, &desc);
@@ -99,7 +168,7 @@
  static bool rendererCanRelockWhileLocked() {
      AHardwareBuffer_Desc desc = {.width = relockProbeSize, .height = relockProbeSize, .layers = 1,
              .format = AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM,
-@@ -436,7 +438,7 @@
+@@ -399,7 +401,7 @@ static bool rendererCanRelockWhileLocked() {
      AHardwareBuffer *buf = nullptr;
      volatile uint32_t *pixels = nullptr;
      uint8_t verdict = 0;
@@ -108,7 +177,7 @@
      Dl_info info;
  
      if (!__builtin_available(android 26, *) || !dladdr((void *) rendererCanRelockWhileLocked, &info) || !info.dli_fname)
-@@ -478,11 +480,8 @@
+@@ -441,11 +443,8 @@ static bool rendererCanRelockWhileLocked() {
          close(sv[1]);
          if (pid > 0) {
              struct pollfd pfd = {sv[0], POLLIN, 0};
@@ -122,7 +191,7 @@
              kill(pid, SIGKILL);
              waitpid(pid, nullptr, 0);
          }
-@@ -491,9 +490,9 @@
+@@ -454,9 +453,9 @@ static bool rendererCanRelockWhileLocked() {
  
      AHardwareBuffer_unlock(buf, nullptr);
      AHardwareBuffer_release(buf);
@@ -135,7 +204,7 @@
  }
  
  void Renderer::testCapabilities(int* legacy_drawing, int* renderer_relock) {
-@@ -811,13 +810,25 @@
+@@ -778,13 +777,25 @@ static void lockServerState(struct lorie_shared_server_state *state, int connFd)
      syscall(SYS_futex, &state->rendererWaiting, FUTEX_WAKE, 1, nullptr, nullptr, 0);
  }
  
@@ -165,28 +234,17 @@
  }
  
  // Keeps the shown region still while the cursor stays inside it, panning only when the cursor
-@@ -953,8 +964,11 @@
+@@ -920,8 +931,11 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
  
      // We should signal X server to not use root window while we actively copy it
      lockServerState(state, connFd());
+-    if (state->rendererRelock)
+-        syncRootForGpu(buffer);
 +    // The X server sets it again when the screen reconnects.
 +    if (relockRefused)
 +        state->rendererRelock = 0;
-     if (state->rendererRelock)
--        syncRootForGpu(buffer);
++    if (state->rendererRelock && !state->rootIsClients)
 +        syncRootForGpu(state, buffer);
      state->drawRequested = FALSE;
  
      LorieBuffer_bindTexture(buffer);
---- a/lorie/src/main/cpp/lorie/InitOutput.c
-+++ b/lorie/src/main/cpp/lorie/InitOutput.c
-@@ -600,7 +600,8 @@
-         // and this is not needed. But according to docs we should do it for any case.
-         // Also according to AHardwareBuffer docs simultaneous reading in rendering thread and
-         // locking for writing in other thread is fine. Performing it on renderer side where possible.
--        if (!pvfb->rendererRelock && priv->locked) {
-+        // Pocket Foundry: the shared state's, which the renderer turns off when the driver refuses its relock.
-+        if (!pvfb->state->rendererRelock && priv->locked) {
-             LorieBuffer_unlock(priv->buffer);
-             status = LorieBuffer_lock(priv->buffer, &priv->locked);
-             if (status)

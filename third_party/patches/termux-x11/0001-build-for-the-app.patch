@@ -1,0 +1,81 @@
+Termux:X11 builds as Pocket Foundry needs it.
+
+- xkbcomp reads libx11's X11 headers after the system's: on macOS's case-insensitive disk, bionic's <xlocale.h> found
+  libx11's X11/Xlocale.h instead.
+- The X server is built for size (MinSizeRel, not RelWithDebInfo): it only hands frames and input around, and the
+  APK's libraries are stripped anyway.
+- arm64 only, like the app, which drops the rest: the server isn't built three more times.
+- The version name, which goes into the app's code (BuildConfig), is the commit's first 7 characters and its own date,
+  not git's abbreviation, whose length follows the clone's size, nor the day of the build: F-Droid builds each
+  release days after us, from its own clone, and ships our APK only if its own comes out the same.
+
+Upstream: the header order and the version name yes; size and arm64 are the app's choices.
+Drop: the header order and the version name when Termux:X11 takes them; the rest never.
+
+diff --git a/lorie/build.gradle b/lorie/build.gradle
+index 6a0a454..1d78b2e 100644
+--- a/lorie/build.gradle
++++ b/lorie/build.gradle
+@@ -29,6 +29,8 @@ android {
+     defaultConfig {
+         minSdkVersion 24
+         targetSdkVersion 34
++        // Pocket Foundry: arm64 only, like the app, which drops the rest. Saves building the server three more times.
++        ndk { abiFilters 'arm64-v8a' }
+         buildConfigField "String", "VERSION_NAME", "\"${termuxX11VersionName}\""
+         buildConfigField "String", "COMMIT", "\"" + ("git rev-parse HEAD\n".execute().getText().trim() ?: (System.getenv('CURRENT_COMMIT') ?: "NO_COMMIT")) + "\""
+         buildConfigField "String", "APPLICATION_ID", "\"${hostApplicationId}\""
+diff --git a/lorie/src/main/cpp/CMakeLists.txt b/lorie/src/main/cpp/CMakeLists.txt
+index 7c96a8a..314d6a0 100644
+--- a/lorie/src/main/cpp/CMakeLists.txt
++++ b/lorie/src/main/cpp/CMakeLists.txt
+@@ -6,7 +6,9 @@ enable_language(ASM)
+ 
+ set(CMAKE_C_STANDARD 11)
+ set(CMAKE_CXX_STANDARD 17)
+-set(CMAKE_BUILD_TYPE RelWithDebInfo)
++# Pocket Foundry: built for size. The server only hands the game's frames and input around, and the debug info was
++# stripped from the APK anyway.
++set(CMAKE_BUILD_TYPE MinSizeRel)
+ 
+ include(TestBigEndian)
+ include(CheckIncludeFile)
+diff --git a/lorie/src/main/cpp/recipes/xkbcomp.cmake b/lorie/src/main/cpp/recipes/xkbcomp.cmake
+index a7a2a33..c4aff8e 100644
+--- a/lorie/src/main/cpp/recipes/xkbcomp.cmake
++++ b/lorie/src/main/cpp/recipes/xkbcomp.cmake
+@@ -58,13 +58,15 @@ target_include_directories(xkbcomp
+         PRIVATE
+         "xkbcomp"
+         "libx11/include"
+-        "libx11/include/X11"
+         "libx11/src"
+         "libx11/src/xlibi18n"
+         "libxkbfile/include/X11/extensions"
+         "${CMAKE_CURRENT_BINARY_DIR}")
+ target_link_libraries(xkbcomp PRIVATE xorgproto)
+ target_link_options(xkbcomp PRIVATE "-fPIE" "-fPIC")
++# After the system headers: on a case-insensitive disk (macOS) bionic's
++# <xlocale.h> would otherwise resolve to libx11's X11/Xlocale.h.
++target_compile_options(xkbcomp PRIVATE "SHELL:-idirafter ${CMAKE_CURRENT_SOURCE_DIR}/libx11/include/X11")
+ target_compile_options(xkbcomp PRIVATE ${common_compile_options} "-fvisibility=hidden" "-DHAVE_STRCASECMP" "-DHAVE_STRDUP" "-DDFLT_XKB_CONFIG_ROOT=\"/\"" "-DHAVE_SYS_IOCTL_H" "-fPIE" "-fPIC" "-DPACKAGE_VERSION=\"2.70\"" "-Wno-shadow")
+ target_apply_patch(xkbcomp "${CMAKE_CURRENT_SOURCE_DIR}/xkbcomp" "${CMAKE_CURRENT_SOURCE_DIR}/patches/xkbcomp.patch")
+ target_apply_patch(xkbfile "${CMAKE_CURRENT_SOURCE_DIR}/libxkbfile" "${CMAKE_CURRENT_SOURCE_DIR}/patches/xkbfile.patch")
+diff --git a/lorie/version.gradle b/lorie/version.gradle
+index e5c7ea4..b40b637 100644
+--- a/lorie/version.gradle
++++ b/lorie/version.gradle
+@@ -1,7 +1,11 @@
+ ext.termuxX11VersionName = {
+-    def commit = 'git rev-parse --verify --short HEAD'.execute().text.trim()
++    // Pocket Foundry: the commit's first 7 characters and its own date, not git's abbreviation, whose length follows
++    // the clone's size, nor the day of the build. F-Droid builds each release days after us, from its own clone, and
++    // ships ours only if its APK comes out the same, this name included (it's in the app's code, BuildConfig).
++    def commit = 'git rev-parse --verify HEAD'.execute().text.trim()
++    def date = 'git log -1 --format=%cd --date=format:%d.%m.%y'.execute().text.trim()
+     def version = "1.03.01"
+-    "${version}-${commit.length() == 1 ? "nongit" : commit}-${(new Date()).format("dd.MM.yy")}"
++    "${version}-${commit.length() < 7 ? "nongit" : commit.take(7)}-${date ?: "nodate"}"
+ }()
+ 
+ // Single source of truth for the NDK version. Anything building :lorie (this repo's own

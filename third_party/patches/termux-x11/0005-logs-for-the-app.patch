@@ -1,0 +1,373 @@
+Termux:X11 writes to stderr what the app's logs need.
+
+- The X server's log goes to stderr too, which the app keeps in x11.log, as reading Android's log from an app can
+  bring up a system dialog (InitOutput.c's only with Detailed logs).
+- Each buffer the screen turns into a GL image says its size, stride, format and usage, and whether the image was
+  made: the screen showed black without a word when it couldn't.
+- With POCKETFOUNDRY_DETAILED_LOGS (the app's Detailed logs): the renderer's log as "screen: " lines, a repeated line
+  counted; a "frames:" line whenever a rate moves, with the game's frames that reached the X server, the flips among
+  them, the frames drawn and the screen's refreshes, which cap them; and every 5 s how long the drawing takes, waiting
+  for the X server, for the GPU and to swap.
+
+Upstream: no, the lines serve the app's logs (ContractTest pins how they start).
+Drop: never.
+
+diff --git a/lorie/src/main/cpp/lorie/InitOutput.c b/lorie/src/main/cpp/lorie/InitOutput.c
+index d2f557d..a161911 100644
+--- a/lorie/src/main/cpp/lorie/InitOutput.c
++++ b/lorie/src/main/cpp/lorie/InitOutput.c
+@@ -25,6 +25,8 @@
+ #include <dri3.h>
+ #include <sys/stat.h>
+ #include <dlfcn.h>
++#include <stdarg.h>
++#include <stdio.h>
+ #include "fb.h"
+ #include "inputstr.h"
+ #include "mipointer.h"
+@@ -48,7 +50,26 @@
+ extern void android_shmem_sysv_shm_force(uint8_t enable);
+ 
+ #define unused __attribute__((unused))
+-#define log(prio, ...) __android_log_print(ANDROID_LOG_ ## prio, "LorieNative", __VA_ARGS__)
++#define log(prio, ...) lorieLog(ANDROID_LOG_ ## prio, __VA_ARGS__)
++
++/* Pocket Foundry's Detailed logs: the log goes to stderr too, which the app keeps in x11.log. */
++static Bool lorieDetailedLogs = FALSE;
++/* Detailed logs' frames: the game's that the X server passed to the renderer, and how many of them were flips. Then
++ * the screen's refreshes (Android's Choreographer), at most one drawing each, as the renderer waits for the next. */
++static int lorieUpdatedFrames = 0, lorieFlippedFrames = 0, lorieRefreshes = 0;
++
++static void lorieLog(int prio, const char *format, ...) {
++    va_list args;
++    va_start(args, format);
++    __android_log_vprint(prio, "LorieNative", format, args);
++    va_end(args);
++    if (lorieDetailedLogs) {
++        va_start(args, format);
++        vfprintf(stderr, format, args);
++        va_end(args);
++        fputc('\n', stderr);
++    }
++}
+ 
+ extern DeviceIntPtr lorieMouse, lorieKeyboard;
+ 
+@@ -147,6 +168,7 @@ void OsVendorInit(void) {
+         return;
+ 
+     lorieServerDebugEnabled = getenv("TERMUX_X11_DEBUG") != NULL;
++    lorieDetailedLogs = getenv("POCKETFOUNDRY_DETAILED_LOGS") != NULL;
+ 
+     if (-1 == (lorieScreen.stateFd = LorieBuffer_createRegion("xserver", sizeof(*lorieScreen.state)))) {
+         dprintf(2, "FATAL: Failed to allocate server state.\n");
+@@ -165,6 +187,7 @@ void OsVendorInit(void) {
+     pthread_mutex_init(&lorieScreen.state->cursor.lock, &mutex_attr);
+     // Hidden until a real mouse moves: touch never shows it (Pocket Foundry).
+     lorieScreen.state->cursor.visible = FALSE;
++    lorieScreen.state->detailedLogs = lorieDetailedLogs;
+ 
+     lorieListenForKnocks(documentTag ? DOCUMENT_PORT_BASE + atoi(display) : PORT, documentTag);
+ }
+@@ -306,7 +329,7 @@ void ddxReady(void) {
+ }
+ 
+ void OsVendorFatalError(unused const char *f, unused va_list args) {
+-    log(ERROR, f, args);
++    __android_log_vprint(ANDROID_LOG_ERROR, "LorieNative", f, args);
+ }
+ 
+ #if defined(DDXBEFORERESET)
+@@ -558,6 +581,7 @@ static Bool lorieRedraw(__unused ClientPtr pClient, __unused void *closure) {
+ 
+     lorieRequestLockRelease();
+     pvfb->current_msc++;
++    lorieRefreshes++;
+     loriePerformVblanks();
+ 
+     pvfb->state->waitForNextFrame = false;
+@@ -590,6 +614,7 @@ static Bool lorieRedraw(__unused ClientPtr pClient, __unused void *closure) {
+ 
+         DamageEmpty(pvfb->damage);
+         pvfb->state->drawRequested = TRUE;
++        lorieUpdatedFrames++;
+     }
+ 
+     if (pvfb->state->drawRequested || pvfb->state->cursor.moved || pvfb->state->cursor.updated) {
+@@ -605,10 +630,29 @@ static Bool lorieRedraw(__unused ClientPtr pClient, __unused void *closure) {
+     return TRUE;
+ }
+ 
++/* Each frame's way to the screen, a line whenever a rate moves: the game's frames that reached the X server (flips
++ * among them), the frames the renderer drew and the screen's refreshes, which cap them: a phone that slows its screen
++ * down shows fewer of the game's frames than it makes. The app copies these lines into screen.log. */
++static void lorieLogFrames(int updated, int flipped, int drawn, int refreshes, Bool surface) {
++    static int lastUpdated = -1, lastFlipped = -1, lastDrawn = -1, lastRefreshes = -1, lastSurface = -1;
++#define MOVED(now, last) (abs((now) - (last)) >= 3 || ((now) == 0) != ((last) == 0))
++    if (!MOVED(updated, lastUpdated) && !MOVED(flipped, lastFlipped) && !MOVED(drawn, lastDrawn) &&
++        !MOVED(refreshes, lastRefreshes) && surface == lastSurface)
++        return;
++#undef MOVED
++    lastUpdated = updated, lastFlipped = flipped, lastDrawn = drawn, lastRefreshes = refreshes, lastSurface = surface;
++    fprintf(stderr, "frames: %d/s from the game (%d/s flipped), %d/s drawn on screen, which refreshed %d/s%s\n",
++            updated, flipped, drawn, refreshes, surface ? "" : ", no screen surface");
++}
++
+ static CARD32 lorieFramecounter(unused OsTimerPtr timer, unused CARD32 time, unused void *arg) {
+     if (pvfb->state->renderedFrames)
+-        log(INFO, "%d frames in 5.0 seconds = %.1f FPS",
++        __android_log_print(ANDROID_LOG_INFO, "LorieNative", "%d frames in 5.0 seconds = %.1f FPS",
+             pvfb->state->renderedFrames, ((float) pvfb->state->renderedFrames) / 5);
++    if (lorieDetailedLogs)
++        lorieLogFrames((lorieUpdatedFrames + 2) / 5, (lorieFlippedFrames + 2) / 5, (pvfb->state->renderedFrames + 2) / 5,
++                       (lorieRefreshes + 2) / 5, pvfb->state->surfaceAvailable);
++    lorieUpdatedFrames = lorieFlippedFrames = lorieRefreshes = 0;
+     pvfb->state->renderedFrames = 0;
+     return 5000;
+ }
+@@ -969,6 +1013,7 @@ Bool loriePresentFlip(__unused RRCrtcPtr crtc, __unused uint64_t event_id, __unu
+         return FALSE;
+ 
+     lorieRegisterBuffer(priv->buffer);
++    lorieFlippedFrames++;
+     return TRUE;
+ }
+ 
+@@ -1141,7 +1186,7 @@ static PixmapPtr loriePixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *
+     if (modifier == DRM_FORMAT_MOD_INVALID || modifier == DRM_FORMAT_MOD_LINEAR || modifier == RAW_MMAPPABLE_FD) {
+         check(!(priv->buffer = LorieBuffer_wrapFileDescriptor(width, strides[0]/4, height, AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM, fds[0], offsets[0])), "DRI3: LorieBuffer_wrapAHardwareBuffer failed.");
+         screen->ModifyPixmapHeader(pixmap, width, height, 0, 0, strides[0], NULL);
+-        if (lorieServerDebugEnabled)
++        if (lorieServerDebugEnabled || lorieDetailedLogs)
+             log(INFO, "DRI3: imported raw fd, modifier %llu, %ux%u stride %u", (unsigned long long) modifier, width, height, strides[0]);
+         return pixmap;
+     }
+@@ -1151,7 +1196,7 @@ static PixmapPtr loriePixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *
+         check(!(priv->buffer = lorieReceiveSocketBuffer(fds[0], &desc)), "DRI3: failed to import AHardwareBuffer");
+ 
+         screen->ModifyPixmapHeader(pixmap, width, height, 0, 0, desc.stride * 4, NULL);
+-        if (lorieServerDebugEnabled)
++        if (lorieServerDebugEnabled || lorieDetailedLogs)
+             log(INFO, "DRI3: imported AHardwareBuffer, modifier %llu, %ux%u stride %u", (unsigned long long) modifier, desc.width, desc.height, desc.stride);
+     }
+ 
+diff --git a/lorie/src/main/cpp/lorie/buffer.c b/lorie/src/main/cpp/lorie/buffer.c
+index 79fa5de..4e7a859 100644
+--- a/lorie/src/main/cpp/lorie/buffer.c
++++ b/lorie/src/main/cpp/lorie/buffer.c
+@@ -7,6 +7,7 @@
+ #define EGL_EGLEXT_PROTOTYPES
+ #define GL_GLEXT_PROTOTYPES
+ #define __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__
++#include <stdio.h>
+ #include <string.h>
+ #include <stdlib.h>
+ #include <math.h>
+@@ -443,17 +444,29 @@ __LIBC_HIDDEN__ void LorieBuffer_attachToGL(LorieBuffer* buffer) {
+     if (!eglGetCurrentDisplay() || !buffer)
+         return;
+ 
+-    if (buffer->image == NULL && buffer->desc.buffer && eglGetNativeClientBufferANDROID)
++    if (buffer->image == NULL && buffer->desc.buffer && eglGetNativeClientBufferANDROID) {
+         buffer->image = eglCreateImageKHR(eglGetCurrentDisplay(), EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, eglGetNativeClientBufferANDROID(buffer->desc.buffer), imageAttributes);
++        // Pocket Foundry: whether the screen can show the buffer, on stderr, which the app keeps in its screen log.
++        AHardwareBuffer_Desc d;
++        AHardwareBuffer_describe(buffer->desc.buffer, &d);
++        EGLint error = buffer->image ? EGL_SUCCESS : eglGetError();
++        fprintf(stderr, "buffer %llu (%ux%u, stride %u, format %u, usage 0x%llx): ", (unsigned long long) buffer->desc.id,
++                d.width, d.height, d.stride, d.format, (unsigned long long) d.usage);
++        if (buffer->image) fprintf(stderr, "GL image made\n");
++        else fprintf(stderr, "no GL image, EGL error 0x%x\n", error);
++    }
+ 
+     glGenTextures(1, &buffer->id);
+     glBindTexture(GL_TEXTURE_2D, buffer->id);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+ 
+-    if (buffer->image)
++    if (buffer->image) {
++        while (glGetError() != GL_NO_ERROR);
+         glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, buffer->image);
+-    else if (buffer->desc.data && buffer->desc.width > 0 && buffer->desc.height > 0) {
++        GLenum error = glGetError();
++        if (error) fprintf(stderr, "buffer %llu: GL error 0x%x binding its image\n", (unsigned long long) buffer->desc.id, error);
++    } else if (buffer->desc.data && buffer->desc.width > 0 && buffer->desc.height > 0) {
+         int format = buffer->desc.format == AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM ? GL_BGRA_EXT : GL_RGBA;
+         // The image will be updated in redraw call because of `drawRequested` flag, so we are not uploading pixels
+         glTexImage2D(GL_TEXTURE_2D, 0, format, buffer->desc.stride, buffer->desc.height, 0, format, GL_UNSIGNED_BYTE, NULL);
+diff --git a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
+index c32897f..3b14993 100644
+--- a/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
++++ b/lorie/src/main/cpp/lorie/cmdentrypoint.cpp
+@@ -33,7 +33,12 @@ extern "C" {
+ #include <poll.h>
+ #include "lorie.h"
+ 
+-#define log(prio, ...) __android_log_print(ANDROID_LOG_ ## prio, "LorieNative", __VA_ARGS__)
++// Also to stderr, which a host app can show: reading Android's log from an app can bring up a system dialog.
++#define log(prio, ...) do { \
++        __android_log_print(ANDROID_LOG_ ## prio, "LorieNative", __VA_ARGS__); \
++        fprintf(stderr, "LorieNative: " __VA_ARGS__); \
++        fputc('\n', stderr); \
++    } while (0)
+ 
+ static int argc = 0;
+ static char** argv = nullptr;
+@@ -205,7 +210,7 @@ static jboolean start(JNIEnv *env, jobject self, jobjectArray args) {
+ 
+     XkbBaseDirectory = getenv("XKB_CONFIG_ROOT");
+     if (access(XkbBaseDirectory, F_OK) != 0) {
+-        log(ERROR, "%s is unaccessible: %s\n", XkbBaseDirectory, strerror(errno));
++        log(ERROR, "%s is unaccessible: %s", XkbBaseDirectory, strerror(errno));
+         printf("%s is unaccessible: %s\n", XkbBaseDirectory, strerror(errno));
+         return JNI_FALSE;
+     }
+diff --git a/lorie/src/main/cpp/lorie/lorie.h b/lorie/src/main/cpp/lorie/lorie.h
+index 57868f4..de7146b 100644
+--- a/lorie/src/main/cpp/lorie/lorie.h
++++ b/lorie/src/main/cpp/lorie/lorie.h
+@@ -238,6 +238,10 @@ struct lorie_shared_server_state {
+         volatile uint8_t updated, moved, visible;
+     } cursor;
+ 
++    /* Pocket Foundry's Detailed logs, from POCKETFOUNDRY_DETAILED_LOGS in the X server's environment: the renderer
++     * then writes its log to stderr too. */
++    volatile uint8_t detailedLogs;
++
+     /* Pocket Foundry: the root window shows a client's hardware buffer (a Present flip), which its GPU drew: no CPU
+      * cache to sync before the renderer samples it. */
+     volatile uint8_t rootIsClients;
+diff --git a/lorie/src/main/cpp/lorie/renderer.cpp b/lorie/src/main/cpp/lorie/renderer.cpp
+index 547a1af..7e0cd01 100644
+--- a/lorie/src/main/cpp/lorie/renderer.cpp
++++ b/lorie/src/main/cpp/lorie/renderer.cpp
+@@ -36,14 +36,81 @@
+ #include <sys/syscall.h>
+ #include <linux/futex.h>
+ #include <unistd.h>
++#include <pthread.h>
++#include <stdarg.h>
++#include <stdio.h>
+ #include "list.h"
+ #include "lorie.h"
+ 
+ // libEGL exports this only since API 26, weak so the library still loads below that.
+ __attribute__((weak)) EGLClientBuffer eglGetNativeClientBufferANDROID(const struct AHardwareBuffer* buffer);
+ 
+-#define log(...) __android_log_print(ANDROID_LOG_DEBUG, "gles-renderer", __VA_ARGS__)
+-#define loge(...) __android_log_print(ANDROID_LOG_ERROR, "gles-renderer", __VA_ARGS__)
++#define log(...) do { \
++    __android_log_print(ANDROID_LOG_DEBUG, "gles-renderer", __VA_ARGS__); \
++    if (detailedLogs) screenLog(__VA_ARGS__); \
++} while (0)
++#define loge(...) do { \
++    __android_log_print(ANDROID_LOG_ERROR, "gles-renderer", __VA_ARGS__); \
++    if (detailedLogs) screenLog(__VA_ARGS__); \
++} while (0)
++
++/* Pocket Foundry's Detailed logs, which the X server turns on through the shared state: the log goes to stderr too,
++ * where the app keeps "screen: " lines in screen.log. A line that repeats the one before is counted, not written. */
++static volatile bool detailedLogs = false;
++
++static void screenLog(const char* format, ...) {
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static char last[256];
++    static int repeats;
++    char line[256];
++    va_list args;
++    va_start(args, format);
++    vsnprintf(line, sizeof(line), format, args);
++    va_end(args);
++    line[strcspn(line, "\n")] = 0;
++
++    pthread_mutex_lock(&lock);
++    if (!strcmp(line, last))
++        repeats++;
++    else {
++        if (repeats)
++            fprintf(stderr, "screen: (the line before %d more times)\n", repeats);
++        fprintf(stderr, "screen: %s\n", line);
++        strcpy(last, line);
++        repeats = 0;
++    }
++    pthread_mutex_unlock(&lock);
++}
++
++/* Pocket Foundry: how long the drawings take, for Detailed logs. The renderer draws at most once a refresh, so
++ * drawings longer than one show the game's frames at half their rate: waiting for the X server's lock, for the GPU
++ * (behind the game's own work, as both share it) or for the swap to hand back a buffer. A line every 5 s while
++ * drawing, when a part moved by 2 ms or more. */
++static int64_t monotonicNs();
++
++static void timeDrawing(int64_t start, int64_t locked, int64_t gpuFrom, int64_t gpuDone, int64_t end) {
++    static int64_t windowStart, total, lock, gpu, swap, longest;
++    static int draws;
++    static float last[4] = {-100.f, -100.f, -100.f, -100.f};
++    if (!draws)
++        windowStart = start;
++    draws++;
++    total += end - start, lock += locked - start, gpu += gpuDone - gpuFrom, swap += end - gpuDone;
++    if (end - start > longest)
++        longest = end - start;
++    if (end - windowStart < 5000000000LL)
++        return;
++    const float ms[4] = {total / 1e6f / draws, lock / 1e6f / draws, gpu / 1e6f / draws, swap / 1e6f / draws};
++    bool moved = false;
++    for (int i = 0; i < 4; i++)
++        moved = moved || fabsf(ms[i] - last[i]) >= 2.f;
++    if (moved && detailedLogs) {
++        log("drawing takes %.1f ms, at most %.1f: %.1f waiting for the X server, %.1f for the GPU, %.1f to swap",
++            ms[0], longest / 1e6f, ms[1], ms[2], ms[3]);
++        memcpy(last, ms, sizeof(last));
++    }
++    draws = 0, total = lock = gpu = swap = longest = 0;
++}
+ 
+ static constexpr EGLTimeKHR FENCE_TIMEOUT_NANOS = 100000000;
+ 
+@@ -930,7 +997,9 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
+                    sourceLeft, sourceTop, logicalSourceWidth, logicalSourceHeight);
+ 
+     // We should signal X server to not use root window while we actively copy it
++    const int64_t drawStart = monotonicNs();
+     lockServerState(state, connFd());
++    const int64_t lockedAt = monotonicNs();
+     // The X server sets it again when the screen reconnects.
+     if (relockRefused)
+         state->rendererRelock = 0;
+@@ -950,7 +1019,7 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
+     glFlush();
+ 
+     if (state->cursor.updated) {
+-        log("Xlorie: updating cursor\n");
++        __android_log_print(ANDROID_LOG_DEBUG, "gles-renderer", "Xlorie: updating cursor\n");
+         lorie_mutex_lock(&state->cursor.lock, &state->cursor.lockingPid, connFd());
+         state->cursor.updated = false;
+         bindTexture(cursor.id);
+@@ -963,7 +1032,9 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
+     glFlush();
+ 
+     // Wait until root window drawing is finished before giving control back to X server
++    const int64_t gpuFrom = monotonicNs();
+     waitForFence(egl_display, fence, 0);
++    const int64_t gpuDone = monotonicNs();
+     state->waitForNextFrame = true;
+     lorie_mutex_unlock(&state->lock, &state->lockingPid);
+ 
+@@ -980,6 +1051,7 @@ void Renderer::redrawLocked(bool* waitingForBuffers) {
+     waitForFence(egl_display, fence, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR);
+ 
+     state->renderedFrames++;
++    timeDrawing(drawStart, lockedAt, gpuFrom, gpuDone, monotonicNs());
+ }
+ 
+ // Pocket Foundry: a moved cursor alone doesn't redraw the screen at once. Every redraw is the whole picture, and at
+@@ -1065,6 +1137,7 @@ void Renderer::threadLoop() {
+             state = pendingState;
+             pendingState = nullptr;
+             stateChanged = false;
++            detailedLogs = state && state->detailedLogs;
+             waitingForBuffers = false;
+ 
+             if (state)
