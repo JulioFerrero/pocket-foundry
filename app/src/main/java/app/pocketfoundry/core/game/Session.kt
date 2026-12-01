@@ -288,12 +288,13 @@ object Session {
         val started = Program.start(paths, command, paths.gameLog,
                                     Sdl.environment(paths) + environment + ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
                                     route.libraryPath(paths, driver))
-        LastRun.launched(context, driver)
         val game = Game(started, driver, testing, MemoryWatch.start(paths, started))
+        // Known before anything else can fail, so that the failed start stops it.
+        synchronized(lock) { this.game = game }
+        LastRun.launched(context, driver)
         ScreenLog.add("game started")
         if (!testing) GameResults.start(context, paths, driver, input)
         synchronized(lock) {
-            this.game = game
             lastGame = null
             setState(State.RUNNING)
         }
