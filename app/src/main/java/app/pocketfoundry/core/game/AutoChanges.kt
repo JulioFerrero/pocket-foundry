@@ -22,9 +22,15 @@ object AutoChanges {
         return result
     }
 
-    internal fun record(context: Context, before: Setup, after: Setup, why: String) {
-        val from = pending(context)?.before ?: before
-        if (from == after) clear(context) else save(context, Change(from, after, why))
+    private fun record(context: Context, before: Setup, after: Setup, why: String) {
+        val change = merged(pending(context), before, after, why)
+        if (change == null) clear(context) else save(context, change)
+    }
+
+    /** One the player hasn't seen yet goes on from where it began, and a change back to there is none. */
+    internal fun merged(pending: Change?, before: Setup, after: Setup, why: String): Change? {
+        val from = pending?.before ?: before
+        return if (from == after) null else Change(from, after, why)
     }
 
     fun pending(context: Context): Change? = runCatching {
