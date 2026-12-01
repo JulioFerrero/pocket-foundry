@@ -32,6 +32,7 @@ import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.SMALL_HEIGHT
 import app.pocketfoundry.ui.kit.FrameTabs
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
@@ -153,7 +154,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting("Frame rate", frameRate),
         dropdownSetting("Sprite quality", sprites),
         setting("Graphics", graphics),
-        setting("Driver", driver, CONTROL_WIDTH, CONTROL_HEIGHT))
+        setting("Driver", driver, CONTROL_WIDTH, SMALL_HEIGHT))
 
     private fun interfacePage() = page(
         dropdownSetting("Border", border),
@@ -174,15 +175,15 @@ class SettingsScreen(private val launcher: LauncherActivity) {
             settings.fastStart = it
             if (!it) paths.atlasCache.delete()
             showFastStart()
-        }, controlHeight = CONTROL_HEIGHT),
+        }, controlHeight = SMALL_HEIGHT),
         setting(label(launcher, "", 15f).apply { text = withNote("Keep fast cores awake", "warmer, more battery", Factorio.FAINT) },
-                checkBox(launcher, settings.keepCoresAwake) { settings.keepCoresAwake = it }, controlHeight = CONTROL_HEIGHT),
+                checkBox(launcher, settings.keepCoresAwake) { settings.keepCoresAwake = it }, controlHeight = SMALL_HEIGHT),
         checkSetting("Detailed logs", settings.detailedLogs) { settings.detailedLogs = it },
-        setting(driverDownloadsLabel, driverDownloads, controlHeight = CONTROL_HEIGHT),
-        setting(shareResultsLabel, shareResults, controlHeight = CONTROL_HEIGHT),
+        setting(driverDownloadsLabel, driverDownloads, controlHeight = SMALL_HEIGHT),
+        setting(shareResultsLabel, shareResults, controlHeight = SMALL_HEIGHT),
         setting("Privacy", link(launcher, "What's sent and kept", Reports.PRIVACY, 15f).apply {
             gravity = Gravity.CENTER_VERTICAL
-        }, controlHeight = CONTROL_HEIGHT))
+        }, controlHeight = SMALL_HEIGHT))
 
     private fun showDriverDownloads() {
         driverDownloadsLabel.text = withNote("Driver downloads",
@@ -224,10 +225,10 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         fastStart.text = if (size > 0) withNote(FAST_START, "${size / 1_000_000} MB", Factorio.FAINT) else FAST_START
     }
 
-    private fun dropdownSetting(text: String, dropdown: Dropdown) = setting(text, dropdown, CONTROL_WIDTH, CONTROL_HEIGHT)
+    private fun dropdownSetting(text: String, dropdown: Dropdown) = setting(text, dropdown, CONTROL_WIDTH, SMALL_HEIGHT)
 
     private fun checkSetting(text: String, checked: Boolean, onChange: (Boolean) -> Unit) =
-        setting(text, checkBox(launcher, checked, onChange), controlHeight = CONTROL_HEIGHT)
+        setting(text, checkBox(launcher, checked, onChange), controlHeight = SMALL_HEIGHT)
 
     private fun resolutionNames(): List<CharSequence> {
         val default = x11.defaultResolutionScale
@@ -274,7 +275,6 @@ class SettingsScreen(private val launcher: LauncherActivity) {
 
     private companion object {
         const val CONTROL_WIDTH = 170
-        const val CONTROL_HEIGHT = 34
         const val FULL = 0
         const val LIGHT = 1
 

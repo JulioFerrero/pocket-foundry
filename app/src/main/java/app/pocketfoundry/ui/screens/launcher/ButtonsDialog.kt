@@ -9,6 +9,7 @@ import app.pocketfoundry.core.controller.PadTarget
 import app.pocketfoundry.ui.kit.FButton
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
+import app.pocketfoundry.ui.kit.SMALL_HEIGHT
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
@@ -47,7 +48,7 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
         add(label(launcher, target.title, 15f, weight = 600), width = TITLE_DP)
         val keys = button(launcher, "", size = 13f) { wait(target) }.apply { maxLines = 1 }
         cells[target] = keys
-        add(keys, width = 0, height = CELL_HEIGHT_DP, weight = 1f)
+        add(keys, width = 0, height = SMALL_HEIGHT, weight = 1f)
     }
 
     private fun wait(target: PadTarget) {
@@ -106,6 +107,5 @@ class ButtonsDialog(private val launcher: LauncherActivity, private val device: 
         const val DIALOG_DP = 720
         const val COLUMNS = 4
         const val TITLE_DP = 52
-        const val CELL_HEIGHT_DP = 34
     }
 }

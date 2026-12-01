@@ -35,6 +35,7 @@ const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 const val BUTTON_HEIGHT = 44
+const val SMALL_HEIGHT = 34
 
 var View.shown: Boolean
     get() = visibility == View.VISIBLE
@@ -136,7 +137,7 @@ class Fitting(context: Context, gap: Int = 0) : ViewGroup(context) {
 }
 
 @SuppressLint("ViewConstructor")
-class Window(context: Context, max: Int) : FrameLayout(context) {
+class MaxWidth(context: Context, max: Int) : FrameLayout(context) {
     private val maxPx = context.dpi(max)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {

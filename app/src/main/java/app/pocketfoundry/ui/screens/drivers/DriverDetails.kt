@@ -24,6 +24,7 @@ import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.FrameTabs
+import app.pocketfoundry.ui.kit.SMALL_HEIGHT
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
@@ -99,7 +100,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
             add(View(launcher), height = 0, weight = 1f)
             add(row(launcher) {
                 spacer()
-                add(button(launcher, "Reset", size = 14f) { reset() }, height = 34)
+                add(button(launcher, "Reset", size = 14f) { reset() }, height = SMALL_HEIGHT)
             })
         }
         showTab(0)

@@ -172,7 +172,7 @@ fun button(context: Context, text: CharSequence, tone: Tone = Tone.GREY, arrow: 
 @SuppressLint("ViewConstructor")
 class Choice(context: Context, labels: List<String>, width: Int = 84, onSelect: (Int) -> Unit) : LinearLayout(context) {
     private val buttons = labels.mapIndexed { i, label ->
-        add(button(context, label, size = 15f) { selected = i; onSelect(i) }, width, 34, start = if (i > 0) 2 else 0)
+        add(button(context, label, size = 15f) { selected = i; onSelect(i) }, width, SMALL_HEIGHT, start = if (i > 0) 2 else 0)
     }
     var selected = -1
         set(value) {

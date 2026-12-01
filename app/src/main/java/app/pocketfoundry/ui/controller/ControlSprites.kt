@@ -48,7 +48,8 @@ private class Decoded(val toolbar: JSONObject?, val entries: JSONObject, val spr
 object ControlSprites {
     private const val DIR = "controls"
     private const val STEP = 0.05f
-    private const val DESIGN_FRAME = 1440f
+    /** The vivo X200 Ultra's 1440 px tall frame, which the sprites and the controls' few pixel sizes were made at. */
+    const val DESIGN_FRAME = 1440f
     // The pad's players never see Mouse & keys' keycaps, but for the dark 1u cap: the pad's More and the keys in it.
     private val LATER = setOf("dpad-up-left", "dpad-up-right", "dpad-down-left", "dpad-down-right",
                               "tool-add", "tool-remove", "tool-smaller", "tool-bigger", "tool-opacity", "tool-reset",

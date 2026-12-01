@@ -393,7 +393,7 @@ class PadPainter(private val context: Context, private val layout: PadLayout) {
     }
 
     private fun edge() = layout.frame * 0.003f
-    private fun px(n: Float) = n * layout.frame / 1440f
+    private fun px(n: Float) = n * layout.frame / ControlSprites.DESIGN_FRAME
     private fun glyphColour(pressed: Boolean) = if (pressed) INK else GLYPH
 
     private fun armRect(dir: DpadDir, x: Float, y: Float, arm: Float, near: Float, far: Float) = when (dir) {

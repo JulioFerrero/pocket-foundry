@@ -17,6 +17,7 @@ import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.Frame
+import app.pocketfoundry.ui.kit.SMALL_HEIGHT
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
@@ -236,7 +237,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
 
     private fun setting(title: String, control: View) = row(activity) {
         add(label(activity, title, 15f), width = 0, weight = 1f)
-        add(control, CONTROL_DP, CONTROL_HEIGHT_DP)
+        add(control, CONTROL_DP, SMALL_HEIGHT)
     }
 
     private inner class KeyPreview(private val c: Control) : View(activity) {
@@ -271,7 +272,6 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
         const val OPTIONS_DP = 520
         const val SET_DP = 380
         const val CONTROL_DP = 190
-        const val CONTROL_HEIGHT_DP = 34
         const val PREVIEW_DP = 52
     }
 }

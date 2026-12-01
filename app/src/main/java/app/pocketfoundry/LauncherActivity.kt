@@ -49,10 +49,10 @@ import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.MaxWidth
 import app.pocketfoundry.ui.kit.Progress
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.WRAP
-import app.pocketfoundry.ui.kit.Window
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.label
@@ -117,7 +117,7 @@ class LauncherActivity : FullScreenActivity() {
             add(importing.view, 560, WRAP, Gravity.CENTER)
             add(startScreen, 560, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM, bottom = 24)
             add(home.view)
-            add(Window(this@LauncherActivity, SETTINGS_WIDTH).apply { add(settingsScreen.view) }, MATCH, MATCH,
+            add(MaxWidth(this@LauncherActivity, SETTINGS_WIDTH).apply { add(settingsScreen.view) }, MATCH, MATCH,
                 Gravity.CENTER, start = 24, top = 16, end = 24, bottom = 16)
         }
         setContentView(FrameLayout(this).apply {
