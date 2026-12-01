@@ -269,6 +269,8 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
             counterScale = look.counterScale
         } catch (e: Exception) {
             Log.w(TAG, "The saved controller layout is unreadable: $saved", e)
+            // The next Hide, Show or Done saves the defaults over it.
+            prefs.edit { putString("$savedKey-unreadable", saved) }
         }
         refreshShown()
     }
