@@ -63,3 +63,12 @@ class CpuClocks(private val root: File = File(ROOT)) {
         }
     }
 }
+
+object BusyCores {
+    init {
+        System.loadLibrary("pocketfoundry")
+    }
+
+    @JvmStatic external fun start(cores: IntArray): Long
+    @JvmStatic external fun stop(handle: Long)
+}

@@ -104,6 +104,17 @@ internal class PrefetchInputStream(private val source: InputStream) : InputStrea
     }
 }
 
+object NativeXz {
+    init {
+        System.loadLibrary("pocketfoundry")
+    }
+
+    @JvmStatic external fun open(): Long
+    @JvmStatic external fun decode(handle: Long, input: ByteArray, inOff: Int, inLen: Int,
+                                   out: ByteArray, outOff: Int, outLen: Int, inputEnded: Boolean): Long
+    @JvmStatic external fun close(handle: Long)
+}
+
 /** Several times faster than the Java xz decoder. */
 class NativeXzInputStream(private val input: InputStream) : InputStream() {
     private var handle = NativeXz.open().also { if (it == 0L) throw IOException("Couldn't start the xz decoder") }
