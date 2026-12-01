@@ -138,10 +138,10 @@ class DriverDialog(private val launcher: LauncherActivity) {
         working(if (entry != null) "Downloading $name" else "Checking $name")
         background("driver-use", {
             if (entry != null) Drivers.download(launcher, entry) { step("Downloading $name", it / 100f) }
-            if (Route.of(paths, id).checked && DriverCheck.passed(launcher, id) == null) {
+            if (Route.of(paths, id).checked && DriverCheck.kept(launcher, id) == null) {
                 Session.checkDriver(launcher, id, ::step)
             }
-            DriverCheck.passed(launcher, id) != false
+            DriverCheck.kept(launcher, id)?.passed != false
         }) { result ->
             downloading.view.shown = false
             checkButton.isEnabled = !Session.inGame
@@ -150,7 +150,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
                     status.say(if (plays) "$name is ready." else "$name didn't pass the check: chosen as a test driver.")
                     choose(id)
                 } else {
-                    status.say("$name can't play on this phone: ${DriverCheck.brief(launcher, id)}. Logs has the check.",
+                    status.say("$name can't play on this phone: ${DriverCheck.kept(launcher, id)?.brief}. Logs has the check.",
                                error = true)
                     view(id)
                 }
@@ -165,9 +165,9 @@ class DriverDialog(private val launcher: LauncherActivity) {
         working("Checking ${Drivers.name(launcher, id)}")
         background("driver-check", { Session.checkDriver(launcher, id, ::step) }) { result ->
             downloading.view.shown = false
-            status.say(result.fold({ "${DriverCheck.brief(it)}. Logs has the details." },
+            status.say(result.fold({ "${it.brief}. Logs has the details." },
                                    { it.message ?: "The check didn't run. See Logs." }),
-                       error = result.isFailure || result.getOrNull()?.let(DriverCheck::passed) == false)
+                       error = result.isFailure || result.getOrNull()?.passed == false)
             // A check can unpack a new runtime, under which past games don't count.
             listDrivers()
         }

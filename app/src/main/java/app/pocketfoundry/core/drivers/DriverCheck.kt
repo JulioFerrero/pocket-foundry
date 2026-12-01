@@ -108,33 +108,22 @@ object DriverCheck {
     fun applied(context: Context, paths: Paths, driver: String, environment: Map<String, String>): Applied {
         if (!Route.of(paths, driver).checked) return Applied(environment)
         if (HIDE in environment) return Applied(environment, gpuCompression = false)
-        val found = current(context, driver) ?: runCheck(context, paths, driver, environment)
+        val found = kept(context, driver) ?: runCheck(context, paths, driver, environment)
         ScreenLog.add("driver check: ${found.summary}")
         return Applied(withFindings(environment, found) { way, over -> Drivers.textureWay(paths, driver, over, way) },
-                       opens = !found.noOpenGL, keepsCache = found.cache, gpuCompression = found.gpuCompression == true)
+                       opens = !found.noOpenGL, keepsCache = found.cache, gpuCompression = found.gpuCompresses)
     }
 
     /** A MobileGlues whose speed test crashes would crash the game. */
     fun needed(context: Context, paths: Paths, driver: String, environment: Map<String, String>): Boolean {
         val route = Route.of(paths, driver)
-        return current(context, driver) == null &&
+        return kept(context, driver) == null &&
             (route == Route.MOBILEGLUES || route.checked && HIDE !in environment)
     }
-
-    fun passed(context: Context, driver: String) = current(context, driver)?.passed
-
-    fun passed(record: CheckRecord) = record.passed
 
     internal fun faults(log: String): CheckRecord.Faults? {
         val found = FAULT.findAll(log).map { it.value.trim() }.toList()
         return if (found.isEmpty()) null else CheckRecord.Faults(found.size, found.first())
-    }
-
-    fun freeMemory(context: Context, driver: String) = current(context, driver)?.availableMb?.takeIf { it > 0 }
-
-    fun textureCost(context: Context, driver: String): Double {
-        val saved = current(context, driver) ?: return 1.0
-        return if (saved.atlasMb > 0 && saved.atlasOf > 0) saved.atlasMb.toDouble() / saved.atlasOf else 1.0
     }
 
     fun cacheMaker(context: Context, driver: String) = "$driver · ${version(context, driver)}"
@@ -149,19 +138,8 @@ object DriverCheck {
         return found.swReadback?.let { withWay + (SW_READBACK to it) } ?: withWay
     }
 
-    fun speed(context: Context, driver: String) = current(context, driver)?.speed.orEmpty()
-
-    fun timed(context: Context, driver: String) = current(context, driver)?.speed != null
-
-    fun brief(context: Context, driver: String) = current(context, driver)?.brief
-
-    fun brief(record: CheckRecord) = record.brief
-
-    fun gpuCompression(context: Context, driver: String) = current(context, driver)?.let { it.gpuCompression == true }
-
-    fun summary(context: Context, driver: String) = current(context, driver)?.summary
-
-    private fun current(context: Context, driver: String) =
+    /** A check made under another runtime, phone driver or Options says nothing of this one. */
+    fun kept(context: Context, driver: String): CheckRecord? =
         DriverRecords.check(context, driver)?.takeIf { it.version == version(context, driver) }
 
     private fun hiding(environment: Map<String, String>, off: List<String>) =

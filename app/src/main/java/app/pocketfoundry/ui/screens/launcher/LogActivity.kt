@@ -218,9 +218,9 @@ class LogActivity : ComponentActivity() {
         val pads = gamepads(this).joinToString(", ") { it.name + if (it.isExternal) "" else " (built in)" }
         val options = DriverRecords.options(this, played)
         val checks = Drivers.all(this).sortedBy { it.id != played }.mapNotNull { driver ->
-            DriverCheck.summary(this, driver.id)?.let { "Driver check, ${driver.name}: $it\n" }
+            DriverCheck.kept(this, driver.id)?.let { "Driver check, ${driver.name}: ${it.summary}\n" }
         }
-        val speed = DriverCheck.speed(this, played)
+        val speed = DriverCheck.kept(this, played)?.speed.orEmpty()
         val formats = Gpu.textureFormats.joinToString(", ").ifEmpty { "none" }
         val settings = Settings(this)
         fun onOff(on: Boolean) = if (on) "on" else "off"

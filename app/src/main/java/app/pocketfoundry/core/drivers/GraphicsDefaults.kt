@@ -17,7 +17,8 @@ internal object GraphicsDefaults {
     fun set(context: Context, cpu: Boolean, onlyUnset: Boolean) {
         val settings = Settings(context)
         val driver = Drivers.chosen(context)
-        val fit = if (cpu) null else SpeedTest.fit(context, DriverCheck.speed(context, driver), settings.frameRate)
+        val fit = if (cpu) null else SpeedTest.fit(context, DriverCheck.kept(context, driver)?.speed.orEmpty(),
+                                                   settings.frameRate)
         settings.setGraphicsDefaults(sprites(context, driver, cpu), cpu || fit?.light == true, onlyUnset)
         val x11 = X11Prefs(context)
         if (!onlyUnset || !x11.hasResolutionScale) x11.resolutionScale = fit?.scale ?: x11.startingResolutionScale(cpu)
@@ -26,7 +27,8 @@ internal object GraphicsDefaults {
     /** High ran a vivo X200 Ultra out of memory on MobileGlues, and the check can't measure it. */
     private fun sprites(context: Context, driver: String, cpu: Boolean): SpriteQuality {
         val gles = Route.of(Paths(context), driver, Catalog.get(context).find(driver)) == Route.MOBILEGLUES
-        val room = highSpritesFit(DriverCheck.freeMemory(context, driver), DriverCheck.textureCost(context, driver))
+        val check = DriverCheck.kept(context, driver)
+        val room = highSpritesFit(check?.freeMb, check?.textureCost ?: 1.0)
         return if (cpu || gles || !room) SpriteQuality.MEDIUM else SpriteQuality.HIGH
     }
 
@@ -35,7 +37,7 @@ internal object GraphicsDefaults {
         val settings = Settings(context)
         val driver = Drivers.chosen(context)
         if (settings.graphicsChosen || settings.graphicsDriver == driver) return settings.spriteQuality
-        if (driver != CPU && DriverCheck.brief(context, driver) == null) return SpriteQuality.HIGH
+        if (driver != CPU && DriverCheck.kept(context, driver) == null) return SpriteQuality.HIGH
         return sprites(context, driver, driver == CPU)
     }
 

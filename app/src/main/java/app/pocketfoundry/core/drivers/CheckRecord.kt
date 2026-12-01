@@ -30,6 +30,12 @@ data class CheckRecord(
 
     val passed get() = !failed && !wrong && textures != NO_WAY && faults == null
 
+    val gpuCompresses get() = gpuCompression == true
+
+    val textureCost get() = if (atlasMb > 0 && atlasOf > 0) atlasMb.toDouble() / atlasOf else 1.0
+
+    val freeMb get() = availableMb.takeIf { it > 0 }
+
     val brief: String get() = when {
         faults != null -> "GPU faults"
         speedOnly && drewNothing -> "Drew nothing"

@@ -12,7 +12,7 @@ internal object Recommender {
     private class Past(private val context: Context) {
         fun failedInGame(id: String) = DriverRecords.outcome(context, id) == Outcome.FAILED
         fun didntStart(id: String) = DriverRecords.outcome(context, id) == Outcome.DIDNT_START
-        fun failedCheck(id: String) = DriverCheck.passed(context, id) == false
+        fun failedCheck(id: String) = DriverCheck.kept(context, id)?.passed == false
         fun passedOver(id: String) = didntStart(id) || failedCheck(id)
         fun cantPlay(id: String) = passedOver(id) || failedInGame(id)
     }
@@ -28,7 +28,7 @@ internal object Recommender {
         val past = Past(context)
         val rival = rival(fitting, vulkan, gles, isMali(), past::cantPlay)
         val glesFaster = rival != null && gles.firstOrNull()
-            ?.let { faster(DriverCheck.speed(context, it), DriverCheck.speed(context, rival)) } == true
+            ?.let { faster(speed(context, it), speed(context, rival)) } == true
         return Recommendation(pick(fitting, vulkan, gles, glesFaster, past::failedInGame, past::passedOver),
                               gles.firstOrNull(), rival, glesFaster, past)
     }
@@ -42,7 +42,7 @@ internal object Recommender {
             when {
                 made.past.failedInGame(id) -> "${name(id)} failed in a game"
                 made.past.didntStart(id) -> "${name(id)} didn't start"
-                made.past.failedCheck(id) -> "${name(id)}'s check: ${DriverCheck.brief(context, id)}"
+                made.past.failedCheck(id) -> "${name(id)}'s check: ${DriverCheck.kept(context, id)?.brief}"
                 else -> null
             }
         }
@@ -53,8 +53,9 @@ internal object Recommender {
     private fun speedTestWords(context: Context, made: Recommendation): String? {
         val rival = made.rival ?: return null
         val mobileGlues = made.mobileGlues ?: return null
-        if (made.pick.id !in listOf(rival, mobileGlues) || !DriverCheck.timed(context, rival) ||
-            !DriverCheck.timed(context, mobileGlues)) return null
+        if (made.pick.id !in listOf(rival, mobileGlues) || !timed(context, rival) || !timed(context, mobileGlues)) {
+            return null
+        }
         val gles = Drivers.name(context, mobileGlues)
         val other = Drivers.name(context, rival)
         return if (made.glesFaster) "the speed test drew $gles faster than $other"
@@ -68,8 +69,12 @@ internal object Recommender {
         val mobileGlues = made.mobileGlues ?: return null
         val both = listOf(rival, mobileGlues)
         if (made.pick.id !in both || both.any(made.past::cantPlay)) return null
-        return both.firstOrNull { !DriverCheck.timed(context, it) }
+        return both.firstOrNull { !timed(context, it) }
     }
+
+    private fun speed(context: Context, id: String) = DriverCheck.kept(context, id)?.speed.orEmpty()
+
+    private fun timed(context: Context, id: String) = DriverCheck.kept(context, id)?.speed != null
 
     private fun isMali() = Gpu.name?.contains("Mali", ignoreCase = true) == true
 

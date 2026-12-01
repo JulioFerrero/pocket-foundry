@@ -144,16 +144,17 @@ class DriverDetails(private val launcher: LauncherActivity) {
     private fun showRunning(driver: Driver, inUse: Boolean) {
         facts.removeAllViews()
         val id = driver.id
+        val check = DriverCheck.kept(launcher, id)
         if (driver.origin == Drivers.Origin.CATALOG && !Route.of(driver).anyGpu) {
             val fixes = Catalog.fixesFor(Catalog.get(launcher), id, Gpu.name, Catalog.android)
             fact("Fix", fixes.joinToString(", ") { it.name }.ifEmpty { "None needed" })
         }
         if (Route.of(paths, id, driver.entry).checked) {
-            fact("Driver check", DriverCheck.brief(launcher, id) ?: "Not checked yet")
+            fact("Driver check", check?.brief ?: "Not checked yet")
         }
-        DriverCheck.speed(launcher, id).takeIf { it.isNotEmpty() }?.let { fact("Speed test", SpeedTest.summary(it)) }
+        check?.speed?.takeIf { it.isNotEmpty() }?.let { fact("Speed test", SpeedTest.summary(it)) }
         if (inUse) fact("Resolution", resolution(id))
-        when (Drivers.compression(paths, id, DriverCheck.gpuCompression(launcher, id))) {
+        when (Drivers.compression(paths, id, check?.gpuCompresses)) {
             Drivers.Compression.CPU -> fact("Textures", "Compressed by the CPU")
             Drivers.Compression.NONE -> fact("Textures", "Not compressed")
             Drivers.Compression.GPU -> {}
@@ -178,7 +179,8 @@ class DriverDetails(private val launcher: LauncherActivity) {
         val (width, height) = x11.gameSize(x11.resolutionScale)
         val default = x11.resolutionScale == x11.defaultResolutionScale
         val why = when {
-            !settings.graphicsChosen && settings.graphicsDriver == id && DriverCheck.speed(launcher, id).isNotEmpty() ->
+            !settings.graphicsChosen && settings.graphicsDriver == id &&
+                DriverCheck.kept(launcher, id)?.speed.orEmpty().isNotEmpty() ->
                 if (default) "speed test kept the default" else "lowered by the speed test"
             default -> "default"
             settings.graphicsChosen -> "your choice"

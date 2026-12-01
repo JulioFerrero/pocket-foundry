@@ -183,8 +183,9 @@ object GameResults {
         Settings.prefs(context).getString(WHY, null)?.let(DriverChoice::fromJson)?.takeIf { it.driver == driverId }
 
     private fun drivers(context: Context): List<TriedDriver> = Drivers.all(context).mapNotNull { driver ->
-        val check = DriverCheck.brief(context, driver.id)
-        val speed = DriverCheck.speed(context, driver.id)
+        val kept = DriverCheck.kept(context, driver.id)
+        val check = kept?.brief
+        val speed = kept?.speed.orEmpty()
         val last = DriverRecords.outcome(context, driver.id)?.let { Outcome.of(it).words }
         if (check == null && speed.isEmpty() && last == null) null
         else TriedDriver(driver.name, Drivers.version(context, driver), check, speed, last)
