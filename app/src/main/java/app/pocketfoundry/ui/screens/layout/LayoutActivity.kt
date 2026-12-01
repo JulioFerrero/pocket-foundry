@@ -16,7 +16,6 @@ import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.onBack
-import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.screens.game.OverlayView
 
 // The game's screen is Android's own size.
@@ -33,12 +32,7 @@ class LayoutActivity : FullScreenActivity(scaled = false) {
         }
         val backdrop = Backdrop(this)
         val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
-                                                     temperature = { null }, gpuLoad = null)).apply {
-            keys = input == Input.KEYS
-            shown = settings.overlayStyle != Settings.Overlay.OFF
-            style = settings.overlayStyle
-            stats = settings.overlayStats
-        }
+                                                     temperature = { null }, gpuLoad = null)).apply { keys = input == Input.KEYS }
         view = ControllerView(this, input, overlay) { overlay.sprites = it }
         view.onEditorDone = ::finish
         setContentView(FrameLayout(this).apply {
@@ -47,7 +41,7 @@ class LayoutActivity : FullScreenActivity(scaled = false) {
             addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                                                   Gravity.TOP or Gravity.START))
         })
-        if (overlay.shown) overlay.post(overlay::place)
+        overlay.show(settings, border = 0)
         view.startEditing()
         backdrop.load()
         onBack {

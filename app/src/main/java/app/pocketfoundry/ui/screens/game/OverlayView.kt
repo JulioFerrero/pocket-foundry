@@ -21,6 +21,7 @@ import app.pocketfoundry.ui.controller.Movable
 import app.pocketfoundry.ui.controller.Spot
 import app.pocketfoundry.ui.controller.Sprite
 import app.pocketfoundry.ui.controller.SpriteSet
+import app.pocketfoundry.ui.kit.shown
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -160,6 +161,15 @@ class OverlayView(context: Context, private val sampler: StatsSource) : View(con
         this.spot = spot
         sizeTo(scale)
         place()
+    }
+
+    fun show(settings: Settings, border: Int) {
+        this.border = border
+        shown = settings.overlayStyle != Settings.Overlay.OFF
+        if (!shown) return
+        style = settings.overlayStyle
+        stats = settings.overlayStats
+        post(::place)
     }
 
     fun fit(maxWidth: Int, maxHeight: Int) {

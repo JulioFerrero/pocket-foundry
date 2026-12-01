@@ -182,15 +182,7 @@ private class GameScreen(activity: MainActivity) {
                                                onGameTouch = ::keyboardAfterTouch)
     }
 
-    fun showOverlay(activity: MainActivity) {
-        val style = settings.overlayStyle
-        overlay.shown = style != Settings.Overlay.OFF
-        overlay.border = activity.dpi(settings.border)
-        if (!overlay.shown) return
-        overlay.style = style
-        overlay.stats = settings.overlayStats
-        overlay.post(overlay::place)
-    }
+    fun showOverlay(activity: MainActivity) = overlay.show(settings, activity.dpi(settings.border))
 
     fun pause() {
         view.releaseAll()
