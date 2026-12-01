@@ -165,7 +165,7 @@ class KeysTest {
     }
 
     @Test fun `the picker's keyboard names every key it offers`() {
-        val codes = KeyNames.KEYBOARD.flatten().map { it.first }.filter { it != 0 }
+        val codes = KeyNames.KEYBOARD.flatten().map { it.first }.filter { it != KeyNames.GAP }
         assertEquals(codes.size, codes.toSet().size)
         for (code in codes) assertTrue("$code", KeyNames.name(code) != "?")
     }

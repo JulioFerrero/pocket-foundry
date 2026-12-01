@@ -85,23 +85,24 @@ object KeyNames {
             names.getValue(code).length == 1 || code == KeyEvent.KEYCODE_SPACE
     }.toSet()
 
+    const val GAP = 0
     val KEYBOARD: List<List<Pair<Int, Float>>> = listOf(
-        listOf(KeyEvent.KEYCODE_ESCAPE to 1f, 0 to 1f) + (1..4).fn() + listOf(0 to 0.5f) + (5..8).fn() +
-            listOf(0 to 0.5f) + (9..12).fn() + listOf(0 to 3.5f),
+        listOf(KeyEvent.KEYCODE_ESCAPE to 1f, GAP to 1f) + (1..4).fn() + listOf(GAP to 0.5f) + (5..8).fn() +
+            listOf(GAP to 0.5f) + (9..12).fn() + listOf(GAP to 3.5f),
         listOf(KeyEvent.KEYCODE_GRAVE to 1f) + "1234567890".keys() +
-            listOf(KeyEvent.KEYCODE_MINUS to 1f, KeyEvent.KEYCODE_EQUALS to 1f, KeyEvent.KEYCODE_DEL to 2f, 0 to 1.5f,
+            listOf(KeyEvent.KEYCODE_MINUS to 1f, KeyEvent.KEYCODE_EQUALS to 1f, KeyEvent.KEYCODE_DEL to 2f, GAP to 1.5f,
                    KeyEvent.KEYCODE_MOVE_HOME to 1f, KeyEvent.KEYCODE_PAGE_UP to 1f),
         listOf(KeyEvent.KEYCODE_TAB to 1.5f) + "QWERTYUIOP".keys() +
             listOf(KeyEvent.KEYCODE_LEFT_BRACKET to 1f, KeyEvent.KEYCODE_RIGHT_BRACKET to 1f,
-                   KeyEvent.KEYCODE_BACKSLASH to 1.5f, 0 to 0.5f, KeyEvent.KEYCODE_FORWARD_DEL to 1f,
+                   KeyEvent.KEYCODE_BACKSLASH to 1.5f, GAP to 0.5f, KeyEvent.KEYCODE_FORWARD_DEL to 1f,
                    KeyEvent.KEYCODE_MOVE_END to 1f, KeyEvent.KEYCODE_PAGE_DOWN to 1f),
         listOf(KeyEvent.KEYCODE_CAPS_LOCK to 1.75f) + "ASDFGHJKL".keys() +
             listOf(KeyEvent.KEYCODE_SEMICOLON to 1f, KeyEvent.KEYCODE_APOSTROPHE to 1f, KeyEvent.KEYCODE_ENTER to 2.25f),
         listOf(KeyEvent.KEYCODE_SHIFT_LEFT to 2.25f) + "ZXCVBNM".keys() +
             listOf(KeyEvent.KEYCODE_COMMA to 1f, KeyEvent.KEYCODE_PERIOD to 1f, KeyEvent.KEYCODE_SLASH to 1f,
-                   0 to 4.25f, KeyEvent.KEYCODE_DPAD_UP to 1f),
+                   GAP to 4.25f, KeyEvent.KEYCODE_DPAD_UP to 1f),
         listOf(KeyEvent.KEYCODE_CTRL_LEFT to 1.25f, KeyEvent.KEYCODE_ALT_LEFT to 1.25f, KeyEvent.KEYCODE_SPACE to 6.25f,
-               0 to 1.25f, MOUSE_LEFT to 1f, MOUSE_MIDDLE to 1f, MOUSE_RIGHT to 1f, 0 to 2.5f,
+               GAP to 1.25f, MOUSE_LEFT to 1f, MOUSE_MIDDLE to 1f, MOUSE_RIGHT to 1f, GAP to 2.5f,
                KeyEvent.KEYCODE_DPAD_LEFT to 1f, KeyEvent.KEYCODE_DPAD_DOWN to 1f, KeyEvent.KEYCODE_DPAD_RIGHT to 1f),
     )
 

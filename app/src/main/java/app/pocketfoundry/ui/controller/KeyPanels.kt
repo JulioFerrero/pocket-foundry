@@ -111,7 +111,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
             codes.mapNotNull { (code, units) ->
                 val left = x
                 x += units
-                if (code == 0) null
+                if (code == KeyNames.GAP) null
                 else Placed(pickerKeys.getOrPut(code) { Keys.own("pick-$code", intArrayOf(code), units) }, left, row, units)
             }
         }

@@ -12,6 +12,7 @@ import kotlin.math.roundToInt
 
 /** The defaults can change after a layout is saved. */
 internal object LayoutJson {
+    // 0.9.1 reads the pad's "controls" with getJSONObject: a phone going back to it would find the layout unreadable.
     fun writePad(controls: List<Control>): JSONObject =
         write(controls).apply { if (!has("controls")) put("controls", JSONObject()) }
 
@@ -110,7 +111,7 @@ internal object LayoutJson {
         return titles
     }
 
-    /** Reads [json] whole, or throws; the step it returns puts it in [sets], [ownTitles] and [gestures]. */
+    /** A bad value throws here, before any set changes; the step returned puts the layout in place. */
     fun readSets(json: JSONObject, sets: MutableMap<String, MutableList<Control>>, ownTitles: MutableMap<String, String>,
                  gestures: GestureSends, catalog: (String) -> MutableList<Control>): () -> Unit {
         val titles = readOwnTitles(json)
@@ -128,7 +129,7 @@ internal object LayoutJson {
         }
     }
 
-    /** Reads [json] whole, or throws; the step it returns puts it on [controls]. */
+    /** A bad value throws here, before any control changes; the step returned puts the layout in place. */
     fun read(json: JSONObject, controls: MutableList<Control>): () -> Unit {
         // Before 0.9.6 the player's keys were added again at every game start, and saved so.
         val own = json.optJSONArray("own")?.objects().orEmpty().distinctBy { it.getString("id") }.map { o ->

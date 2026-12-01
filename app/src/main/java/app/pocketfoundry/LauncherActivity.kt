@@ -375,6 +375,7 @@ class LauncherActivity : FullScreenActivity() {
             try {
                 start(args)
             } catch (e: Session.NoOpenGL) {
+                // Session dropped the driver, so the second start tries the next.
                 start(args)
             }
         }) { result ->
