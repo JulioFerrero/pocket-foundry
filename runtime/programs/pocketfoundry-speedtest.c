@@ -20,8 +20,6 @@
 #include <string.h>
 #include <time.h>
 
-#include "crash.h"
-
 #ifdef SPEEDTEST_SDL
 /* libGL may not be the driver SDL loaded. */
 #define GL_FUNCTIONS(X) \
@@ -205,7 +203,7 @@ static void make_atlas(void)
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
     int s3tc = has_extension("GL_EXT_texture_compression_s3tc");
-    printf("speedtest: sprites %s\n", s3tc ? "compressed as DXT5" : "uncompressed: no S3TC");
+    say("sprites %s", s3tc ? "compressed as DXT5" : "uncompressed: no S3TC");
     if (s3tc) compressed_atlas();
     else plain_atlas();
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -289,7 +287,7 @@ static int load_gl(void)
 {
 #define LOAD(name) \
     if (!(p_##name = (PFN_##name)SDL_GL_GetProcAddress(#name))) { \
-        printf("speedtest: no %s\n", #name); \
+        say("no %s", #name); \
         return 0; \
     }
     GL_FUNCTIONS(LOAD)
@@ -309,13 +307,13 @@ static int open_output(int *widths, int *heights, int *sizes)
     // SDL would scale a window by the X screen's DPI.
     SDL_SetHint(SDL_HINT_VIDEO_X11_SCALING_FACTOR, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
-        printf("speedtest: no X display: %s\n", SDL_GetError());
+        say("no X display: %s", SDL_GetError());
         return 0;
     }
     if (!*sizes) {
         const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
         if (!mode) {
-            printf("speedtest: no screen size: %s\n", SDL_GetError());
+            say("no screen size: %s", SDL_GetError());
             return 0;
         }
         widths[0] = mode->w;
@@ -338,7 +336,7 @@ static int open_output(int *widths, int *heights, int *sizes)
     window = open_window(widths[0], heights[0]);
     context = window ? SDL_GL_CreateContext(window) : NULL;
     if (!context) {
-        printf("speedtest: no OpenGL 3.3 context: %s\n", SDL_GetError());
+        say("no OpenGL 3.3 context: %s", SDL_GetError());
         return 0;
     }
     return load_gl();
@@ -349,7 +347,7 @@ static int use_size(int index, int width, int height)
     if (index > 0) {
         SDL_Window *next = open_window(width, height);
         if (!next || !SDL_GL_MakeCurrent(next, context)) {
-            printf("speedtest: no window at %dx%d: %s\n", width, height, SDL_GetError());
+            say("no window at %dx%d: %s", width, height, SDL_GetError());
             return 0;
         }
         SDL_DestroyWindow(window);
@@ -358,7 +356,7 @@ static int use_size(int index, int width, int height)
     int pixels_w = 0, pixels_h = 0;
     SDL_GetWindowSizeInPixels(window, &pixels_w, &pixels_h);
     if (pixels_w != width || pixels_h != height)
-        printf("speedtest: the window is %dx%d pixels, not %dx%d\n", pixels_w, pixels_h, width, height);
+        say("the window is %dx%d pixels, not %dx%d", pixels_w, pixels_h, width, height);
     SDL_GL_SetSwapInterval(0);
     return 1;
 }
@@ -393,7 +391,7 @@ static int open_output(int *widths, int *heights, int *sizes)
 {
     Display *display = XOpenDisplay(NULL);
     if (!display) {
-        printf("speedtest: no X display\n");
+        say("no X display");
         return 0;
     }
     if (!*sizes) {
@@ -403,7 +401,7 @@ static int open_output(int *widths, int *heights, int *sizes)
         heights[1] = heights[0] / 2;
         *sizes = 2;
     }
-    if (!glx_open(&glx, "speedtest", display, widths[0], heights[0], 1)) return 0;
+    if (!glx_open(&glx, display, widths[0], heights[0], 1)) return 0;
     no_vsync(glx.display, glx.window);
     return 1;
 }
@@ -423,21 +421,20 @@ static void close_output(void) { glx_close(&glx); }
 
 int main(int argc, char **argv)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);
     on_crash("speedtest");
     int widths[MOST_SIZES], heights[MOST_SIZES], sizes = 0;
     for (int i = 1; i < argc && sizes < MOST_SIZES; i++, sizes++) {
         if (sscanf(argv[i], "%dx%d", &widths[sizes], &heights[sizes]) != 2 || widths[sizes] < 1 || heights[sizes] < 1) {
-            printf("speedtest: %s isn't a size\n", argv[i]);
+            say("%s isn't a size", argv[i]);
             return 1;
         }
     }
     if (!open_output(widths, heights, &sizes)) return 2;
-    printf("speedtest: %s\n", (const char *)glGetString(GL_RENDERER));
+    say("%s", (const char *)glGetString(GL_RENDERER));
 
     GLuint drawing = program(VERTEX_SHADER, FRAGMENT_SHADER);
     if (!drawing) {
-        printf("speedtest: the shaders didn't compile\n");
+        say("the shaders didn't compile");
         return 2;
     }
     glUseProgram(drawing);
@@ -464,7 +461,7 @@ int main(int argc, char **argv)
         }
         glFinish();
         elapsed = now_ms() - start;
-        printf("speedtest: %dx%d %d frames in %.0f ms\n", widths[s], heights[s], frames, elapsed);
+        say("%dx%d %d frames in %.0f ms", widths[s], heights[s], frames, elapsed);
     }
 
     close_output();

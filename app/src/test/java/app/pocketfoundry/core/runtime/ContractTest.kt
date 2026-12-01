@@ -82,21 +82,26 @@ class ContractTest {
                  "build-hybris.sh")
     }
 
+    private val driverCheck = File("../runtime/programs/pocketfoundry-drivercheck.c").readText()
+
+    /** Its lines start with the name it gives on_crash. */
+    private fun driverCheckLine(define: String) =
+        Regex("""on_crash\("(.*)"\)""").find(driverCheck)!!.groupValues[1] + ": " +
+            Regex("""#define $define "(.*)"""").find(driverCheck)!!.groupValues[1]
+
     @Test fun `the driver check's program answers right or wrong as the app reads it`() {
-        val program = File("../runtime/programs/pocketfoundry-drivercheck.c").readText()
-        assertIn(program, "return right ? ${DriverCheck.RIGHT} : ${DriverCheck.WRONG};", "pocketfoundry-drivercheck.c")
+        assertIn(driverCheck, "return right ? ${DriverCheck.RIGHT} : ${DriverCheck.WRONG};",
+                 "pocketfoundry-drivercheck.c")
     }
 
     @Test fun `the app reads the formats line as the program writes it`() {
-        val program = File("../runtime/programs/pocketfoundry-drivercheck.c").readText()
-        val format = Regex("""#define FORMATS "(.*)\\n"""").find(program)!!.groupValues[1].replace("%u", "%d")
+        val format = driverCheckLine("FORMATS").replace("%u", "%d")
         assertEquals("Vulkan 1.4, samples ETC2, ASTC",
                      DriverCheck.formats(format.format(1, 4, "Mali-G615 MC2", "no", "yes", "no", "yes")))
     }
 
     @Test fun `the app reads the textures run's last line as the program writes it`() {
-        val program = File("../runtime/programs/pocketfoundry-drivercheck.c").readText()
-        val format = Regex("""#define ATLASES "(.*)\\n"""").find(program)!!.groupValues[1].replace("%ld", "%d")
+        val format = driverCheckLine("ATLASES").replace("%ld", "%d")
         assertEquals(DriverCheck.Atlases(draws = true, comesBack = false, copies = true, takesMb = 66,
                                          compressedMb = 64),
                      DriverCheck.Atlases.parse(format.format(1, 0, 1, 66, 64)))

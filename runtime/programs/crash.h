@@ -21,16 +21,6 @@
 
 static const char *crash_program = "crash";
 
-static void *must_alloc(size_t size)
-{
-    void *memory = malloc(size);
-    if (!memory) {
-        printf("%s: out of memory\n", crash_program);
-        exit(2);
-    }
-    return memory;
-}
-
 /* A crash inside malloc or stdio leaves their locks held, and printf and fopen would wait on them forever. */
 static char crash_text[512];
 static size_t crash_used;
@@ -225,6 +215,8 @@ static void crashed(int signal, siginfo_t *info, void *context)
 static void on_crash(const char *program)
 {
     crash_program = program;
+    // A driver may crash or hang partway through, and the lines before it still belong in the log.
+    setvbuf(stdout, NULL, _IOLBF, 0);
     // backtrace() loads its unwinder on first use.
     void *first[1];
     backtrace(first, 1);

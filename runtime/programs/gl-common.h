@@ -1,11 +1,35 @@
 #include <GL/gl.h>
 #include <GL/glext.h>
+#include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifndef SPEEDTEST_SDL
 #include <GL/glx.h>
 #include <X11/Xlib.h>
 #endif
+
+#include "crash.h"
+
+__attribute__((format(printf, 1, 2))) static void say(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    printf("%s: ", crash_program);
+    vprintf(format, args);
+    putchar('\n');
+    va_end(args);
+}
+
+static void *must_alloc(size_t size)
+{
+    void *memory = malloc(size);
+    if (!memory) {
+        say("out of memory");
+        exit(2);
+    }
+    return memory;
+}
 
 static GLuint shader(GLenum type, const char *source)
 {
@@ -49,8 +73,6 @@ typedef struct {
     GLXContext context;
 } Glx;
 
-static const char *glx_program = "gl";
-
 /*
  * Xlib's own handler exits with 1, which reads as drivercheck's wrong picture, and a driver without OpenGL 3.3 refuses
  * the context that way (GLXBadFBConfig).
@@ -58,13 +80,12 @@ static const char *glx_program = "gl";
 static int glx_error(Display *display, XErrorEvent *event)
 {
     (void)display;
-    printf("%s: X error %d on request %d.%d\n", glx_program, event->error_code, event->request_code, event->minor_code);
+    say("X error %d on request %d.%d", event->error_code, event->request_code, event->minor_code);
     return 0;
 }
 
-static int glx_open(Glx *glx, const char *prefix, Display *display, int width, int height, int on_screen)
+static int glx_open(Glx *glx, Display *display, int width, int height, int on_screen)
 {
-    glx_program = prefix;
     static const int config_attributes[] = {
         GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT,
         GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, GLX_DOUBLEBUFFER, True, None,
@@ -74,7 +95,7 @@ static int glx_open(Glx *glx, const char *prefix, Display *display, int width, i
     CreateContextAttribs create =
         (CreateContextAttribs)glXGetProcAddressARB((const GLubyte *)"glXCreateContextAttribsARB");
     if (!config || !configs || !create) {
-        printf("%s: no OpenGL configuration\n", prefix);
+        say("no OpenGL configuration");
         return 0;
     }
     // The game makes its window this way.
@@ -99,7 +120,7 @@ static int glx_open(Glx *glx, const char *prefix, Display *display, int width, i
     GLXContext context = create(display, config[0], NULL, True, context_attributes);
     XSync(display, False);
     if (!context || !glXMakeCurrent(display, window, context)) {
-        printf("%s: no OpenGL 3.3 context\n", prefix);
+        say("no OpenGL 3.3 context");
         return 0;
     }
     *glx = (Glx){ display, window, context };

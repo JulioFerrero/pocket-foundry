@@ -1,22 +1,13 @@
 #define _GNU_SOURCE
 #define GL_GLEXT_PROTOTYPES
-#include <GL/gl.h>
-#include <GL/glext.h>
-#include <GL/glx.h>
-#include <X11/Xlib.h>
 #define VK_NO_PROTOTYPES
-#include <vulkan/vulkan.h>
 #include <dlfcn.h>
-#include <execinfo.h>
-#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
-#include <unistd.h>
+#include <vulkan/vulkan.h>
 
-#include "crash.h"
 #include "gl-common.h"
 
 #define CELL 32
@@ -183,7 +174,7 @@ static int expect(const char *name, int x, int y, int size, Rgb *want)
     for (int t = 0; t < 16; t++) got[t] = picture[y + t / 4 * size + size / 2][x + t % 4 * size + size / 2];
     const int t = wrong_texel(got, want);
     if (t < 0) return 1;
-    printf("drivercheck: %s square is %d,%d,%d instead of %d,%d,%d at texel %d,%d\n", name, got[t][0], got[t][1],
+    say("%s square is %d,%d,%d instead of %d,%d,%d at texel %d,%d", name, got[t][0], got[t][1],
            got[t][2], want[t][0], want[t][1], want[t][2], t % 4, t / 4);
     return 0;
 }
@@ -207,7 +198,7 @@ static long available_kb(void)
 static void memory(void)
 {
     if (!has_extension("GL_NVX_gpu_memory_info")) {
-        printf("drivercheck: memory unknown: no GL_NVX_gpu_memory_info\n");
+        say("memory unknown: no GL_NVX_gpu_memory_info");
         return;
     }
     GLint total = 0, available = 0;
@@ -216,9 +207,9 @@ static void memory(void)
     // An Adreno 830's driver gives a budget above its heap: 26 GB of 15.
     if (available > total) available = total;
     if (total > 0 && available > 0)
-        printf("drivercheck: memory %d MB, %d MB available\n", total / 1024, available / 1024);
+        say("memory %d MB, %d MB available", total / 1024, available / 1024);
     else
-        printf("drivercheck: memory unknown: %d KB, %d KB available\n", total, available);
+        say("memory unknown: %d KB, %d KB available", total, available);
 }
 
 #define ATLAS 8192
@@ -298,7 +289,7 @@ static const char *FETCH_SHADER =
     "out vec4 fragment;\n"
     "void main() { fragment = vec4(texelFetch(sprite, at + ivec2(gl_FragCoord.xy), level).rgb, 1.0); }\n";
 
-#define ATLASES "drivercheck: atlases draws=%d comesBack=%d copies=%d takes=%ld of=%ld\n"
+#define ATLASES "atlases draws=%d comesBack=%d copies=%d takes=%ld of=%ld"
 
 static const int SPOTS[][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1023, 1023 }, { 2047, 0 }, { 0, 2047 },
                                 { 2047, 2047 }, { 512, 1536 }, { 1789, 333 } };
@@ -311,7 +302,7 @@ static int same(const char *name, const char *how, const unsigned char *texels, 
     for (int t = 0; t < 16; t++) got[t] = texels + t * stride;
     const int t = wrong_texel(got, want);
     if (t < 0) return 1;
-    printf("drivercheck: the %s atlas %s %d,%d,%d instead of %d,%d,%d at block %d,%d of level %d\n", name, how,
+    say("the %s atlas %s %d,%d,%d instead of %d,%d,%d at block %d,%d of level %d", name, how,
            got[t][0], got[t][1], got[t][2], want[t][0], want[t][1], want[t][2], bx, by, level);
     return 0;
 }
@@ -352,13 +343,13 @@ static int read_back(const char *name, int bytes, int size, int level)
     GLint length = 0;
     glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &length);
     if (length != blocks * blocks * bytes) {
-        printf("drivercheck: the %s atlas comes back as %d bytes, not %d\n", name, length, blocks * blocks * bytes);
+        say("the %s atlas comes back as %d bytes, not %d", name, length, blocks * blocks * bytes);
         return 0;
     }
     unsigned char *data = must_alloc(length);
     glGetCompressedTexImage(GL_TEXTURE_2D, level, data);
     int right = glGetError() == GL_NO_ERROR;
-    if (!right) printf("drivercheck: the %s atlas couldn't be read back\n", name);
+    if (!right) say("the %s atlas couldn't be read back", name);
     for (int s = 0; right && s < SPOT_COUNT; s++) {
         int bx = SPOTS[s][0] % blocks, by = SPOTS[s][1] % blocks;
         Texels got, want;
@@ -369,7 +360,7 @@ static int read_back(const char *name, int bytes, int size, int level)
     return right;
 }
 
-#define FORMATS "drivercheck: formats Vulkan %u.%u (%s): BC %s, ETC2 %s, EAC %s, ASTC %s\n"
+#define FORMATS "formats Vulkan %u.%u (%s): BC %s, ETC2 %s, EAC %s, ASTC %s"
 
 static const char *samples(PFN_vkGetPhysicalDeviceFormatProperties get, VkPhysicalDevice physical,
                            const VkFormat *formats, int count)
@@ -397,7 +388,7 @@ static void formats(void)
     VkPhysicalDevice physical = NULL;
     uint32_t count = 1;
     if (!create || create(&info, NULL, &instance) != VK_SUCCESS || !instance) {
-        printf("drivercheck: formats unknown: no Vulkan instance\n");
+        say("formats unknown: no Vulkan instance");
         return;
     }
     PFN_vkEnumeratePhysicalDevices enumerate =
@@ -409,7 +400,7 @@ static void formats(void)
     PFN_vkDestroyInstance destroy = (PFN_vkDestroyInstance)proc(instance, "vkDestroyInstance");
     VkResult result = enumerate ? enumerate(instance, &count, &physical) : VK_ERROR_INITIALIZATION_FAILED;
     if ((result != VK_SUCCESS && result != VK_INCOMPLETE) || !physical || !properties || !format) {
-        printf("drivercheck: formats unknown: no Vulkan device\n");
+        say("formats unknown: no Vulkan device");
     } else {
         VkPhysicalDeviceProperties device;
         properties(physical, &device);
@@ -418,7 +409,7 @@ static void formats(void)
                               etc2[] = { VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK },
                               eac[] = { VK_FORMAT_EAC_R11_UNORM_BLOCK, VK_FORMAT_EAC_R11G11_UNORM_BLOCK },
                               astc[] = { VK_FORMAT_ASTC_4x4_UNORM_BLOCK };
-        printf(FORMATS, VK_API_VERSION_MAJOR(device.apiVersion), VK_API_VERSION_MINOR(device.apiVersion),
+        say(FORMATS, VK_API_VERSION_MAJOR(device.apiVersion), VK_API_VERSION_MINOR(device.apiVersion),
                device.deviceName, samples(format, physical, bc, 4), samples(format, physical, etc2, 1),
                samples(format, physical, eac, 2), samples(format, physical, astc, 1));
     }
@@ -432,7 +423,7 @@ static void formats(void)
 static int copies(GLint at, GLint level)
 {
     if (!has_extension("GL_ARB_copy_image")) {
-        printf("drivercheck: no ARB_copy_image: blocks can't be copied in\n");
+        say("no ARB_copy_image: blocks can't be copied in");
         return 0;
     }
     struct { const char *name; GLenum format, integers, layout; int bytes; } kinds[] = {
@@ -451,7 +442,7 @@ static int copies(GLint at, GLint level)
         glCopyImageSubData(source, GL_TEXTURE_2D, 0, 0, 0, 0, target, GL_TEXTURE_2D, 0, 0, 0, 0, 4, 4, 1);
         GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
-            printf("drivercheck: copying %s blocks in failed with 0x%x\n", kinds[k].name, error);
+            say("copying %s blocks in failed with 0x%x", kinds[k].name, error);
             right = 0;
         }
         for (int b = 0; right && b < 16; b++) right = read_block(at, level, kinds[k].name, b % 4, b / 4, 0);
@@ -464,12 +455,12 @@ static int copies(GLint at, GLint level)
 static int textures(void)
 {
     if (!has_extension("GL_EXT_texture_compression_s3tc")) {
-        printf("drivercheck: no S3TC: the game's atlases can't be made\n");
+        say("no S3TC: the game's atlases can't be made");
         return 1;
     }
     GLuint fetch = program(VERTEX_SHADER, FETCH_SHADER);
     if (!fetch) {
-        printf("drivercheck: the shaders didn't compile\n");
+        say("the shaders didn't compile");
         return 2;
     }
     glUseProgram(fetch);
@@ -488,13 +479,13 @@ static int textures(void)
         long made, filled;
         GLuint t = atlas(atlases[i].format, atlases[i].bytes, atlases[i].size, atlases[i].levels, &made, &filled);
         if (glGetError() == GL_OUT_OF_MEMORY) {
-            printf("drivercheck: no memory for the %s atlas\n", atlases[i].name);
+            say("no memory for the %s atlas", atlases[i].name);
             glDeleteTextures(1, &t);
             draws = 0;
             break;
         }
         long compressed = (long)(atlases[i].size / 4) * (atlases[i].size / 4) * atlases[i].bytes >> 20;
-        printf("drivercheck: the %s atlas takes %ld MB made, %ld MB filled; %ld MB compressed\n", atlases[i].name,
+        say("the %s atlas takes %ld MB made, %ld MB filled; %ld MB compressed", atlases[i].name,
                made, filled, compressed);
         if (i == 0) takes = made > 0 ? made : filled;
         for (int l = 0; l < atlases[i].levels; l++) {
@@ -507,9 +498,9 @@ static int textures(void)
         glFinish();
     }
     int copied = copies(at, level);
-    printf("drivercheck: the atlases %s, %s; blocks copied in read %s\n", draws ? "read right" : "read wrong",
+    say("the atlases %s, %s; blocks copied in read %s", draws ? "read right" : "read wrong",
            comes_back ? "come back right" : "come back wrong", copied ? "right" : "wrong");
-    printf(ATLASES, draws, comes_back, copied, takes, (long)ATLAS / 4 * (ATLAS / 4) * 16 >> 20);
+    say(ATLASES, draws, comes_back, copied, takes, (long)ATLAS / 4 * (ATLAS / 4) * 16 >> 20);
     return 0;
 }
 
@@ -583,7 +574,7 @@ static int draw_cells(Drawn *drawn)
     GLuint bc3_texture = s3tc ? compressed(GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, bc3, sizeof(bc3)) : 0;
     GLuint bc4_texture = compressed(GL_COMPRESSED_RED_RGTC1, bc4, sizeof(bc4));
     GLuint bc5_texture = compressed(GL_COMPRESSED_RG_RGTC2, bc5, sizeof(bc5));
-    if (!s3tc) printf("drivercheck: no S3TC, so no BC1, BC3 and mipmapped squares\n");
+    if (!s3tc) say("no S3TC, so no BC1, BC3 and mipmapped squares");
 
     glViewport(0, 0, WIDTH, HEIGHT);
     glClearColor(GREY / 255.0f, GREY / 255.0f, GREY / 255.0f, 1);
@@ -676,7 +667,7 @@ static int check_cells(const Drawn *drawn)
         for (int t = 0; t < 16; t++) memcpy(want[t], t % 4 < 2 ? YELLOW : CYAN, 3);
         right &= expect_cell("the instanced", 4, 0, want);
     } else {
-        printf("drivercheck: the instanced square's shaders didn't compile\n");
+        say("the instanced square's shaders didn't compile");
         right = 0;
     }
     if (drawn->s3tc) {
@@ -702,19 +693,17 @@ static int check_cells(const Drawn *drawn)
 
 int main(int argc, char **argv)
 {
-    // A driver may crash partway through.
-    setvbuf(stdout, NULL, _IOLBF, 0);
     on_crash("drivercheck");
     Display *display = XOpenDisplay(NULL);
     if (!display) {
-        printf("drivercheck: no X display\n");
+        say("no X display");
         return 2;
     }
     Glx glx;
-    if (!glx_open(&glx, "drivercheck", display, WIDTH, HEIGHT, 0)) return 2;
-    printf("drivercheck: %s\n", (const char *)glGetString(GL_RENDERER));
+    if (!glx_open(&glx, display, WIDTH, HEIGHT, 0)) return 2;
+    say("%s", (const char *)glGetString(GL_RENDERER));
     if (!make_target()) {
-        printf("drivercheck: the offscreen picture couldn't be made\n");
+        say("the offscreen picture couldn't be made");
         return 2;
     }
     memory();
@@ -726,11 +715,11 @@ int main(int argc, char **argv)
     }
     Drawn drawn;
     if (!draw_cells(&drawn)) {
-        printf("drivercheck: the shaders didn't compile\n");
+        say("the shaders didn't compile");
         return 2;
     }
     int right = check_cells(&drawn);
-    printf("drivercheck: %s\n", right ? "the picture is right" : "the picture is wrong");
+    say("%s", right ? "the picture is right" : "the picture is wrong");
 
     glx_close(&glx);
     return right ? 0 : 1;
