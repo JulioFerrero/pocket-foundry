@@ -2,6 +2,7 @@ package app.pocketfoundry.ui.screens.saves
 
 import android.content.Context
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -28,6 +29,12 @@ fun whenSavedShort(context: Context, save: File): String {
         day.year == LocalDate.now().year -> day.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
         else -> day.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
     }
+}
+
+fun savedAgo(save: File, short: Boolean = false): CharSequence {
+    val now = System.currentTimeMillis()
+    return if (short) DateUtils.getRelativeTimeSpanString(save.lastModified(), now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+    else DateUtils.getRelativeTimeSpanString(save.lastModified(), now, DateUtils.MINUTE_IN_MILLIS)
 }
 
 private fun day(save: File) = Instant.ofEpochMilli(save.lastModified()).atZone(ZoneId.systemDefault()).toLocalDate()

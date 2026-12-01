@@ -6,17 +6,14 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
-import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.GameEnding
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Paths
-import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.BUTTON_HEIGHT
 import app.pocketfoundry.ui.kit.Factorio
@@ -40,7 +37,9 @@ import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.spacer
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.withNote
+import app.pocketfoundry.ui.screens.saves.SavePicture
 import app.pocketfoundry.ui.screens.saves.SavesDialog
+import app.pocketfoundry.ui.screens.saves.savedAgo
 import app.pocketfoundry.ui.screens.saves.whenSaved
 import app.pocketfoundry.ui.screens.saves.whenSavedShort
 import java.io.File
@@ -102,7 +101,8 @@ class HomeScreen(private val launcher: LauncherActivity) {
 
     fun update(busy: String?, error: String?) {
         val inGame = Session.inGame
-        val save = Saves.newest(paths)
+        val saves = Saves.all(paths)
+        val save = saves.firstOrNull()
         title.text = busy ?: when (Session.state) {
             Session.State.QUITTING -> "Quitting…"
             Session.State.RUNNING, Session.State.PAUSED -> "Paused"
@@ -120,7 +120,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         card.update(save, inGame)
         recent.shown = !inGame
         inGameGap.shown = inGame
-        if (!inGame) showRecent(Saves.all(paths).drop(1), idle)
+        if (!inGame) showRecent(saves.drop(1), idle)
 
         val ending = Session.lastGame?.takeIf { error == null && !inGame }
         val failure = error ?: ending?.let { GameEnding.describe(launcher, it, advise = true) }
@@ -178,9 +178,7 @@ private const val RECENT_MOST = 6
 private class SaveCard(private val context: Context) {
     private val name = heading(context, "", 17f).capped(1)
     private val time = label(context, "", 13f, Factorio.MUTED)
-    private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val frame = stack(context, Frame.SHALLOW) { add(image, height = 118) }
-    private var previewOf: String? = null
+    private val picture = SavePicture(context, sample = 3, 118)
 
     val view: View = stack(context, Frame.PANEL, padding = 4, gap = 6) {
         add(row(context) {
@@ -188,7 +186,7 @@ private class SaveCard(private val context: Context) {
             add(name, width = 0, weight = 1f)
             add(time)
         })
-        add(frame)
+        add(picture.view)
     }
 
     fun update(save: File?, inGame: Boolean) {
@@ -196,22 +194,6 @@ private class SaveCard(private val context: Context) {
         if (save == null) return
         name.text = save.nameWithoutExtension
         time.text = if (inGame) "Paused" else whenSaved(context, save)
-        val key = Saves.previewKey(save)
-        if (key == previewOf) return
-        previewOf = key
-        image.setImageDrawable(null)
-        background("preview", { Saves.preview(save, sample = 3) }) { result ->
-            if (previewOf != key) return@background
-            val bitmap = result.getOrNull()
-            image.setImageBitmap(bitmap)
-            // Saves from servers often carry no picture.
-            frame.shown = bitmap != null
-        }
+        picture.show(save)
     }
-}
-
-private fun savedAgo(save: File, short: Boolean = false): CharSequence {
-    val now = System.currentTimeMillis()
-    return if (short) DateUtils.getRelativeTimeSpanString(save.lastModified(), now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
-    else DateUtils.getRelativeTimeSpanString(save.lastModified(), now, DateUtils.MINUTE_IN_MILLIS)
 }

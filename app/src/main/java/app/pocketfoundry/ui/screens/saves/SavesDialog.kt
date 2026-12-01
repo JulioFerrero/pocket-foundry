@@ -1,7 +1,9 @@
 package app.pocketfoundry.ui.screens.saves
 
+import android.content.Context
 import android.net.Uri
 import android.text.format.Formatter
+import android.view.View
 import android.widget.ImageView
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.Session
@@ -35,10 +37,8 @@ class SavesDialog(private val launcher: LauncherActivity) {
 
     private val name = heading(launcher, "", 20f).capped(1)
     private val facts = label(launcher, "", 14f, Factorio.MUTED).capped(2)
-    private val image = ImageView(launcher).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val picture = stack(launcher, Frame.SHALLOW) { add(image, height = MATCH) }
     private val noPicture = label(launcher, "This save has no picture.", 14f, Factorio.FAINT)
-    private var pictureOf: String? = null
+    private val picture = SavePicture(launcher, sample = 2, MATCH, missing = noPicture)
     private val status = statusLine(launcher)
 
     private val importButton = button(launcher, "Import") {
@@ -55,7 +55,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
         val details = stack(launcher, Frame.DEEP, padding = 10, gap = 4) {
             add(name)
             add(facts)
-            add(picture, height = 0, weight = 1f, top = 6)
+            add(picture.view, height = 0, weight = 1f, top = 6)
             add(noPicture, top = 6)
         }
         host.show("Saves", WIDTH, "Close", importButton, exportButton, deleteButton,
@@ -86,25 +86,7 @@ class SavesDialog(private val launcher: LauncherActivity) {
         name.text = save?.nameWithoutExtension.orEmpty()
         facts.text = save?.let { "Saved ${whenSaved(launcher, it)} · ${Formatter.formatShortFileSize(launcher, it.length())}" }
             .orEmpty()
-        showPicture(save)
-    }
-
-    private fun showPicture(save: File?) {
-        val key = save?.let(Saves::previewKey)
-        if (key == pictureOf) return
-        pictureOf = key
-        image.setImageDrawable(null)
-        picture.shown = save != null
-        noPicture.shown = false
-        if (save == null) return
-        background("preview", { Saves.preview(save, sample = 2) }) { result ->
-            if (pictureOf != key) return@background
-            val bitmap = result.getOrNull()
-            image.setImageBitmap(bitmap)
-            // Saves from servers often carry no picture.
-            picture.shown = bitmap != null
-            noPicture.shown = bitmap == null
-        }
+        picture.show(save)
     }
 
     private fun load(save: File) {
@@ -149,5 +131,29 @@ class SavesDialog(private val launcher: LauncherActivity) {
         const val PANES_HEIGHT = 300
         const val ROW_PAD = 10
         const val ROW_NOTE = 0xFF3A3A3A.toInt()
+    }
+}
+
+class SavePicture(context: Context, private val sample: Int, height: Int, private val missing: View? = null) {
+    private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    val view = stack(context, Frame.SHALLOW) { add(image, height = height) }
+    private var showing: String? = null
+
+    fun show(save: File?) {
+        val key = save?.let(Saves::previewKey)
+        if (key == showing) return
+        showing = key
+        image.setImageDrawable(null)
+        view.shown = save != null
+        missing?.shown = false
+        if (save == null) return
+        background("preview", { Saves.preview(save, sample) }) { result ->
+            if (showing != key) return@background
+            val bitmap = result.getOrNull()
+            image.setImageBitmap(bitmap)
+            // Saves from servers often carry no picture.
+            view.shown = bitmap != null
+            missing?.shown = bitmap == null
+        }
     }
 }
