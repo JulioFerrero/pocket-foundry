@@ -474,6 +474,9 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
 typedef struct APerformanceHintManager APerformanceHintManager;
 typedef struct APerformanceHintSession APerformanceHintSession;
 
+#define HINT_THREADS_MAX 256
+#define HINT_THREADS_EVERY 300
+
 static struct
 {
     APerformanceHintManager *(*get_manager)(void);
@@ -486,10 +489,8 @@ static struct
     Uint64 work_started_ns;
     unsigned frames;
     size_t thread_count;
+    pid_t threads[HINT_THREADS_MAX];
 } hints;
-
-#define HINT_THREADS_MAX 256
-#define HINT_THREADS_EVERY 300
 
 static size_t POCKETFOUNDRY_Threads(pid_t *tids, size_t most)
 {
@@ -524,8 +525,12 @@ static void POCKETFOUNDRY_JoinThreads(void)
         return;
     }
     count = POCKETFOUNDRY_Threads(tids, HINT_THREADS_MAX);
-    if (count != hints.thread_count && hints.set_threads(hints.session, tids, count) == 0) {
+    if (count == hints.thread_count && SDL_memcmp(tids, hints.threads, count * sizeof(pid_t)) == 0) {
+        return;
+    }
+    if (hints.set_threads(hints.session, tids, count) == 0) {
         hints.thread_count = count;
+        SDL_memcpy(hints.threads, tids, count * sizeof(pid_t));
     }
 }
 
@@ -573,6 +578,7 @@ static void POCKETFOUNDRY_OpenHints(void)
         return;
     }
     hints.thread_count = 1;
+    hints.threads[0] = self;
     POCKETFOUNDRY_JoinThreads();
     POCKETFOUNDRY_Log("Pocket Foundry performance hints: on, %d threads, a frame every %lld us",
                       (int)hints.thread_count, (long long)SDL_NS_TO_US(hints.target_ns));
