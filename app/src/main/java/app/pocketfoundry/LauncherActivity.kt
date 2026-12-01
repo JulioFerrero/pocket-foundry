@@ -41,7 +41,6 @@ import app.pocketfoundry.ui.screens.launcher.HomeScreen
 import app.pocketfoundry.ui.screens.launcher.ImportScreen
 import app.pocketfoundry.ui.screens.launcher.MemoryWarningDialog
 import app.pocketfoundry.ui.screens.launcher.SettingsScreen
-import app.pocketfoundry.ui.screens.launcher.StartScreen
 import app.pocketfoundry.ui.screens.launcher.WelcomeScreen
 import app.pocketfoundry.ui.screens.layout.LayoutActivity
 import app.pocketfoundry.ui.stage.Stage
@@ -50,6 +49,7 @@ import app.pocketfoundry.ui.kit.DialogHost
 import app.pocketfoundry.ui.kit.Dropdown
 import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
+import app.pocketfoundry.ui.kit.Progress
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.Window
@@ -59,6 +59,7 @@ import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.onBack
 import app.pocketfoundry.ui.kit.padForCutout
+import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.shown
 import java.io.File
 
@@ -73,7 +74,8 @@ class LauncherActivity : FullScreenActivity() {
     private val stageHolder by lazy { FrameLayout(this) }
 
     private val welcome by lazy { WelcomeScreen(this) }
-    private val startScreen by lazy { StartScreen(this) }
+    private val startProgress by lazy { Progress(this) }
+    private val startScreen by lazy { panel(this, "Getting ready") { add(startProgress.view) } }
     private val importing by lazy { ImportScreen(this) { stage?.progress(it) } }
     private val home by lazy { HomeScreen(this) }
     private val settingsScreen by lazy { SettingsScreen(this) }
@@ -113,7 +115,7 @@ class LauncherActivity : FullScreenActivity() {
             padForCutout()
             add(welcome.view, 460, WRAP, Gravity.CENTER)
             add(importing.view, 560, WRAP, Gravity.CENTER)
-            add(startScreen.view, 560, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM, bottom = 24)
+            add(startScreen, 560, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM, bottom = 24)
             add(home.view)
             add(Window(this@LauncherActivity, SETTINGS_WIDTH).apply { add(settingsScreen.view) }, MATCH, MATCH,
                 Gravity.CENTER, start = 24, top = 16, end = 24, bottom = 16)
@@ -206,7 +208,7 @@ class LauncherActivity : FullScreenActivity() {
     private fun showScreen(version: String?, inGame: Boolean) {
         val showing = showing(version, inGame)
         val screen = showing.screen
-        for (view in listOf(startScreen.view, welcome.view, importing.view, home.view, settingsScreen.view)) {
+        for (view in listOf(startScreen, welcome.view, importing.view, home.view, settingsScreen.view)) {
             view.shown = view === screen
         }
         // Home and the pause menu are one view with different first buttons (Continue, Resume).
@@ -221,8 +223,8 @@ class LauncherActivity : FullScreenActivity() {
     private fun showing(version: String?, inGame: Boolean): Showing {
         val starting = loading && !settingsOpen
         return when {
-            starting && version == null -> Showing(startScreen.view, Stage.Scene.WELCOME)
-            starting -> Showing(startScreen.view, Stage.Scene.FACTORY, dim = 0.75f)
+            starting && version == null -> Showing(startScreen, Stage.Scene.WELCOME)
+            starting -> Showing(startScreen, Stage.Scene.FACTORY, dim = 0.75f)
             importingNow -> Showing(importing.view, Stage.Scene.IMPORT)
             version == null -> Showing(welcome.view, Stage.Scene.WELCOME)
             settingsOpen -> Showing(settingsScreen.view, Stage.Scene.FACTORY, dim = 0.55f)
@@ -296,7 +298,7 @@ class LauncherActivity : FullScreenActivity() {
         loading = true
         val show = { text: String, done: Float ->
             runOnUiThread {
-                startScreen.show(text, done)
+                startProgress.show(text, done)
                 onStep(text, done)
                 showFetching(text)
             }
@@ -351,7 +353,7 @@ class LauncherActivity : FullScreenActivity() {
     private fun progress(text: String, done: Float) = runOnUiThread { showProgress(text, done) }
 
     private fun showProgress(text: String, done: Float) {
-        startScreen.show(text, done)
+        startProgress.show(text, done)
         if (loading) return
         loading = true
         refresh()
