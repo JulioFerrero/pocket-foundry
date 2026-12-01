@@ -10,38 +10,37 @@ import kotlin.math.abs
  * Short of memory, Android's low-memory killer closes the app, the only process of the two it knows, and the game goes
  * with it before either can log a word.
  */
-class MemoryWatch private constructor() {
+class MemoryWatch(private val paths: Paths, private val game: Program) {
     @Volatile var last: String? = null
         private set
+
+    init {
+        thread(name = "pocketfoundry-game-memory", isDaemon = true) { watch() }
+    }
+
+    private fun watch() {
+        var logged: Pair<Long, Long>? = null
+        while (game.isAlive) {
+            val status = KernelFiles.status(game.pid)
+            val phone = KernelFiles.meminfo()
+            val used = status["VmRSS"]
+            val free = phone["MemAvailable"]
+            if (used != null && free != null) {
+                val reading = describe(used, status["VmSwap"], free, phone["SwapFree"])
+                last = reading
+                runCatching { paths.lastMemory.writeText(reading) }
+                if (logged == null || abs(used - logged.first) >= STEP_KB || abs(free - logged.second) >= STEP_KB) {
+                    ScreenLog.add("memory: $reading")
+                    logged = used to free
+                }
+            }
+            Thread.sleep(POLL_MS)
+        }
+    }
 
     companion object {
         private const val POLL_MS = 2000L
         private const val STEP_KB = 128 * 1024L
-
-        fun start(paths: Paths, game: Program): MemoryWatch {
-            val watch = MemoryWatch()
-            thread(name = "pocketfoundry-game-memory", isDaemon = true) {
-                var logged: Pair<Long, Long>? = null
-                while (game.isAlive) {
-                    val status = KernelFiles.status(game.pid)
-                    val phone = KernelFiles.meminfo()
-                    val used = status["VmRSS"]
-                    val free = phone["MemAvailable"]
-                    if (used != null && free != null) {
-                        val reading = describe(used, status["VmSwap"], free, phone["SwapFree"])
-                        watch.last = reading
-                        runCatching { paths.lastMemory.writeText(reading) }
-                        if (logged == null || abs(used - logged.first) >= STEP_KB ||
-                            abs(free - logged.second) >= STEP_KB) {
-                            ScreenLog.add("memory: $reading")
-                            logged = used to free
-                        }
-                    }
-                    Thread.sleep(POLL_MS)
-                }
-            }
-            return watch
-        }
 
         internal fun describe(gameKb: Long, gameSwapKb: Long?, freeKb: Long, swapFreeKb: Long?) =
             "game ${gameKb / 1024} MB" +
