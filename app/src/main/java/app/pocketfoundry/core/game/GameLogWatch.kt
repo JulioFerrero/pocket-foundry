@@ -1,7 +1,11 @@
 package app.pocketfoundry.core.game
 
+import android.os.SystemClock
+import app.pocketfoundry.core.logs.ScreenLog
+import app.pocketfoundry.core.runtime.Program
 import java.io.File
 import java.io.RandomAccessFile
+import kotlin.concurrent.thread
 
 /**
  * Without a window or GL context Factorio doesn't exit: it spins with nothing on screen, deaf to SIGTERM.
@@ -17,7 +21,9 @@ import java.io.RandomAccessFile
 internal class GameLogWatch(private val startedAt: Long) {
     enum class Stop { NO_WINDOW, LOST_GPU, CRASHED, QUIT_HUNG }
 
-    var windowOpened = false
+    @Volatile var windowOpened = false
+        private set
+    @Volatile var stopped: Stop? = null
         private set
     private var tail = ""
     private var crashedAt = 0L
@@ -47,20 +53,60 @@ internal class GameLogWatch(private val startedAt: Long) {
         return null
     }
 
-    companion object {
+    fun start(game: Program, log: File, quitting: () -> Boolean) =
+        thread(name = "pocketfoundry-game-log", isDaemon = true) { watch(game, log, quitting) }
+
+    private fun watch(game: Program, log: File, quitting: () -> Boolean) {
+        val logTail = LogTail(log)
+        while (game.isAlive) {
+            val now = SystemClock.elapsedRealtime()
+            val stop = waited(now, quitting()) ?: logTail.added()?.let { read(it, now) }
+            if (stop != null) {
+                stopped = stop
+                stop(game, stop, log)
+                return
+            }
+            Thread.sleep(if (watchingWindow(now)) WINDOW_POLL_MS else POLL_MS)
+        }
+    }
+
+    private fun stop(game: Program, why: Stop, log: File) {
+        when (why) {
+            Stop.NO_WINDOW -> if (crashed) CrashFrames.log(game, log)
+            Stop.LOST_GPU -> ScreenLog.add("the graphics driver lost the GPU: game stopped")
+            Stop.CRASHED -> {
+                CrashFrames.log(game, log)
+                ScreenLog.add("Factorio crashed: game stopped")
+            }
+            Stop.QUIT_HUNG -> {
+                val waiting = waits(game.pid).let { if (it.isEmpty()) "" else " (its threads waiting in $it)" }
+                ScreenLog.add("Factorio quit but hadn't exited ${QUIT_HANG_MS / 1000} s later$waiting: game stopped")
+            }
+        }
+        game.kill()
+    }
+
+    private fun waits(pid: Int): String = runCatching {
+        File("/proc/$pid/task").listFiles().orEmpty()
+            .mapNotNull { task -> runCatching { File(task, "wchan").readText().trim() }.getOrNull() }
+            .filter { it.isNotEmpty() && it != "0" }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+            .joinToString(", ") { "${it.key} ${it.value}" }
+    }.getOrDefault("")
+
+    private companion object {
         const val WINDOW_POLL_MS = 250L
         const val POLL_MS = 1_000L
-        private const val WINDOW_TIMEOUT_MS = 60_000L
-        private const val CRASH_TRACE_MS = 20_000L
+        const val WINDOW_TIMEOUT_MS = 60_000L
+        const val CRASH_TRACE_MS = 20_000L
         const val QUIT_HANG_MS = 10_000L
-        private const val WINDOW_OPENED = "Initialised OpenGL"
-        private const val DEVICE_LOST = "zink: DEVICE LOST!"
-        private const val CRASH_DIALOG = "Unexpected error occurred"
-        private const val QUITTING = "Quitting: "
-        private val NO_WINDOW = listOf("Failed to create an application window", "Failed to create OpenGL context",
-                                       GameEnding.CRASHED)
-        private val MARKER_LENGTH = (NO_WINDOW + listOf(WINDOW_OPENED, DEVICE_LOST, CRASH_DIALOG, QUITTING))
-            .maxOf { it.length }
+        const val WINDOW_OPENED = "Initialised OpenGL"
+        const val DEVICE_LOST = "zink: DEVICE LOST!"
+        const val CRASH_DIALOG = "Unexpected error occurred"
+        const val QUITTING = "Quitting: "
+        val NO_WINDOW = listOf("Failed to create an application window", "Failed to create OpenGL context",
+                               GameEnding.CRASHED)
+        val MARKER_LENGTH = (NO_WINDOW + listOf(WINDOW_OPENED, DEVICE_LOST, CRASH_DIALOG, QUITTING)).maxOf { it.length }
     }
 }
 
@@ -75,5 +121,53 @@ internal class LogTail(private val file: File) {
     }.getOrNull()?.let { bytes ->
         read += bytes.size
         String(bytes)
+    }
+}
+
+/**
+ * Factorio's crash handler can name only its own functions: frames in a driver, libhybris or MobileGlues come out as
+ * bare addresses (a Pixel 11's MobileGlues crash, #65), which mean nothing once the process is gone. While it writes
+ * its stack trace it's still alive.
+ */
+internal object CrashFrames {
+    private const val TRACE_START = "Generating symbolized stacktrace"
+    private const val TRACE_DONE = "Stack trace logging done"
+    private const val WAIT_MS = 5_000L
+    private const val POLL_MS = 250L
+    private val ADDRESS = Regex("0x([0-9a-fA-F]+)")
+
+    fun log(game: Program, log: File) {
+        val deadline = SystemClock.elapsedRealtime() + WAIT_MS
+        var text = runCatching { log.readText() }.getOrDefault("")
+        while (TRACE_DONE !in text && game.isAlive && SystemClock.elapsedRealtime() < deadline) {
+            Thread.sleep(POLL_MS)
+            text = runCatching { log.readText() }.getOrDefault("")
+        }
+        val maps = runCatching { File("/proc/${game.pid}/maps").readText() }.getOrDefault("")
+        val frames = frames(text, maps)
+        if (frames.isNotEmpty()) ScreenLog.add("Factorio crashed in: " + frames.joinToString(" · "))
+    }
+
+    fun frames(log: String, maps: String): List<String> {
+        val start = log.lastIndexOf(TRACE_START).takeIf { it >= 0 } ?: return emptyList()
+        val end = log.indexOf(TRACE_DONE, start).takeIf { it >= 0 } ?: log.length
+        val regions = maps.lineSequence().mapNotNull(::region).toList()
+        return log.substring(start, end).lineSequence().mapNotNull { ADDRESS.matchEntire(it.trim()) }.map { match ->
+            val address = match.groupValues[1].toULong(16)
+            val region = regions.firstOrNull { address >= it.start && address < it.end }
+            val where = region?.let { "${it.file}+0x${(address - it.start + it.offset).toString(16)}" } ?: "nowhere mapped"
+            "0x${address.toString(16)} $where"
+        }.toList()
+    }
+
+    private class Region(val start: ULong, val end: ULong, val offset: ULong, val file: String)
+
+    private fun region(line: String): Region? {
+        val parts = line.trim().split(Regex("\\s+"), limit = 6)
+        if (parts.size < 6 || !parts[5].startsWith("/")) return null
+        val (start, end) = parts[0].split('-').takeIf { it.size == 2 } ?: return null
+        return runCatching {
+            Region(start.toULong(16), end.toULong(16), parts[2].toULong(16), parts[5].substringAfterLast('/'))
+        }.getOrNull()
     }
 }
