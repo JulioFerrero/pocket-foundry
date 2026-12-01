@@ -3,6 +3,7 @@ package app.pocketfoundry.core.logs
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.logs.GameResults.Kept
 import app.pocketfoundry.core.logs.GameResults.Outcome
+import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -37,5 +38,17 @@ class GameResultsTest {
         val kept = Kept.fromJson(Kept("vulkan", emptyList(), null).toJson().toString())
         assertEquals(emptyList<Float>(), kept.drawn)
         assertNull(kept.used)
+    }
+
+    @Test fun `a game's results say what it was played with, not what its end set for the next game`() {
+        // Out of memory at High: the next game loads Medium, set before the results are sent.
+        val started = Setup("2400x1080", 60, SpriteQuality.HIGH, lightGraphics = false, keepCoresAwake = true)
+        val next = Setup("2400x1080", 60, SpriteQuality.MEDIUM, lightGraphics = false, keepCoresAwake = true)
+        val sent = GameResults.setup(started.toJson().toString()) { next }
+        assertEquals(SpriteQuality.HIGH, sent.sprites)
+        assertEquals("2400x1080", sent.resolution)
+        assertEquals(true, sent.keepCoresAwake)
+        // A game the app started before it kept them.
+        assertEquals(SpriteQuality.MEDIUM, GameResults.setup(null) { next }.sprites)
     }
 }

@@ -65,12 +65,15 @@ object GameResults {
         stopSampler()
         InputUse.reset()
         val settings = Settings(context)
+        val prefs = Settings.prefs(context)
+        // An earlier game's would be sent as this one's if sharing were turned on while it runs.
+        prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP)) remove(key) }
         if (settings.shareResults != Consent.ON) return
         val why = Drivers.why(context)
-        val controls = Controls.of(input, settings.touch, InputUse.connected(context))
-        Settings.prefs(context).edit {
+        prefs.edit {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
-            putString(CONTROLS, controls.toJson().toString())
+            putString(CONTROLS, Controls.of(input, settings.touch, InputUse.connected(context)).toJson().toString())
+            putString(SETUP, setupNow(context).toJson().toString())
         }
         sampler = FrameRateSampler(paths)
     }
@@ -125,10 +128,9 @@ object GameResults {
 
     private fun collect(context: Context, driverId: String, said: Outcome, ending: String?, drawn: List<Float>,
                         log: String, used: JSONObject?): Played {
-        val settings = Settings(context)
+        val prefs = Settings.prefs(context)
         val driver = Drivers.find(context, driverId)
-        val (width, height) = X11Prefs(context).let { it.gameSize(it.resolutionScale) }
-        val controls = Controls.fromJson(Settings.prefs(context).getString(CONTROLS, null))
+        val controls = Controls.fromJson(prefs.getString(CONTROLS, null))
         return Played(
             outcome = outcome(said, drawn),
             ending = ending,
@@ -138,17 +140,22 @@ object GameResults {
             drivers = drivers(context),
             gpu = Gpu.name ?: "GPU unknown",
             factorio = FACTORIO.find(log)?.groupValues?.get(1).orEmpty(),
-            resolution = "${width}x$height",
-            frameRate = settings.frameRate,
-            sprites = settings.spriteQuality,
-            lightGraphics = settings.lightGraphics,
-            keepCoresAwake = settings.keepCoresAwake,
+            setup = setup(prefs.getString(SETUP, null)) { setupNow(context) },
             drawn = drawn,
             android = Build.VERSION.RELEASE,
             controls = controls,
             layout = controls.input?.let { SavedLayout.snapshot(context, it) },
             used = used,
         )
+    }
+
+    internal fun setup(kept: String?, now: () -> Setup) = Setup.fromJson(kept) ?: now()
+
+    private fun setupNow(context: Context): Setup {
+        val settings = Settings(context)
+        val (width, height) = X11Prefs(context).let { it.gameSize(it.resolutionScale) }
+        return Setup("${width}x$height", settings.frameRate, settings.spriteQuality, settings.lightGraphics,
+                     settings.keepCoresAwake)
     }
 
     private fun send(context: Context, played: Played, logs: String?) {
@@ -194,6 +201,7 @@ object GameResults {
     private const val WHY = "resultDriverWhy"
     private const val KEPT = "keptResult"
     private const val CONTROLS = "resultControls"
+    private const val SETUP = "resultSetup"
     private const val SHARED_ID = "reportInstallation"
 
     private val FACTORIO = Regex("""Factorio (\d+\.\d+\.\d+ \(build \d+, [^)]*\))""")

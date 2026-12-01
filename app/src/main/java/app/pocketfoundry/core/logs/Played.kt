@@ -6,6 +6,7 @@ import app.pocketfoundry.core.controller.SavedLayout.Snapshot
 import app.pocketfoundry.core.controller.SavedLayout.SnapshotControl
 import app.pocketfoundry.core.drivers.SpeedTest
 import app.pocketfoundry.core.logs.GameResults.Outcome
+import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.Settings.Touch
 import org.json.JSONArray
@@ -21,11 +22,7 @@ internal class Played(
     val drivers: List<TriedDriver>,
     val gpu: String,
     val factorio: String,
-    val resolution: String,
-    val frameRate: Int,
-    val sprites: SpriteQuality,
-    val lightGraphics: Boolean,
-    val keepCoresAwake: Boolean,
+    val setup: Setup,
     drawn: List<Float>,
     val android: String,
     val controls: Controls,
@@ -50,11 +47,11 @@ internal class Played(
         .put("drivers", JSONArray(drivers.map { it.toJson() }))
         .put("gpu", gpu)
         .put("factorio", factorio)
-        .put("resolution", resolution)
-        .put("frameRate", frameRate)
-        .put("sprites", sprites.id)
-        .put("graphics", if (lightGraphics) "light" else "full")
-        .put("fastCpu", keepCoresAwake)
+        .put("resolution", setup.resolution)
+        .put("frameRate", setup.frameRate)
+        .put("sprites", setup.sprites.id)
+        .put("graphics", if (setup.lightGraphics) "light" else "full")
+        .put("fastCpu", setup.keepCoresAwake)
         .put("fps", fps)
         .put("fpsLow", fpsLow)
         .put("minutesDrawn", minutesDrawn)
@@ -155,6 +152,21 @@ internal class DriverChoice(val driver: String, val byPlayer: Boolean, val words
     companion object {
         fun fromJson(text: String): DriverChoice? = runCatching { JSONObject(text) }.getOrNull()?.let {
             DriverChoice(it.optString("driver"), it.optBoolean("byPlayer"), it.optString("words"))
+        }
+    }
+}
+
+/** A game's end can lower the sprites, or move the driver and its graphics, before its results are sent. */
+internal class Setup(val resolution: String, val frameRate: Int, val sprites: SpriteQuality, val lightGraphics: Boolean,
+                     val keepCoresAwake: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("resolution", resolution).put("frameRate", frameRate)
+        .put("sprites", sprites.id).put("lightGraphics", lightGraphics).put("keepCoresAwake", keepCoresAwake)
+
+    companion object {
+        fun fromJson(text: String?): Setup? = text?.let { runCatching { JSONObject(it) }.getOrNull() }?.let {
+            Setup(it.optString("resolution"), it.optInt("frameRate"),
+                  Settings.choiceOf(it.optString("sprites"), SpriteQuality.HIGH), it.optBoolean("lightGraphics"),
+                  it.optBoolean("keepCoresAwake"))
         }
     }
 }

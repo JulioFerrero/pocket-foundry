@@ -24,8 +24,8 @@ class PlayedTest {
                        drawn: List<Float> = emptyList(), controls: Controls = Controls.fromJson(null),
                        layout: JSONObject? = null, used: JSONObject? = null) =
         Played(outcome, ending, "Phone's Vulkan", "Zink · Adreno 740", choice, listOf(vulkan), "Adreno 740",
-               "2.0.72 (build 84292, linux64, full)", "1920x864", 60, SpriteQuality.HIGH, lightGraphics = false, keepCoresAwake = true,
-               drawn = drawn, android = "15", controls = controls, layout = layout, used = used)
+               "2.0.72 (build 84292, linux64, full)",
+               Setup("1920x864", 60, SpriteQuality.HIGH, lightGraphics = false, keepCoresAwake = true), drawn = drawn, android = "15", controls = controls, layout = layout, used = used)
 
     @Test fun `a played game's results keep the keys Grafana reads`() {
         val json = played(drawn = sixtyFps, choice = DriverChoice("vulkan", false, "it passed its check"),
