@@ -72,7 +72,7 @@ $sources
     build: ../runtime/build.sh --here all
     ndk: $ndk
 
-AllowedAPKSigningKeys: 0e301617d64bc294bcc2d1dbee71a8c83f8fcc7b7c3616edc26e9b2e89c7e35f
+AllowedAPKSigningKeys: $CERTIFICATE
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$

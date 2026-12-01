@@ -16,16 +16,6 @@ tag=v$version
 name=pocket-foundry-$version.apk
 out=build/release
 apk=${APK:-app/build/outputs/apk/release/app-release.apk}
-signing=${POCKETFOUNDRY_SIGNING:-../pocketfoundry-keys/keystore.properties}
-
-certificate() {
-    local sum
-    [ -f "$signing" ] || fail "No $signing: set POCKETFOUNDRY_SIGNING to Pocket Foundry's keystore.properties."
-    sum=$(PF_STOREPASS=$(prop "$signing" storePassword) keytool -exportcert -keystore "$(prop "$signing" storeFile)" \
-        -alias "$(prop "$signing" keyAlias)" -storepass:env PF_STOREPASS | sha256sum) ||
-        fail "keytool can't read Pocket Foundry's certificate with $signing."
-    echo "${sum%% *}"
-}
 
 case $mode in
 tag)
@@ -65,9 +55,9 @@ tag)
 check)
     [ "$(prop gradle.properties versionName)" = "$version" ] || fail "gradle.properties isn't at $version."
     apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-    cert=$(certificate)
     signers=$("$apksigner" verify --print-certs "$apk") || fail "apksigner can't verify $apk."
-    grep -qF "certificate SHA-256 digest: $cert" <<< "$signers" || fail "The APK isn't signed with Pocket Foundry's key."
+    grep -qF "certificate SHA-256 digest: $CERTIFICATE" <<< "$signers" ||
+        fail "The APK isn't signed with Pocket Foundry's key."
     game='(^|/)(data/(base|core)/|bin/(arm64|x64)/|factorio$)|level\.dat0$'
     files=$(unzip -Z1 "$apk") || fail "unzip can't list $apk."
     ! grep -Eq "$game" <<< "$files" || fail "The APK holds game files."
@@ -86,7 +76,6 @@ publish)
     repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
     run=$repo/actions/runs/$GITHUB_RUN_ID
     notes=$out/notes.md
-    cert=$(certificate)
     # GitHub keeps a release's line breaks.
     {
         if [ -n "$prerelease" ]; then
@@ -99,7 +88,7 @@ publish)
         echo
         echo "**Updates:** Pocket Foundry doesn't check for them itself. Add it to [Obtainium](https://github.com/ImranR98/Obtainium) with this repository's link, and Obtainium installs each new version. Coming from 0.8, remove the old Pocket Foundry in Obtainium and add it again: 0.9 is a new app."
         echo
-        echo "**Signing certificate (SHA-256):** \`$cert\`"
+        echo "**Signing certificate (SHA-256):** \`$CERTIFICATE\`"
         echo
         echo "**Since $previous:**"
         git log --reverse --no-merges --format='- %s' "$previous..$tag" -- app runtime third_party

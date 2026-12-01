@@ -36,7 +36,7 @@ F-Droid's recipe use.
 
 Builds are signed with Pocket Foundry's key when `../pocketfoundry-keys/keystore.properties` exists (or
 `$POCKETFOUNDRY_SIGNING` points at one; relative paths start at the repo root), otherwise with the usual debug
-key. `tools/release.sh check` reads the same file.
+key. `tools/release.sh check` checks a release APK's signature against the certificate in `tools/props.sh`.
 
 ## Releasing
 
