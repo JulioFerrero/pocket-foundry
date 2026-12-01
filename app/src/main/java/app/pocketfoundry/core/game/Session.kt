@@ -41,6 +41,7 @@ object Session {
     private val TOOL_NAME = Regex("[a-z0-9-]+")
 
     private const val KILL_AFTER_MS = 10_000L
+
     class NoOpenGL(driverName: String) :
         IOException("$driverName gives the game no OpenGL on this phone: choose another in Settings -> Driver.")
 
@@ -51,7 +52,6 @@ object Session {
     /** Factorio can't change its input mode until it restarts. */
     @Volatile var input = Input.PAD
         private set
-    val keyboard get() = input != Input.PAD
     @Volatile var lastGame: GameEnding.Ending? = null
         private set
 
@@ -248,17 +248,16 @@ object Session {
         val testing = testProgram != null
         val command = if (testProgram != null) listOf(paths.program(testProgram).path)
                       else listOf(paths.gameBinary.path, "--config", paths.config.path) + gameArgs
-        val route = Route.of(paths, driver)
         val applied = withCheck(context, paths, driver, testing)
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
-        FactorioConfig.write(context, paths, driver, applied, keyboard)
+        FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
         val environment = if (settings.spriteQuality != SpriteQuality.LOW) applied.environment
                           else GameEnvironment.lowSprites(applied.environment, paths.lowSprites.path)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         val started = Program.start(paths, command, paths.gameLog,
                                     Sdl.environment(paths) + environment + ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
-                                    route.libraryPath(paths, driver))
+                                    Route.of(paths, driver).libraryPath(paths, driver))
         val game = Game(started, driver, testing, MemoryWatch(paths, started))
         // Known before anything else can fail, so that the failed start stops it.
         synchronized(lock) { this.game = game }
@@ -317,7 +316,8 @@ object Session {
             val settings = Settings(context)
             val played = GameEnding.Played(exit, quit, game.testing, game.watch.windowOpened, noWindow,
                                            deviceLost = game.watch.stopped == Stop.LOST_GPU)
-            val verdict = GameEnding.verdict(game.driver, played, settings.spriteQuality) { paths.gameLog.readOrEmpty() }
+            val verdict =
+                GameEnding.verdict(game.driver, played, settings.spriteQuality) { paths.gameLog.readOrEmpty() }
             val name = Drivers.name(context, game.driver)
             AutoChanges.around(context, { GameEnding.cause(verdict.ending, name) }) { react(context, verdict, settings) }
             lastGame = verdict.ending
@@ -353,10 +353,8 @@ object Session {
         val quitLoading = if (!quit || verdict.ending.noWindow || game.testing) null
             else GameEnding.quitLoading(GameEnding.stage(paths.gameLog),
                                         (SystemClock.elapsedRealtime() - game.startedAt) / 1000)
-        val result = when {
-            quitLoading != null -> GameResults.Outcome.QUIT_LOADING
-            else -> verdict.outcome?.let(GameResults.Outcome::of)
-        } ?: return
+        val result = if (quitLoading != null) GameResults.Outcome.QUIT_LOADING
+                     else verdict.outcome?.let(GameResults.Outcome::of) ?: return
         GameResults.finish(context, paths, game.driver, result,
                            quitLoading ?: GameEnding.describe(verdict.ending, driverName))
     }
