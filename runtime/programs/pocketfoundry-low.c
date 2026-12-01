@@ -323,8 +323,13 @@ static void write_blocks(const struct texture* t, int level, int x, int y, int w
                                    width * height * block_bytes(t->codec), data);
 }
 
-static const uint8_t* game_block(const uint8_t* src, int sx, int sy, int sw, int bx, int by, int size) {
-    return src + ((size_t)(by - sy) * sw + (bx - sx)) * size;
+struct upload {
+    const uint8_t* src;
+    int x, y, width, height, size;
+};
+
+static const uint8_t* game_block(const struct upload* u, int bx, int by) {
+    return u->src + ((size_t)(by - u->y) * u->width + (bx - u->x)) * u->size;
 }
 
 static double now(void) {
@@ -333,73 +338,77 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-static int upload_half(GLuint id, const struct texture* t, int level, int sx, int sy, int sw, int sh,
-                       const uint8_t* src) {
+// The game uploads some 2x2s in parts: each part is halved with what came before, which is kept until the rest comes.
+static int merge_group(GLuint id, int level, int gx, int gy, uint8_t here, uint8_t whole, const struct upload* u,
+                       struct group* kept) {
+    pthread_mutex_lock(&lock);
+    const unsigned hash = group_hash(id, level, gx, gy);
+    struct group** link = &groups[hash];
+    while (*link && ((*link)->texture != id || (*link)->level != level || (*link)->x != gx || (*link)->y != gy))
+        link = &(*link)->next;
+    struct group* g = *link;
+    if (!g) {
+        g = calloc(1, sizeof *g);
+        if (!g) {
+            pthread_mutex_unlock(&lock);
+            return 0;
+        }
+        g->texture = id, g->level = level, g->x = gx, g->y = gy;
+        g->next = groups[hash];
+        groups[hash] = g;
+        link = &groups[hash];
+        split_groups++;
+    }
+    for (int q = 0; q < 4; q++)
+        if (here >> q & 1) memcpy(g->block[q], game_block(u, 2 * gx + (q & 1), 2 * gy + (q >> 1)), u->size);
+    g->mask |= here;
+    *kept = *g;
+    if ((g->mask & whole) == whole) {
+        *link = g->next;
+        free(g);
+        split_groups--;
+    }
+    pthread_mutex_unlock(&lock);
+    return 1;
+}
+
+static int upload_half(GLuint id, const struct texture* t, int level, const struct upload* u) {
     if (level >= t->levels) return 1;
     const double started = now();
-    const int size = block_bytes(t->codec);
     const int game_w = blocks(level_size(t->width, level)), game_h = blocks(level_size(t->height, level));
     const int half_w = blocks(level_size(t->width / 2, level)), half_h = blocks(level_size(t->height / 2, level));
-    int gx0 = sx / 2, gy0 = sy / 2, gx1 = (sx + sw + 1) / 2, gy1 = (sy + sh + 1) / 2;
+    int gx0 = u->x / 2, gy0 = u->y / 2, gx1 = (u->x + u->width + 1) / 2, gy1 = (u->y + u->height + 1) / 2;
     if (gx1 > half_w) gx1 = half_w;
     if (gy1 > half_h) gy1 = half_h;
     if (gx1 <= gx0 || gy1 <= gy0) return 1;
     const int w = gx1 - gx0, h = gy1 - gy0;
-    uint8_t* out = malloc((size_t)w * h * size);
+    uint8_t* out = malloc((size_t)w * h * u->size);
     if (!out) return 0;
     static const uint8_t clear[16] = {0};
     for (int gy = gy0; gy < gy1; gy++)
         for (int gx = gx0; gx < gx1; gx++) {
-            const uint8_t* four[4];
             uint8_t whole = 0, here = 0;
             for (int q = 0; q < 4; q++) {
                 const int bx = 2 * gx + (q & 1), by = 2 * gy + (q >> 1);
                 if (bx >= game_w || by >= game_h) continue;
                 whole |= 1 << q;
-                if (bx >= sx && bx < sx + sw && by >= sy && by < sy + sh) here |= 1 << q;
+                if (bx >= u->x && bx < u->x + u->width && by >= u->y && by < u->y + u->height) here |= 1 << q;
             }
             struct group kept;
-            if (here != whole) {
-                pthread_mutex_lock(&lock);
-                const unsigned hash = group_hash(id, level, gx, gy);
-                struct group** link = &groups[hash];
-                while (*link && ((*link)->texture != id || (*link)->level != level || (*link)->x != gx ||
-                                 (*link)->y != gy))
-                    link = &(*link)->next;
-                struct group* g = *link;
-                if (!g) {
-                    g = calloc(1, sizeof *g);
-                    if (!g) {
-                        pthread_mutex_unlock(&lock);
-                        free(out);
-                        return 0;
-                    }
-                    g->texture = id, g->level = level, g->x = gx, g->y = gy;
-                    g->next = groups[hash];
-                    groups[hash] = g;
-                    link = &groups[hash];
-                    split_groups++;
-                }
-                for (int q = 0; q < 4; q++)
-                    if (here >> q & 1)
-                        memcpy(g->block[q], game_block(src, sx, sy, sw, 2 * gx + (q & 1), 2 * gy + (q >> 1), size), size);
-                g->mask |= here;
-                kept = *g;
-                if ((g->mask & whole) == whole) {
-                    *link = g->next;
-                    free(g);
-                    split_groups--;
-                }
-                pthread_mutex_unlock(&lock);
+            kept.mask = 0;
+            if (here != whole && !merge_group(id, level, gx, gy, here, whole, u, &kept)) {
+                free(out);
+                return 0;
             }
+            const uint8_t* four[4];
             for (int q = 0; q < 4; q++) {
                 const int cx = 2 * gx + (q & 1) < game_w ? q & 1 : 0, cy = 2 * gy + (q >> 1) < game_h ? q >> 1 : 0;
-                const int c = cy * 2 + cx, bx = 2 * gx + cx, by = 2 * gy + cy;
-                if (here >> c & 1) four[q] = game_block(src, sx, sy, sw, bx, by, size);
-                else if (here != whole && kept.mask >> c & 1) four[q] = kept.block[c];
+                const int c = cy * 2 + cx;
+                if (here >> c & 1) four[q] = game_block(u, 2 * gx + cx, 2 * gy + cy);
+                else if (kept.mask >> c & 1) four[q] = kept.block[c];
                 else four[q] = clear;
             }
-            halve_blocks(t->codec, four, out + ((size_t)(gy - gy0) * w + (gx - gx0)) * size);
+            halve_blocks(t->codec, four, out + ((size_t)(gy - gy0) * w + (gx - gx0)) * u->size);
         }
     const double written = now();
     write_blocks(t, level, gx0, gy0, w, h, out);
@@ -421,8 +430,8 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
         say("an upload to atlas %u at %d,%d in format 0x%x left out", id, x, y, format);
         return 1;
     }
-    const int sw = blocks(width), sh = blocks(height);
-    if (size < sw * sh * block_bytes(t.codec)) {
+    struct upload u = {data, x / 4, y / 4, blocks(width), blocks(height), block_bytes(t.codec)};
+    if (size < u.width * u.height * u.size) {
         static int told;
         if (!told++) say("an upload to atlas %u at %d,%d left out: %d bytes for %dx%d", id, x, y, size, width, height);
         return 1;
@@ -430,33 +439,31 @@ static int sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei width, GL
     load_own();
     GLint unpack = 0;
     real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
-    const uint8_t* src = data;
-    if (unpack) {
-        const double started = now();
-        src = real_glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, (GLintptr)data, size, GL_MAP_READ_BIT);
-        if (!src) {
-            say("atlas %u: its unpack buffer can't be read", id);
-            return 1;
-        }
-        // The layer's own uploads read client memory, not the unpack buffer.
-        uint8_t* copy = malloc(size);
-        if (!copy) {
-            real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
-            return 0;
-        }
-        memcpy(copy, src, size);
-        real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
-        real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-        pthread_mutex_lock(&lock);
-        buffer_uploads++;
-        buffer_seconds += now() - started;
-        pthread_mutex_unlock(&lock);
-        const int done = upload_half(id, &t, level, x / 4, y / 4, sw, sh, copy);
-        real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
-        free(copy);
-        return done;
+    if (!unpack) return upload_half(id, &t, level, &u);
+    const double started = now();
+    const uint8_t* mapped = real_glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, (GLintptr)data, size, GL_MAP_READ_BIT);
+    if (!mapped) {
+        say("atlas %u: its unpack buffer can't be read", id);
+        return 1;
     }
-    return upload_half(id, &t, level, x / 4, y / 4, sw, sh, src);
+    // The layer's own uploads read client memory, not the unpack buffer.
+    uint8_t* copy = malloc(size);
+    if (!copy) {
+        real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+        return 0;
+    }
+    memcpy(copy, mapped, size);
+    real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+    real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    pthread_mutex_lock(&lock);
+    buffer_uploads++;
+    buffer_seconds += now() - started;
+    pthread_mutex_unlock(&lock);
+    u.src = copy;
+    const int done = upload_half(id, &t, level, &u);
+    real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
+    free(copy);
+    return done;
 }
 
 static __thread GLenum active_unit;
@@ -490,19 +497,13 @@ static void hook_glDeleteTextures(GLsizei count, const GLuint* list) {
 
 static void hook_glTexStorage2D(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
     const int kept = target == GL_TEXTURE_2D ? start_texture(bound_2d(), format, width, height, levels) : 0;
-    if (kept) {
-        real_glTexStorage2D(target, kept, format, width / 2, height / 2);
-        return;
-    }
+    if (kept) levels = kept, width /= 2, height /= 2;
     real_glTexStorage2D(target, levels, format, width, height);
 }
 
 static void hook_glTextureStorage2D(GLuint id, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
     const int kept = start_texture(id, format, width, height, levels);
-    if (kept) {
-        real_glTextureStorage2D(id, kept, format, width / 2, height / 2);
-        return;
-    }
+    if (kept) levels = kept, width /= 2, height /= 2;
     real_glTextureStorage2D(id, levels, format, width, height);
 }
 
