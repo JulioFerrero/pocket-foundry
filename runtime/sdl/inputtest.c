@@ -43,8 +43,9 @@ int main(void)
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            printf("button %s %s at %.0f,%.0f\n", e.button.button == SDL_BUTTON_LEFT ? "left" : e.button.button == SDL_BUTTON_RIGHT ? "right" : "other",
-                   e.button.down ? "down" : "up", e.button.x, e.button.y);
+            printf("button %s %s at %.0f,%.0f\n",
+                e.button.button == SDL_BUTTON_LEFT ? "left" : e.button.button == SDL_BUTTON_RIGHT ? "right" : "other",
+                e.button.down ? "down" : "up", e.button.x, e.button.y);
             break;
         case SDL_EVENT_MOUSE_WHEEL:
             printf("wheel %+.2f\n", e.wheel.y);
@@ -55,7 +56,8 @@ int main(void)
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
-            printf("pad %s %s\n", SDL_GetGamepadStringForButton((SDL_GamepadButton) e.gbutton.button), e.gbutton.down ? "down" : "up");
+            printf("pad %s %s\n", SDL_GetGamepadStringForButton((SDL_GamepadButton) e.gbutton.button),
+                   e.gbutton.down ? "down" : "up");
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
