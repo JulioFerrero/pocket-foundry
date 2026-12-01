@@ -66,16 +66,15 @@ class ContractTest {
     }
 
     @Test fun `Detailed logs reach the Mesa and Termux X11 patches by one name`() {
-        for (patch in listOf("../runtime/mesa/patches/0004-zink-log-presents.patch",
-                             "../runtime/mesa/patches/0005-zink-hide-extensions.patch",
+        for (patch in listOf("../runtime/mesa/patches/0003-zink-detailed-logs-and-hidden-extensions.patch",
                              "../third_party/patches/termux-x11/0011-detailed-logs.patch")) {
             assertIn(File(patch).readText(), "\"${GameEnvironment.DETAILED_LOGS}\"", File(patch).name)
         }
     }
 
     @Test fun `the driver check hides extensions and adds the layer by the names Mesa and our build use`() {
-        assertIn(File("../runtime/mesa/patches/0005-zink-hide-extensions.patch").readText(),
-                 "getenv(\"${DriverCheck.HIDE}\")", "mesa 0005")
+        assertIn(File("../runtime/mesa/patches/0003-zink-detailed-logs-and-hidden-extensions.patch").readText(),
+                 "getenv(\"${DriverCheck.HIDE}\")", "mesa 0003")
         assertIn(File("../runtime/hybris/build-hybris.sh").readText(), "\"name\": \"${DriverCheck.TIMELINE_LAYER}\"",
                  "build-hybris.sh")
     }

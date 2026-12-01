@@ -1,0 +1,187 @@
+Zink says more for Detailed logs and for the driver check.
+
+- With POCKETFOUNDRY_DETAILED_LOGS (the app's Detailed logs): each swapchain's size, image count and present mode, the
+  driver's device extensions once, and every 5 s while the game presents its frame rate and the GPU memory in use
+  against the budget, when either moved. A failed present always says why.
+- ZINK_HIDE_EXTENSIONS=VK_EXT_a,VK_EXT_b treats those device extensions as missing: the driver check turns them off
+  one by one to find the one a phone's driver gets wrong.
+- DEVICE LOST names the file and line of the call that saw it, which the driver's own log doesn't.
+
+Upstream: no, these serve Pocket Foundry's logs and checks (ContractTest pins the names).
+Drop: never.
+
+diff --git a/src/gallium/drivers/zink/zink_device_info.py b/src/gallium/drivers/zink/zink_device_info.py
+index 87d94a8..9b6e5dc 100644
+--- a/src/gallium/drivers/zink/zink_device_info.py
++++ b/src/gallium/drivers/zink/zink_device_info.py
+@@ -504,6 +504,37 @@ impl_code = """
+ #include "zink_device_info.h"
+ #include "zink_screen.h"
+ 
++#include <stdio.h>
++#include <stdlib.h>
++
++/* Pocket Foundry: ZINK_HIDE_EXTENSIONS=VK_EXT_a,VK_EXT_b treats those device extensions as missing, to find which one
++ * a driver gets wrong. */
++static bool
++hidden_extension(const char *name)
++{
++   const char *list = getenv("ZINK_HIDE_EXTENSIONS");
++   size_t len = strlen(name);
++   for (const char *p = list; p && (p = strstr(p, name)); p += len) {
++      if ((p == list || p[-1] == ',') && (p[len] == ',' || !p[len]))
++         return true;
++   }
++   return false;
++}
++
++/* Pocket Foundry's Detailed logs: the driver's extensions, once, to tell what a phone's driver offers. */
++static void
++log_extensions(const VkExtensionProperties *extensions, uint32_t count)
++{
++   static bool logged;
++   if (logged || !getenv("POCKETFOUNDRY_DETAILED_LOGS"))
++      return;
++   logged = true;
++   fprintf(stderr, "zink: the driver's extensions:");
++   for (uint32_t i = 0; i < count; ++i)
++      fprintf(stderr, " %s", extensions[i].extensionName);
++   fprintf(stderr, "\\n");
++}
++
+ bool
+ zink_get_physical_device_info(struct zink_screen *screen) 
+ {
+@@ -536,7 +567,12 @@ zink_get_physical_device_info(struct zink_screen *screen)
+                mesa_loge("ZINK: vkEnumerateDeviceExtensionProperties failed (%s)", vk_Result_to_str(result));
+          }
+ 
++         log_extensions(extensions, num_extensions);
+          for (uint32_t i = 0; i < num_extensions; ++i) {
++            if (hidden_extension(extensions[i].extensionName)) {
++               fprintf(stderr, "zink: %s hidden\\n", extensions[i].extensionName);
++               continue;
++            }
+          %for ext in extensions:
+             <%helpers:guard ext="${ext}">
+                %if ext.is_promoted_to_khr:
+diff --git a/src/gallium/drivers/zink/zink_kopper.c b/src/gallium/drivers/zink/zink_kopper.c
+index f8d4678..3123b22 100644
+--- a/src/gallium/drivers/zink/zink_kopper.c
++++ b/src/gallium/drivers/zink/zink_kopper.c
+@@ -30,6 +30,66 @@
+ #include "zink_resource.h"
+ #include "zink_kopper.h"
+ 
++#include <inttypes.h>
++#include "util/os_time.h"
++
++/* Pocket Foundry's Detailed logs, from POCKETFOUNDRY_DETAILED_LOGS in the environment. */
++static bool
++detailed_logs(void)
++{
++   static int enabled = -1;
++   if (enabled < 0)
++      enabled = getenv("POCKETFOUNDRY_DETAILED_LOGS") != NULL;
++   return enabled;
++}
++
++/* Detailed logs: every 5 s while the game presents, its frame rate and the GPU memory in use against the driver's
++ * budget, when either moved. A pause starts a new count. */
++static void
++log_presents(struct zink_screen *screen)
++{
++   static int64_t since, last_present;
++   static unsigned frames, last_rate = UINT_MAX;
++   static uint64_t last_used = UINT64_MAX;
++   int64_t now = os_time_get_nano();
++   if (now - last_present > 1000000000ll) {
++      since = now;
++      frames = 0;
++   }
++   last_present = now;
++   frames++;
++   if (now - since < 5000000000ll)
++      return;
++   unsigned rate = (frames * 1000000000ull + (now - since) / 2) / (now - since);
++   uint64_t used = 0, budget = 0;
++   if (screen->info.have_EXT_memory_budget && VKSCR(GetPhysicalDeviceMemoryProperties2)) {
++      VkPhysicalDeviceMemoryBudgetPropertiesEXT heaps = {
++         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT,
++      };
++      VkPhysicalDeviceMemoryProperties2 props = {
++         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2,
++         .pNext = &heaps,
++      };
++      VKSCR(GetPhysicalDeviceMemoryProperties2)(screen->pdev, &props);
++      for (unsigned i = 0; i < props.memoryProperties.memoryHeapCount; i++) {
++         used += heaps.heapUsage[i] >> 20;
++         budget += heaps.heapBudget[i] >> 20;
++      }
++   }
++   if (abs((int)rate - (int)last_rate) >= 3 || last_used == UINT64_MAX ||
++       (used > last_used ? used - last_used : last_used - used) >= 64) {
++      if (budget)
++         fprintf(stderr, "zink: %u frames/s presented, GPU memory %" PRIu64 " of %" PRIu64 " MB budget\n",
++                 rate, used, budget);
++      else
++         fprintf(stderr, "zink: %u frames/s presented\n", rate);
++      last_rate = rate;
++      last_used = used;
++   }
++   frames = 0;
++   since = now;
++}
++
+ static void
+ zink_kopper_set_present_mode_for_interval(struct kopper_displaytarget *cdt, int interval)
+ {
+@@ -384,6 +444,10 @@ kopper_CreateSwapchain(struct zink_screen *screen, struct kopper_displaytarget *
+        return NULL;
+    }
+    cswap->last_present = UINT32_MAX;
++   if (detailed_logs())
++      fprintf(stderr, "zink: swapchain %ux%u, %u images or more, %s\n", cswap->scci.imageExtent.width,
++              cswap->scci.imageExtent.height, cswap->scci.minImageCount,
++              vk_PresentModeKHR_to_str(cswap->scci.presentMode));
+ 
+    *result = VK_SUCCESS;
+    return cswap;
+@@ -841,6 +905,11 @@ kopper_present(void *data, void *gdata, int thread_idx)
+       p_atomic_dec(&swapchain->num_acquires);
+    if (error2 == VK_SUBOPTIMAL_KHR && cdt->swapchain == swapchain)
+       cpi->res->obj->new_dt = true;
++   /* Pocket Foundry: a frame that doesn't reach the screen says why. */
++   if (error2 != VK_SUCCESS && error2 != VK_SUBOPTIMAL_KHR)
++      mesa_loge("zink: vkQueuePresentKHR failed with %s", vk_Result_to_str(error2));
++   else if (detailed_logs())
++      log_presents(screen);
+ 
+    /* with implicit sync, the submit above already waited on the semaphore */
+    if (!cpi->info.waitSemaphoreCount)
+diff --git a/src/gallium/drivers/zink/zink_screen.h b/src/gallium/drivers/zink/zink_screen.h
+index 1e91372..107cfbc 100644
+--- a/src/gallium/drivers/zink/zink_screen.h
++++ b/src/gallium/drivers/zink/zink_screen.h
+@@ -79,8 +79,11 @@ zink_screen_check_last_finished(struct zink_screen *screen, uint32_t batch_id)
+ bool
+ zink_screen_init_semaphore(struct zink_screen *screen);
+ 
++/* Pocket Foundry: says which call saw the device lost; many can, and the driver's log doesn't tell. */
++#define zink_screen_handle_vkresult(screen, ret) zink_screen_handle_vkresult_at(screen, ret, __FILE__, __LINE__)
++
+ static inline bool
+-zink_screen_handle_vkresult(struct zink_screen *screen, VkResult ret)
++zink_screen_handle_vkresult_at(struct zink_screen *screen, VkResult ret, const char *file, int line)
+ {
+    bool success = false;
+    switch (ret) {
+@@ -89,7 +92,7 @@ zink_screen_handle_vkresult(struct zink_screen *screen, VkResult ret)
+       break;
+    case VK_ERROR_DEVICE_LOST:
+       screen->device_lost = true;
+-      mesa_loge("zink: DEVICE LOST!\n");
++      mesa_loge("zink: DEVICE LOST! (%s:%d)\n", file, line);
+       /* if nothing can save us, abort */
+       if (screen->abort_on_hang && !screen->robust_ctx_count)
+          abort();

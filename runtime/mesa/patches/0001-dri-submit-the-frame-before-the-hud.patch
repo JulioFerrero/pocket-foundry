@@ -1,0 +1,24 @@
+Mesa's HUD draws after the frame is submitted, not in the same submission.
+
+On Qualcomm's own Vulkan driver under Zink (Phone's Vulkan), dark frames lost their green when the HUD's draws reached
+the GPU with the frame: the world turned magenta at dusk and at night. The app's FPS counter no longer uses the HUD
+(83e6623), but a driver's Options can still turn it on with GALLIUM_HUD.
+
+Upstream: no, it works around one driver.
+Drop: when Options no longer pass GALLIUM_HUD, or Qualcomm's driver keeps the colours.
+
+diff --git a/src/gallium/frontends/dri/dri_drawable.c b/src/gallium/frontends/dri/dri_drawable.c
+index 89c992f..3c47187 100644
+--- a/src/gallium/frontends/dri/dri_drawable.c
++++ b/src/gallium/frontends/dri/dri_drawable.c
+@@ -621,6 +621,10 @@ notify_before_flush_cb(void* _args)
+    }
+ 
+    if (args->ctx->hud) {
++      /* Pocket Foundry: submit the frame before the HUD draws on it. Through Zink,
++       * Qualcomm's Vulkan driver loses the green of dark frames when the HUD's
++       * draws come in the same submission. */
++      pipe->flush(pipe, NULL, 0);
+       hud_run(args->ctx->hud, args->ctx->st->cso_context,
+               args->drawable->textures[ST_ATTACHMENT_BACK_LEFT]);
+    }

@@ -1,6 +1,17 @@
+Zink stays on FIFO when the surface offers neither IMMEDIATE nor MAILBOX.
+
+Without vsync Zink asked for MAILBOX whenever IMMEDIATE was missing, though only FIFO is certain. Phone's Vulkan offers
+FIFO alone: the swapchain failed, and as a failure at a present kept the mode, every later swapchain failed too and the
+game lost its window.
+
+Upstream: yes, zink_kopper.c assumes MAILBOX.
+Drop: when Mesa checks for MAILBOX itself.
+
+diff --git a/src/gallium/drivers/zink/zink_kopper.c b/src/gallium/drivers/zink/zink_kopper.c
+index 9e4686e..f8d4678 100644
 --- a/src/gallium/drivers/zink/zink_kopper.c
 +++ b/src/gallium/drivers/zink/zink_kopper.c
-@@ -51,8 +51,13 @@
+@@ -51,8 +51,13 @@ zink_kopper_set_present_mode_for_interval(struct kopper_displaytarget *cdt, int
        if (cdt->present_modes & BITFIELD_BIT(VK_PRESENT_MODE_IMMEDIATE_KHR) &&
            cdt->type != KOPPER_WAYLAND)
           cdt->present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;

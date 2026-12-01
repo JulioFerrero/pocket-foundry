@@ -1,7 +1,21 @@
-diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c a8b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c
---- a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c	2026-10-29 17:57:15
-+++ a8b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c	2026-11-04 23:37:08
-@@ -82,6 +82,7 @@
+Zink's uniform blocks work on a Vulkan driver at the spec's minimums (a Huawei P40's Mali-G76 r18p0, #56).
+
+- 11 uniform blocks a stage are enough: a driver with Vulkan's minimum of 12 uniform buffers a stage leaves Zink 11 for
+  blocks, beside the default uniforms', and Mesa turned uniform blocks off altogether below OpenGL's 12. Games use far
+  fewer.
+- Without scalarBlockLayout or uniformBufferStandardLayout, a uniform block's arrays need a stride of 16, and Zink
+  declared 32-bit ones with 4, which the validation layer rejects on the P40's driver. They are now uvec4 arrays, each
+  element loaded as its vector and picked from it: a run-time index into the vector inside the access chain drew
+  garbage on Adreno's own driver.
+
+Upstream: the uvec4 layout maybe, as it fixes a spec violation; 11 blocks no, OpenGL requires 12.
+Drop: when Mesa declares those arrays by the spec, and no driver we run has fewer than 13 uniform buffers.
+
+diff --git a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c
+index f0e78df..84e7428 100644
+--- a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c
++++ b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.c
+@@ -82,6 +82,7 @@ struct ntv_context {
     SpvId *defs;
     nir_alu_type *def_types;
     SpvId *resident_defs;
@@ -9,7 +23,7 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
     size_t num_defs;
  
     struct hash_table *vars; /* nir_variable -> SpvId */
-@@ -1408,6 +1409,13 @@
+@@ -1408,6 +1409,13 @@ get_sized_uint_array_type(struct ntv_context *ctx, unsigned array_size, unsigned
     return array_type;
  }
  
@@ -23,7 +37,7 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
  /* get array<struct(array_type <--this one)> */
  static SpvId
  get_bo_array_type(struct ntv_context *ctx, struct nir_variable *var)
-@@ -1423,6 +1431,12 @@
+@@ -1423,6 +1431,12 @@ get_bo_array_type(struct ntv_context *ctx, struct nir_variable *var)
     if (!glsl_type_is_unsized_array(first_type)) {
        uint32_t array_size = glsl_get_length(first_type);
        assert(array_size);
@@ -36,7 +50,7 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
        return get_sized_uint_array_type(ctx, array_size, bitsize);
     }
     SpvId uint_type = spirv_builder_type_uint(&ctx->builder, bitsize);
-@@ -2429,8 +2443,13 @@
+@@ -2429,8 +2443,13 @@ emit_load_deref(struct ntv_context *ctx, nir_intrinsic_instr *intr)
        atype = get_nir_alu_type(deref->type);
     }
     SpvId result;
@@ -51,7 +65,7 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
        result = emit_atomic(ctx, SpvOpAtomicLoad, type, ptr, 0, 0);
     else
        result = spirv_builder_emit_load(&ctx->builder, type, ptr, false);
-@@ -4691,6 +4710,20 @@
+@@ -4691,6 +4710,20 @@ emit_deref_array(struct ntv_context *ctx, nir_deref_instr *deref)
     if (itype == nir_type_float)
        index = emit_bitcast(ctx, get_uvec_type(ctx, 32, 1), index);
  
@@ -72,7 +86,7 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
     SpvId ptr_type = spirv_builder_type_pointer(&ctx->builder,
                                                 storage_class,
                                                 type);
-@@ -5531,7 +5564,8 @@
+@@ -5531,7 +5564,8 @@ nir_to_spirv(struct nir_shader *s, const struct ntv_info *sinfo)
                                   sizeof(SpvId), entry->ssa_alloc);
     ctx.def_types = ralloc_array_size(ctx.mem_ctx,
                                       sizeof(nir_alu_type), entry->ssa_alloc);
@@ -82,10 +96,11 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
        goto fail;
  
     ctx.num_defs = entry->ssa_alloc;
-diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h a8b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h
---- a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h	2026-10-29 17:57:15
-+++ a8b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h	2026-11-04 23:36:48
-@@ -54,6 +54,8 @@
+diff --git a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h
+index 4171f72..15bf770 100644
+--- a/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h
++++ b/src/gallium/drivers/zink/nir_to_spirv/nir_to_spirv.h
+@@ -54,6 +54,8 @@ struct ntv_info {
     bool is_native_vulkan; //ignore zink-isms
     bool have_shader_viewport_index_layer;
     bool have_shader_output_layer;
@@ -94,10 +109,11 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/nir_to_spirv/nir_to_sp
     struct {
        uint8_t flush_denorms:3; // 16, 32, 64
        uint8_t preserve_denorms:3; // 16, 32, 64
-diff --color -ru --color=never a/src/gallium/drivers/zink/zink_compiler.c a8b/src/gallium/drivers/zink/zink_compiler.c
---- a/src/gallium/drivers/zink/zink_compiler.c	2026-10-29 17:57:15
-+++ a8b/src/gallium/drivers/zink/zink_compiler.c	2026-11-04 23:36:48
-@@ -1364,6 +1364,10 @@
+diff --git a/src/gallium/drivers/zink/zink_compiler.c b/src/gallium/drivers/zink/zink_compiler.c
+index 13be463..e557d44 100644
+--- a/src/gallium/drivers/zink/zink_compiler.c
++++ b/src/gallium/drivers/zink/zink_compiler.c
+@@ -1364,6 +1364,10 @@ zink_screen_init_compiler(struct zink_screen *screen)
     screen->ntv_info.broken_arbitary_type_const = screen->driver_compiler_workarounds.broken_const;
     screen->ntv_info.have_shader_viewport_index_layer = screen->info.have_EXT_shader_viewport_index_layer;
     screen->ntv_info.have_shader_output_layer = screen->info.feats12.shaderOutputLayer;
@@ -108,3 +124,21 @@ diff --color -ru --color=never a/src/gallium/drivers/zink/zink_compiler.c a8b/sr
     screen->ntv_info.spirv_version = screen->spirv_version;
     if (screen->info.have_KHR_shader_float_controls) {
        if (screen->info.props12.shaderDenormFlushToZeroFloat16)
+diff --git a/src/mesa/state_tracker/st_extensions.c b/src/mesa/state_tracker/st_extensions.c
+index c82ee74..a5f9eb8 100644
+--- a/src/mesa/state_tracker/st_extensions.c
++++ b/src/mesa/state_tracker/st_extensions.c
+@@ -336,9 +336,12 @@ void st_init_limits(struct pipe_screen *screen,
+          pc->MediumFloat = pc->LowFloat;
+       }
+ 
++      /* Pocket Foundry: a Vulkan driver with the minimum 12 uniform buffers per stage leaves Zink 11 for blocks,
++       * beside the default uniforms' (a Huawei P40's Mali-G76 r18p0). OpenGL asks for 12, but games use far fewer:
++       * rather 11 than none. */
+       if (pc->MaxInstructions &&
+           (!screen->shader_caps[sh].indirect_const_addr ||
+-           pc->MaxUniformBlocks < 12)) {
++           pc->MaxUniformBlocks < 11)) {
+          can_ubo = false;
+       }
+    }
