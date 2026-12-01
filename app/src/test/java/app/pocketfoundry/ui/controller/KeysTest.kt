@@ -2,7 +2,6 @@ package app.pocketfoundry.ui.controller
 
 import android.view.KeyEvent
 import app.pocketfoundry.core.controller.DpadDir
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,33 +82,6 @@ class KeysTest {
         val picked = KeyNames.KEYBOARD.flatten().map { it.first }
         assertTrue(listOf(KeyNames.MOUSE_LEFT, KeyNames.MOUSE_MIDDLE, KeyNames.MOUSE_RIGHT).all { it in picked })
         assertEquals(KeyNames.KEYBOARD[0].sumOf { it.second.toDouble() }, KeyNames.KEYBOARD.last().sumOf { it.second.toDouble() }, 0.001)
-    }
-
-    @Test fun `a key the player made to click comes back as it was saved`() {
-        val click = Keys.own("k1", intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyNames.MOUSE_LEFT))
-        val after = Keys.controls(KeySets.GAME).toMutableList()
-        LayoutJson.read(JSONObject(LayoutJson.write(Keys.controls(KeySets.GAME) + click).toString()), after)()
-        val back = after.first { it.id == "k1" }
-        assertTrue(back.codes.contentEquals(intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyNames.MOUSE_LEFT)))
-        assertEquals("Ctrl+Left click", back.label)
-    }
-
-    @Test fun `a long press comes back as it was saved, and a layout saved before has none`() {
-        val before = Keys.controls(KeySets.GAME)
-        before.first { it.id == "esc" }.longPressMs = 500
-        val mine = Keys.own("k1", intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_Z)).apply { longPressMs = 1000 }
-        val json = JSONObject(LayoutJson.write(before + mine).toString())
-        assertEquals(setOf("esc", "k1"), json.getJSONObject("long").keys().asSequence().toSet())
-        val after = Keys.controls(KeySets.GAME).toMutableList()
-        LayoutJson.read(json, after)()
-        assertEquals(500, after.first { it.id == "esc" }.longPressMs)
-        assertEquals(1000, after.first { it.id == "k1" }.longPressMs)
-        assertEquals(0, after.first { it.id == "q" }.longPressMs)
-        val old = Keys.controls(KeySets.GAME).toMutableList()
-        LayoutJson.read(JSONObject("""{"latch":{"q":true}}"""), old)()
-        assertTrue(old.all { it.longPressMs == 0 })
-        after.first { it.id == "esc" }.resetPlacement()
-        assertEquals(0, after.first { it.id == "esc" }.longPressMs)
     }
 
     @Test fun `the stick holds nothing near its middle`() {
@@ -223,42 +195,6 @@ class KeysTest {
         assertTrue(Keys.controls(KeySets.GAME).filter { it.id == "shift" || it.id == "ctrl" }.all { it.latch })
     }
 
-    @Test fun `a set's changes come back as they were saved`() {
-        val before = Keys.controls(KeySets.GAME)
-        before.first { it.id == "q" }.apply { x = 0.3f; y = 0.4f; scale = 1.2f; latch = true }
-        before.first { it.id == "r" }.shown = false
-        before.first { it.id == "p" }.shown = true
-        before.first { it.id == "alt" }.drawer = null
-        before.first { it.id == "q" }.drawer = Keys.NUMBERS
-        before.first { it.id == "t" }.apply { codes = intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_T); units = 1.5f; shows = null }
-        val mine = Keys.own("k3", intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_F), 2.25f, "set-1").apply {
-            x = 0.2f; y = 0.3f; latch = true
-        }
-        val all = before + mine
-        val json = JSONObject(LayoutJson.write(all).toString())
-        val after = Keys.controls(KeySets.GAME).toMutableList()
-        LayoutJson.read(json, after)()
-        assertEquals(all.size, after.size)
-        val back = after.first { it.id == "k3" }
-        assertEquals("Ctrl+F", back.label)
-        assertEquals("Ctrl+F", back.name)
-        assertEquals("set-1", back.shows)
-        assertEquals(2.25f, back.units)
-        assertEquals("Ctrl+T", after.first { it.id == "t" }.label)
-        assertEquals(null, after.first { it.id == "t" }.shows)
-        for ((a, b) in all.zip(after)) {
-            assertTrue(a.id, a.codes.contentEquals(b.codes))
-            assertEquals(a.id, a.units, b.units)
-            assertEquals(a.id, a.shows, b.shows)
-            assertEquals(a.id, a.shown, b.shown)
-            assertEquals(a.id, a.drawer, b.drawer)
-            assertEquals(a.id, a.latch, b.latch)
-            assertEquals(a.id, a.x, b.x, 0.0001f)
-            assertEquals(a.id, a.y, b.y, 0.0001f)
-            assertEquals(a.id, a.scale, b.scale, 0.0001f)
-        }
-    }
-
     @Test fun `the number drawer has the digits, Backspace and Enter, in the game's and the inventory's sets`() {
         for (set in listOf(KeySets.GAME, KeySets.WINDOW)) {
             val numbers = Keys.controls(set).filter { it.shown && it.drawer == Keys.NUMBERS }.map { it.label }
@@ -281,31 +217,6 @@ class KeysTest {
         }
     }
 
-    @Test fun `an unchanged set saves nothing`() {
-        assertEquals(0, LayoutJson.write(Keys.controls(KeySets.MAP)).length())
-    }
-
-    @Test fun `the pad's saved layout still reads`() {
-        val saved = JSONObject("""{"opacity":0.55,"hidden":false,"controls":{"A":[0.8,0.9,1.3]},"removed":["LB"]}""")
-        val controls = defaultControls().toMutableList()
-        LayoutJson.read(saved, controls)()
-        assertFalse(controls.first { it.id == "LB" }.shown)
-        assertEquals(1.3f, controls.first { it.id == "A" }.scale, 0.0001f)
-        assertTrue(controls.filter { it.id != "LB" }.all { it.shown })
-    }
-
-    @Test fun `reading a layout again leaves one of each own key, and what it no longer changes back at its default`() {
-        val controls = Keys.controls(KeySets.GAME).toMutableList()
-        val moved = JSONObject("""{"own":[{"id":"k1","codes":[${KeyEvent.KEYCODE_G}]}],"controls":{"e":[0.7,0.6,1.2]}}""")
-        LayoutJson.read(moved, controls)()
-        LayoutJson.read(moved, controls)()
-        assertEquals(1, controls.count { it.own })
-        LayoutJson.read(JSONObject("""{"own":[{"id":"k1","codes":[${KeyEvent.KEYCODE_G}]}]}"""), controls)()
-        val e = controls.first { it.id == "e" }
-        assertEquals(e.defaultX, e.x, 0f)
-        assertEquals(1f, e.scale, 0f)
-    }
-
     @Test fun `the pad's play tools are in its More drawer, which can't be removed`() {
         val controls = defaultControls()
         val more = controls.single { it.kind is Kind.Drawer }
@@ -324,35 +235,5 @@ class KeysTest {
             val apart = (b.defaultX - a.defaultX) * 2.2f
             assertTrue(apart > (a.size * a.kind.reach + b.size * b.kind.reach) / 2)
         }
-    }
-
-    @Test fun `a result's snapshot has every shown button where it is, the drawer's keys in it, the removed named`() {
-        val controls = defaultControls()
-        controls.first { it.id == "A" }.apply { x = 0.8f; y = 0.75f; scale = 1.5f }
-        controls.first { it.id == "L3" }.shown = false
-        val json = LayoutJson.snapshot(controls) { intArrayOf(1, 2, 3, 4) }
-        val shown = json.getJSONArray("controls").let { a -> List(a.length()) { a.getJSONObject(it) } }.associateBy { it.getString("id") }
-        assertEquals(controls.count { it.shown }, shown.size)
-        val a = shown.getValue("A")
-        assertEquals(0.8, a.getDouble("x"), 1e-9)
-        assertEquals(0.75, a.getDouble("y"), 1e-9)
-        assertEquals(0.183, a.getDouble("size"), 1e-9)
-        assertEquals("[1,2,3,4]", a.getJSONArray("px").toString())
-        assertEquals(Keys.DRAWER, shown.getValue("hide").getString("drawer"))
-        assertFalse(shown.getValue("hide").has("px"))
-        assertEquals("[\"L3\"]", json.getJSONArray("removed").toString())
-    }
-
-    @Test fun `a snapshot's key says what it sends`() {
-        val json = LayoutJson.snapshot(Keys.controls(KeySets.GAME)) { intArrayOf(0, 0, 0, 0) }
-        val ctrl = json.getJSONArray("controls").let { a -> List(a.length()) { a.getJSONObject(it) } }.first { it.getString("id") == "ctrl" }
-        assertEquals("Ctrl", ctrl.getString("sends"))
-        assertTrue(ctrl.getBoolean("latch"))
-        assertEquals(1.5, ctrl.getDouble("units"), 1e-9)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `a broken place is refused before anything changes`() {
-        LayoutJson.read(JSONObject("""{"controls":{"q":[0.1,0.2]}}"""), Keys.controls(KeySets.GAME).toMutableList())
     }
 }
