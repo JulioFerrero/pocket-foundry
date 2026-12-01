@@ -94,7 +94,7 @@ object Session {
                 lastGame = ending
                 GameResults.finish(app, Paths(app), ending.driver, GameResults.Outcome.APP_CLOSED, ending.closedBy)
             }
-            mainHandler.post { listeners.forEach { it() } }
+            tellListeners()
         }
     }
 
@@ -103,8 +103,9 @@ object Session {
             if (inGame) return
             val paths = Paths(context)
             Runtime.prepare(context)
-            ScreenLog.begin(context, Drivers.chosen(context))
-            LastRun.opened(context, paths, Drivers.chosen(context))
+            val chosen = Drivers.chosen(context)
+            ScreenLog.begin(context, chosen)
+            LastRun.opened(context, paths, chosen)
             startBridges(context, paths)
             try {
                 XServer.start(paths, xServerEnvironment(context))
@@ -128,10 +129,19 @@ object Session {
         }
     }
 
-    fun setUpDriver(context: Context, onStep: (String, Float) -> Unit = { _, _ -> }): String = synchronized(setup) {
+    fun setUpDriver(context: Context, onStep: (String, Float) -> Unit = { _, _ -> }): String =
+        outOfGame { driverForGame(context, Paths(context), onStep) }
+
+    fun checkDriver(context: Context, driver: String, onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord =
+        outOfGame {
+            val paths = Paths(context)
+            checkNow(context, paths, driver, gameEnvironment(context, paths, driver), onStep)
+        }
+
+    private fun <T> outOfGame(work: () -> T): T = synchronized(setup) {
         check(!inGame) { "Quit the game first." }
         try {
-            driverForGame(context, Paths(context), onStep)
+            work()
         } finally {
             XServer.stop()
         }
@@ -181,17 +191,6 @@ object Session {
             onStep("Checking $name: $step", done)
         }
     }
-
-    fun checkDriver(context: Context, driver: String, onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord =
-        synchronized(setup) {
-            check(!inGame) { "Quit the game first." }
-            val paths = Paths(context)
-            try {
-                checkNow(context, paths, driver, gameEnvironment(context, paths, driver), onStep)
-            } finally {
-                XServer.stop()
-            }
-        }
 
     fun pause() {
         synchronized(lock) {
@@ -401,6 +400,8 @@ object Session {
 
     private fun setState(new: State) {
         state = new
-        mainHandler.post { listeners.forEach { it() } }
+        tellListeners()
     }
+
+    private fun tellListeners() = mainHandler.post { listeners.forEach { it() } }
 }
