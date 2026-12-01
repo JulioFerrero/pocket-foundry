@@ -104,12 +104,6 @@ class Settings(context: Context) {
         internal fun overlayStatsOf(kept: String?, fpsCounter: Boolean) =
             kept?.split(',')?.mapNotNull(Stat::of) ?: if (fpsCounter) listOf(Stat.FPS) else Stat.DEFAULT
 
-        fun longPressName(ms: Int) = when {
-            ms == 0 -> "Off"
-            ms % 1000 == 0 -> "${ms / 1000} s"
-            else -> "$ms ms"
-        }
-
         fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("pocketfoundry", Context.MODE_PRIVATE)
 
         private const val SPRITE_QUALITY = "spriteQuality"

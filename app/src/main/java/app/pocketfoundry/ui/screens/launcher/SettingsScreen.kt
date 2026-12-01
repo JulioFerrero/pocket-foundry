@@ -50,6 +50,7 @@ import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.withNote
+import app.pocketfoundry.ui.controller.longPressDropdown
 import app.pocketfoundry.ui.screens.drivers.DriverDialog
 
 class SettingsScreen(private val launcher: LauncherActivity) {
@@ -99,9 +100,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         settings.trackpadSpeed = Settings.TRACKPAD_SPEEDS[it]
     }
     private val trackpadSpeedRow by lazy { dropdownSetting("Trackpad speed", trackpadSpeed) }
-    private val longPress = Dropdown(launcher, Settings.LONG_PRESSES.map(Settings::longPressName)) {
-        settings.longPress = Settings.LONG_PRESSES[it]
-    }
+    private val longPress = longPressDropdown(launcher, settings)
     private val editLayout = button(launcher, "Edit layout", size = 15f, onClick = launcher::editLayout)
     private val controllerButtons = button(launcher, "Change", size = 15f) {
         gamepads(launcher).firstOrNull()?.let { ButtonsDialog(launcher, it).show() }

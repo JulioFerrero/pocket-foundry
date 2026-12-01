@@ -2,6 +2,7 @@ package app.pocketfoundry.ui.controller
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.graphics.Canvas
 import android.os.SystemClock
 import android.text.InputType
@@ -86,9 +87,7 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
                 }
             })
         }
-        val wait = Dropdown(activity, Settings.LONG_PRESSES.map(Settings::longPressName)) {
-            settings.longPress = Settings.LONG_PRESSES[it]
-        }.apply { selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0) }
+        val wait = longPressDropdown(activity, settings)
         val reset = button(activity, "Reset") {
             padLayout.gestures.reset()
             touch()
@@ -279,4 +278,14 @@ class KeyPanels(private val activity: Activity, private val padLayout: PadLayout
         const val CONTROL_HEIGHT_DP = 34
         const val PREVIEW_DP = 52
     }
+}
+
+fun longPressDropdown(context: Context, settings: Settings) =
+    Dropdown(context, Settings.LONG_PRESSES.map(::longPressName)) { settings.longPress = Settings.LONG_PRESSES[it] }
+        .apply { selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0) }
+
+private fun longPressName(ms: Int) = when {
+    ms == 0 -> "Off"
+    ms % 1000 == 0 -> "${ms / 1000} s"
+    else -> "$ms ms"
 }
