@@ -31,7 +31,7 @@ class CpuUse(private val clockTicks: Long, private val cores: Int) {
         fun clockTicks() = Os.sysconf(OsConstants._SC_CLK_TCK).coerceAtLeast(1)
 
         private const val WINDOW_NS = 1_000_000_000L
-        /** A tick is 10 ms. */
+        /** The kernel counts CPU time in 10 ms ticks: over less than 0.4 s, one tick is 2.5% of a core or more. */
         private const val MIN_NS = 400_000_000L
 
         fun ticks(stat: String): Long? = cpuTicks(KernelFiles.statFields(stat))

@@ -44,7 +44,6 @@ object InputBridge {
     @Volatile var textInputOn = false
         private set
 
-    /** Pads come and go. */
     fun start(context: Context) = Sdl.serve(Paths(context).inputSocket) { accepted ->
         val phone = context.getSystemService(Vibrator::class.java)
         val settings = Settings(context)

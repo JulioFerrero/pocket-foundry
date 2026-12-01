@@ -26,7 +26,7 @@ object Sdl {
 
     private val serving = HashSet<File>()
 
-    /** The runtime's install empties [Paths.tmp]. */
+    /** Served at a start, after Runtime.prepare: the runtime's install empties [Paths.tmp], where the sockets are. */
     @Synchronized
     fun serve(file: File, handle: (LocalSocket) -> Unit) {
         if (file in serving) return

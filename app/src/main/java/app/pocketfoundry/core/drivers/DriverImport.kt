@@ -191,13 +191,14 @@ object DriverImport {
         return Drivers.fromCatalog(Catalog.Entry(entry))
     }
 
-    /** An archive's ICD manifest, and the libraries it held. */
-    internal fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): Pair<JSONObject?, List<File>> {
+    internal data class Unpacked(val icd: JSONObject?, val libraries: List<File>)
+
+    internal fun unpack(stream: BufferedInputStream, staging: File, fileName: String?): Unpacked {
         if (Elf.isElf(stream)) {
             val library = File(staging, fileName?.substringAfterLast('/')?.takeIf { SHARED_LIBRARY.matches(it) }
                 ?: "libvulkan_driver.so")
             library.outputStream().use { stream.copyTo(it) }
-            return null to listOf(library)
+            return Unpacked(null, listOf(library))
         }
         var icd: JSONObject? = null
         val links = HashMap<String, String>()
@@ -221,7 +222,7 @@ object DriverImport {
             while (target in links && seen.add(target)) target = links.getValue(target)
             File(staging, target).takeIf { it.exists() }?.copyTo(File(staging, name), overwrite = true)
         }
-        return icd to staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) }
+        return Unpacked(icd, staging.listFiles().orEmpty().filter { SHARED_LIBRARY.matches(it.name) })
     }
 
     private fun openArchive(stream: BufferedInputStream): ArchiveInputStream<*> {

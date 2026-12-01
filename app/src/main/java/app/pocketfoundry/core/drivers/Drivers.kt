@@ -183,7 +183,9 @@ object Drivers {
         GraphicsDefaults.set(context, cpu, onlyUnset = false)
     }
 
-    /** Termux:X11's prefs aren't set up before the app's start. */
+    /**
+     * Termux:X11 draws at the screen's own resolution until its prefs say otherwise, and a new install's say nothing.
+     */
     fun setUp(context: Context) {
         DriverRecords.rename(context, OLD_TURNIP, "turnip")
         GraphicsDefaults.set(context, cpu(context), onlyUnset = true)

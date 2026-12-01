@@ -63,7 +63,7 @@ class X11Prefs(private val context: Context) {
                 putBoolean("hideCutout", true)
                 putBoolean("showAdditionalKbd", false)
                 putBoolean("additionalKbdVisible", false)
-                putString("touchMode", "3")
+                putString("touchMode", DIRECT_TOUCH)
                 putString("screenIdleTimeout", "never")
                 putBoolean("pocketFoundryDefaults", true)
             }
@@ -73,6 +73,7 @@ class X11Prefs(private val context: Context) {
     private companion object {
         const val SCALE = "displayScale"
         const val FILTERING = "displayFilteringMode"
+        const val DIRECT_TOUCH = "3"
     }
 }
 
@@ -83,6 +84,7 @@ object ResolutionScale {
     /** Our SDL accepts no lower UI scale (runtime/sdl/patches/0003). */
     internal const val MIN_UI_SCALE = 0.25f
 
+    /** The scale that gives the game 720 lines per 384 dp, on any phone. */
     fun natural(dpi: Int) = dpi / 3f
 
     fun default(dpi: Int) = natural(dpi).roundToInt().let { if (it < MIN_ABOVE_NATIVE) NATIVE else it }

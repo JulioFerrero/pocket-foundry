@@ -17,9 +17,9 @@ internal object Recommender {
         fun cantPlay(id: String) = passedOver(id) || failedInGame(id)
     }
 
-    /** [race] is MobileGlues's rival and MobileGlues, when the app picks one of the two. */
-    private class Recommendation(val pick: Pick, val race: Pair<String, String>?, val glesFaster: Boolean,
-                                 val past: Past)
+    private class Race(val rival: String, val mobileGlues: String)
+
+    private class Recommendation(val pick: Pick, val race: Race?, val glesFaster: Boolean, val past: Past)
 
     class Why(val byPlayer: Boolean, val words: String)
 
@@ -31,10 +31,10 @@ internal object Recommender {
         val past = Past(context)
         val mobileGlues = gles.firstOrNull()
         val rival = rival(fitting, vulkan, gles, isMali(), past::cantPlay)
-        val race = if (rival != null && mobileGlues != null) rival to mobileGlues else null
-        val glesFaster = race?.let { (other, gl) -> faster(speed(context, gl), speed(context, other)) } == true
+        val race = if (rival != null && mobileGlues != null) Race(rival, mobileGlues) else null
+        val glesFaster = race != null && faster(speed(context, race.mobileGlues), speed(context, race.rival))
         val pick = pick(fitting, vulkan, gles, glesFaster, past::failedInGame, past::passedOver)
-        return Recommendation(pick, race?.takeIf { pick.id in it.toList() }, glesFaster, past)
+        return Recommendation(pick, race?.takeIf { pick.id == it.rival || pick.id == it.mobileGlues }, glesFaster, past)
     }
 
     /** By a game's end, one that failed has moved the app's pick on. */
@@ -55,10 +55,10 @@ internal object Recommender {
     }
 
     private fun speedTestWords(context: Context, made: Recommendation): String? {
-        val (rival, mobileGlues) = made.race ?: return null
-        if (!timed(context, rival) || !timed(context, mobileGlues)) return null
-        val gles = Drivers.name(context, mobileGlues)
-        val other = Drivers.name(context, rival)
+        val race = made.race ?: return null
+        if (!timed(context, race.rival) || !timed(context, race.mobileGlues)) return null
+        val gles = Drivers.name(context, race.mobileGlues)
+        val other = Drivers.name(context, race.rival)
         return if (made.glesFaster) "the speed test drew $gles faster than $other"
                else "the speed test drew $other at least as fast as $gles"
     }
@@ -66,9 +66,10 @@ internal object Recommender {
     fun toTime(context: Context): String? {
         if (Drivers.playerChoice(context) != null) return null
         val made = recommendation(context)
-        val race = made.race?.toList() ?: return null
-        if (race.any(made.past::cantPlay)) return null
-        return race.firstOrNull { !timed(context, it) }
+        val race = made.race ?: return null
+        val both = listOf(race.rival, race.mobileGlues)
+        if (both.any(made.past::cantPlay)) return null
+        return both.firstOrNull { !timed(context, it) }
     }
 
     private fun speed(context: Context, id: String) = DriverCheck.kept(context, id)?.speed.orEmpty()

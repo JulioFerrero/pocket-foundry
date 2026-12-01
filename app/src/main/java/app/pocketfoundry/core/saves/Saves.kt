@@ -110,6 +110,7 @@ object Saves {
 
     /** Factorio's picture is 16:9; taken from a wider screen it carries black bands. */
     private fun trimBlack(bitmap: Bitmap): Bitmap {
+        // JPEG leaves black a few levels above 0.
         fun black(x: Int, y: Int) = bitmap[x, y].let { Color.red(it) + Color.green(it) + Color.blue(it) < 40 }
         fun blackColumn(x: Int) = (0 until bitmap.height step 4).all { black(x, it) }
         fun blackRow(y: Int) = (0 until bitmap.width step 4).all { black(it, y) }
