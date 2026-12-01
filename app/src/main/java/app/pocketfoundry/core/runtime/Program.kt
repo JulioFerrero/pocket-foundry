@@ -42,7 +42,6 @@ class Program private constructor(private val process: Process, val pid: Int) {
     companion object {
         private const val SIGNALLED = 128
         private const val LAST_SIGNAL = 64
-        internal const val RESTART_PROGRAM = "POCKETFOUNDRY_PROGRAM"
         internal const val RESTART_LIBRARIES = "GLIBC_LD_LIBRARY_PATH"
         /** Unit tests' Android has OsConstants all 0. */
         private val SIGNALS = mapOf(4 to "SIGILL", 6 to "SIGABRT", 7 to "SIGBUS", 9 to "SIGKILL", 11 to "SIGSEGV",
@@ -65,9 +64,8 @@ class Program private constructor(private val process: Process, val pid: Int) {
                 put("GCONV_PATH", paths.gconv.path)
                 put("TZ", posixTimeZone(TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000))
                 put("DISPLAY", paths.xSocket.path)
-                // A program restarting itself (Factorio after a mod change) runs the loader again with only its own
-                // arguments.
-                put(RESTART_PROGRAM, command.first())
+                // Our glibc runs a program that runs itself again (Factorio after a mod change or an update) through
+                // the loader, without --library-path.
                 put(RESTART_LIBRARIES, libraries)
                 putAll(environment)
             }

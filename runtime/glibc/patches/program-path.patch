@@ -1,33 +1,75 @@
---- a/sysdeps/unix/sysv/linux/readlink.c	2026-11-29 02:40:45
-+++ b/sysdeps/unix/sysv/linux/readlink.c	2026-11-29 02:40:45
-@@ -19,6 +19,7 @@
- #include <unistd.h>
- #include <fcntl.h>
- #include <sysdep.h>
+glibc answers /proc/self/exe with the program the loader runs, and runs that program again through the loader.
+
+Android won't run files from an app's data, so the app runs every program as "ld.so PROGRAM": /proc/self/exe is then
+the loader, inside the APK. Factorio's updater looked for the game there (its "Binaries path") and failed with "Error
+opening update package: File .../lib/arm64/factorio not found" (#102). A program that runs itself again, by that path
+or by /proc/self/exe itself (Factorio after an update, and after a change to its mods), runs as "ld.so --argv0 ARGV0
+PROGRAM ARGS", with the library path from GLIBC_LD_LIBRARY_PATH.
+
+Upstream: no, it serves a loader run as a program.
+Drop: never.
+
+diff --git a/sysdeps/unix/sysv/linux/aarch64/execve.c b/sysdeps/unix/sysv/linux/aarch64/execve.c
+new file mode 100644
+index 0000000..5cf1b55
+--- /dev/null
++++ b/sysdeps/unix/sysv/linux/aarch64/execve.c
+@@ -0,0 +1,50 @@
++/* Pocket Foundry: execve, as the syscall, but the program the app started
++   through the loader (pocketfoundry-program.h) runs through it again:
++   Android won't run its file itself.  Factorio runs itself again after
++   its updater, by the path /proc/self/exe gives it, and after a change to
++   its mods, by /proc/self/exe itself, the loader.  Here, not beside
++   syscalls.list, which only a directory searched before its own overrides
++   (make-syscalls.sh).  */
++
++#include <errno.h>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <sysdep.h>
 +#include <pocketfoundry-program.h>
- 
- /* Read the contents of the symbolic link PATH into no more than
-    LEN bytes of BUF.  The contents are not null-terminated.
-@@ -26,6 +27,17 @@
- ssize_t
- __readlink (const char *path, char *buf, size_t len)
- {
-+  /* Pocket Foundry: the program's own path, not the loader's.  */
-+  const char *program;
-+  if (pocketfoundry_own_exe (path)
-+      && (program = pocketfoundry_program ()) != NULL)
++
++int
++__execve (const char *path, char *const argv[], char *const envp[])
++{
++  const char *program = path != NULL ? pocketfoundry_program () : NULL;
++  struct __stat64_t64 target, own;
++  if (program != NULL
++      && (pocketfoundry_own_exe (path)
++	  || (__fstatat64_time64 (AT_FDCWD, path, &target, 0) == 0
++	      && __fstatat64_time64 (AT_FDCWD, program, &own, 0) == 0
++	      && target.st_dev == own.st_dev && target.st_ino == own.st_ino)))
 +    {
-+      size_t n = strlen (program);
-+      if (n > len)
-+	n = len;
-+      memcpy (buf, program, n);
-+      return n;
++      /* ld.so --argv0 ARGV0 PROGRAM ARGS: the loader is this process's
++	 /proc/self/exe, and the library path comes from the environment
++	 (GLIBC_LD_LIBRARY_PATH).  */
++      size_t argc = 0;
++      while (argv != NULL && argv[argc] != NULL)
++	++argc;
++      char *loader_argv[argc + 5];
++      size_t i = 0;
++      loader_argv[i++] = (char *) "/proc/self/exe";
++      if (argc > 0)
++	{
++	  loader_argv[i++] = (char *) "--argv0";
++	  loader_argv[i++] = argv[0];
++	}
++      loader_argv[i++] = (char *) program;
++      for (size_t k = 1; k < argc; ++k)
++	loader_argv[i++] = argv[k];
++      loader_argv[i] = NULL;
++      return INLINE_SYSCALL_CALL (execve, "/proc/self/exe", loader_argv,
++				  envp);
 +    }
- #ifdef __NR_readlink
-   return INLINE_SYSCALL_CALL (readlink, path, buf, len);
- #else
---- a/sysdeps/unix/sysv/linux/pocketfoundry-program.h	1970-01-01 01:00:00
-+++ b/sysdeps/unix/sysv/linux/pocketfoundry-program.h	2026-11-29 02:45:57
++  return INLINE_SYSCALL_CALL (execve, path, argv, envp);
++}
++weak_alias (__execve, execve)
+diff --git a/sysdeps/unix/sysv/linux/pocketfoundry-program.h b/sysdeps/unix/sysv/linux/pocketfoundry-program.h
+new file mode 100644
+index 0000000..90f5997
+--- /dev/null
++++ b/sysdeps/unix/sysv/linux/pocketfoundry-program.h
 @@ -0,0 +1,52 @@
 +/* Pocket Foundry: the program the app started through this loader.
 +   Android won't run files from an app's data, so the app runs every
@@ -81,54 +123,33 @@
 +}
 +
 +#endif
---- a/sysdeps/unix/sysv/linux/aarch64/execve.c	1970-01-01 01:00:00
-+++ b/sysdeps/unix/sysv/linux/aarch64/execve.c	2026-11-29 02:48:23
-@@ -0,0 +1,48 @@
-+/* Pocket Foundry: execve, as the syscall, but the program the app started
-+   through the loader (pocketfoundry-program.h) runs through it again:
-+   Android won't run its file itself.  Factorio runs itself again after
-+   its updater, and after a change to its mods.  Here, not beside
-+   syscalls.list, which only a directory searched before its own overrides
-+   (make-syscalls.sh).  */
-+
-+#include <errno.h>
-+#include <fcntl.h>
-+#include <sys/stat.h>
-+#include <unistd.h>
-+#include <sysdep.h>
+diff --git a/sysdeps/unix/sysv/linux/readlink.c b/sysdeps/unix/sysv/linux/readlink.c
+index 5af5be9..48204e1 100644
+--- a/sysdeps/unix/sysv/linux/readlink.c
++++ b/sysdeps/unix/sysv/linux/readlink.c
+@@ -19,6 +19,7 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <sysdep.h>
 +#include <pocketfoundry-program.h>
-+
-+int
-+__execve (const char *path, char *const argv[], char *const envp[])
-+{
-+  const char *program = path != NULL ? pocketfoundry_program () : NULL;
-+  struct __stat64_t64 target, own;
-+  if (program != NULL
-+      && __fstatat64_time64 (AT_FDCWD, path, &target, 0) == 0
-+      && __fstatat64_time64 (AT_FDCWD, program, &own, 0) == 0
-+      && target.st_dev == own.st_dev && target.st_ino == own.st_ino)
+ 
+ /* Read the contents of the symbolic link PATH into no more than
+    LEN bytes of BUF.  The contents are not null-terminated.
+@@ -26,6 +27,17 @@
+ ssize_t
+ __readlink (const char *path, char *buf, size_t len)
+ {
++  /* Pocket Foundry: the program's own path, not the loader's.  */
++  const char *program;
++  if (pocketfoundry_own_exe (path)
++      && (program = pocketfoundry_program ()) != NULL)
 +    {
-+      /* ld.so --argv0 ARGV0 PATH ARGS: the loader is this process's
-+	 /proc/self/exe, and the library path comes from the environment
-+	 (GLIBC_LD_LIBRARY_PATH).  */
-+      size_t argc = 0;
-+      while (argv != NULL && argv[argc] != NULL)
-+	++argc;
-+      char *loader_argv[argc + 5];
-+      size_t i = 0;
-+      loader_argv[i++] = (char *) "/proc/self/exe";
-+      if (argc > 0)
-+	{
-+	  loader_argv[i++] = (char *) "--argv0";
-+	  loader_argv[i++] = argv[0];
-+	}
-+      loader_argv[i++] = (char *) path;
-+      for (size_t k = 1; k < argc; ++k)
-+	loader_argv[i++] = argv[k];
-+      loader_argv[i] = NULL;
-+      return INLINE_SYSCALL_CALL (execve, "/proc/self/exe", loader_argv,
-+				  envp);
++      size_t n = strlen (program);
++      if (n > len)
++	n = len;
++      memcpy (buf, program, n);
++      return n;
 +    }
-+  return INLINE_SYSCALL_CALL (execve, path, argv, envp);
-+}
-+weak_alias (__execve, execve)
+ #ifdef __NR_readlink
+   return INLINE_SYSCALL_CALL (readlink, path, buf, len);
+ #else

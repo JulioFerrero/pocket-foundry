@@ -52,9 +52,7 @@ class ContractTest {
         assertIn(sdl, "#define GAME_UPS ${Settings.FRAME_RATES.max()}", "SDL_pocketfoundry.c")
     }
 
-    @Test fun `our glibc's loader restarts a program by the names the app sets`() {
-        val restart = File("../runtime/glibc/patches/rtld-program-restart.patch").readText()
-        assertIn(restart, "\"${Program.RESTART_PROGRAM}=\"", "rtld-program-restart.patch")
+    @Test fun `our glibc's loader finds a restarted program's libraries by the name the app sets`() {
         val paths = File("../runtime/glibc/termux-patches/set-ld-variables.patch").readText()
         assertIn(paths, "getenv (\"${Program.RESTART_LIBRARIES}\")", "set-ld-variables.patch")
     }
