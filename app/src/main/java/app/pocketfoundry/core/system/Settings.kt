@@ -2,7 +2,6 @@ package app.pocketfoundry.core.system
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import androidx.core.content.edit
 import app.pocketfoundry.core.stats.Stat
 import kotlin.enums.enumEntries
@@ -36,9 +35,11 @@ class Settings(context: Context) {
     var fastStart by prefs.bool("fastStart", true)
     /**
      * On a Xiaomi 12T's MediaTek it took a heavy map from 18 to 54 FPS; on a POCO F3's Snapdragon it made the frame
-     * rate lower and jumpy (#92).
+     * rate lower and jumpy (#92); on a Redmi Note 10 Pro, whose only two fast cores MIUI also gives its compositor,
+     * loading sprites fell to 3 FPS (#106). It was on by default on MediaTek before, and on in some players' settings:
+     * a new key starts everyone with it off.
      */
-    var fastCpu by prefs.bool("fastCpu", MEDIATEK)
+    var fastCpu by prefs.bool("fastCpuOptIn", false)
     var testDrivers by prefs.bool("testDrivers", false)
     var lightGraphics by prefs.bool(LIGHT_GRAPHICS, false)
     var graphicsChosen by prefs.bool(GRAPHICS_CHOSEN, false)
@@ -110,16 +111,6 @@ class Settings(context: Context) {
         }
 
         fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("pocketfoundry", Context.MODE_PRIVATE)
-
-        private val MEDIATEK by lazy {
-            val maker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null
-            mediaTek(Build.VERSION.SDK_INT, maker, Build.HARDWARE)
-        }
-
-        /** Android 12 and later name the chip's maker ("Mediatek"); before, MediaTek's hardware name is its chip's. */
-        internal fun mediaTek(sdk: Int, maker: String?, hardware: String?) =
-            if (sdk >= Build.VERSION_CODES.S) maker.equals("Mediatek", ignoreCase = true)
-            else hardware?.startsWith("mt", ignoreCase = true) == true
 
         private const val SPRITE_QUALITY = "spriteQuality"
         private const val LIGHT_GRAPHICS = "lightGraphics"

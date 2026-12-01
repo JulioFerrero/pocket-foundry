@@ -150,8 +150,9 @@ still works as the mouse too.
   battery goes faster. It stops when the game keeps up without it, when the phone reports heat and with battery saver
   on. On MediaTek phones the game also tells their own booster about its frames, which raises the clocks only as far
   as each frame needs, and Fast CPU stays off while the booster has the game. On a Xiaomi 12T a heavy map went from 18
-  to 54 FPS with Fast CPU, and to 57-59 with the booster. It's on by default only on MediaTek phones: on a POCO F3's
-  Snapdragon it made the frame rate lower and jumpy.
+  to 54 FPS with Fast CPU, and to 57-59 with the booster. It's off until you turn it on: on a POCO F3's Snapdragon it
+  made the frame rate lower and jumpy, and on a Redmi Note 10 Pro, whose only two fast cores the phone also gives its
+  compositor, loading sprites fell to 3 FPS.
 - **Detailed logs:** for a problem report. Logs then also shows how the game's frames get to the screen and every
   graphics error. A black screen or a frozen picture shows where it happens. Turn it on, play until
   the problem shows, then copy the Logs.
