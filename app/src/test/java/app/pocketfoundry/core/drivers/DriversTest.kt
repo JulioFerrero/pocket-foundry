@@ -86,9 +86,10 @@ class DriversTest {
 
     private fun speed(vararg ms: Pair<Int, Double>) = ms.map { (width, ms) -> SpeedTest.Measured(width, width / 2, ms) }
 
-    @Test fun `faster is fewer ms a frame at the finest size both measured`() {
+    @Test fun `faster is fewer ms a frame at the finest size both measured, and a tie isn't`() {
         assertTrue(Recommender.faster(speed(1600 to 3.5, 800 to 2.0), speed(1600 to 5.0, 800 to 1.0)))
         assertFalse(Recommender.faster(speed(1600 to 5.0, 800 to 1.0), speed(1600 to 3.5, 800 to 2.0)))
+        assertFalse(Recommender.faster(speed(1600 to 3.5, 800 to 1.0), speed(1600 to 3.5, 800 to 2.0)))
         assertFalse(Recommender.faster(speed(1600 to 3.5), speed(1200 to 5.0)))
         assertFalse(Recommender.faster(emptyList(), speed(1600 to 5.0)))
         assertFalse(Recommender.faster(speed(1600 to 3.5), emptyList()))
