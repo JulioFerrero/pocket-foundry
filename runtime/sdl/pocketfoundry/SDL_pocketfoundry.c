@@ -11,6 +11,7 @@
 #ifdef SDL_POCKETFOUNDRY
 
 #include "SDL_pocketfoundry.h"
+#include "SDL_pocketfoundry_input.h"
 #include "../audio/SDL_sysaudio.h"
 #include "../joystick/SDL_joystick_c.h"
 
@@ -216,9 +217,9 @@ static bool SDLCALL POCKETFOUNDRY_Rumble(void *userdata, Uint16 low_frequency_ru
 {
     // SDL calls Rumble with the joystick lock held.
     const int fd = SDL_GetAtomicInt(&input_fd);
-    const Uint16 strength = SDL_max(low_frequency_rumble, high_frequency_rumble) >> 1;
-    const Uint8 message[4] = { 'R', 0, (Uint8)(strength & 0xFF), (Uint8)(strength >> 8) };
+    Uint8 message[POCKETFOUNDRY_MESSAGE_SIZE];
 
+    POCKETFOUNDRY_Message(message, POCKETFOUNDRY_RUMBLE, 0, SDL_max(low_frequency_rumble, high_frequency_rumble) >> 1);
     if (fd < 0) {
         return SDL_SetError("Pocket Foundry gamepad is unplugged");
     }
@@ -229,8 +230,9 @@ static bool SDLCALL POCKETFOUNDRY_Rumble(void *userdata, Uint16 low_frequency_ru
 void SDL_POCKETFOUNDRY_TextInput(bool on)
 {
     const int fd = SDL_GetAtomicInt(&input_fd);
-    const Uint8 message[4] = { 'T', on ? 1 : 0, 0, 0 };
+    Uint8 message[POCKETFOUNDRY_MESSAGE_SIZE];
 
+    POCKETFOUNDRY_Message(message, POCKETFOUNDRY_TEXT_INPUT, on ? 1 : 0, 0);
     POCKETFOUNDRY_Log("text input %s", on ? "on" : "off");
     if (fd >= 0) {
         send(fd, message, sizeof(message), MSG_NOSIGNAL | MSG_DONTWAIT);
@@ -242,7 +244,7 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
     SDL_VirtualJoystickDesc desc;
     SDL_JoystickID id;
     SDL_Joystick *joystick;
-    Uint8 message[4];
+    Uint8 message[POCKETFOUNDRY_MESSAGE_SIZE];
 
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
@@ -271,10 +273,10 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
 
         // StopInput may run before input_fd is set.
         while (!SDL_GetAtomicInt(&input_quitting) && POCKETFOUNDRY_RecvAll(fd, message, sizeof(message))) {
-            const Sint16 value = (Sint16)(message[2] | (message[3] << 8));
-            if (message[0] == 'B') {
+            const Sint16 value = POCKETFOUNDRY_MessageValue(message);
+            if (message[0] == POCKETFOUNDRY_BUTTON) {
                 SDL_SetJoystickVirtualButton(joystick, message[1], value != 0);
-            } else if (message[0] == 'A') {
+            } else if (message[0] == POCKETFOUNDRY_AXIS) {
                 SDL_SetJoystickVirtualAxis(joystick, message[1], value);
             }
         }

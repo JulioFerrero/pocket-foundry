@@ -32,7 +32,7 @@ object InputBridge {
     internal const val AXIS = 'A'
     internal const val RUMBLE = 'R'
     internal const val TEXT_INPUT = 'T'
-    private const val MESSAGE_SIZE = 4
+    internal const val MESSAGE_SIZE = 4
 
     @Volatile private var client: LocalSocket? = null
     private val message = ByteArray(MESSAGE_SIZE)
