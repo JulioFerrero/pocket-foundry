@@ -259,12 +259,15 @@ class DriverCheckTest {
     private fun atlases(draws: Boolean = true, comesBack: Boolean = true, takes: Int = 66) =
         DriverCheck.Atlases(draws, comesBack, copies = true, takesMb = takes, compressedMb = 64)
 
-    @Test fun `an atlas that took up to twice its compressed size stayed compressed, four times that didn't`() {
+    @Test fun `an atlas under three times its compressed size stayed compressed, three times or more didn't`() {
         assertEquals(true, atlases(takes = 66).compressed)
         // The compat layer's ASTC and the original blocks beside it, as on a Mali's own driver.
         assertEquals(true, atlases(takes = 131).compressed)
+        assertEquals(true, atlases(takes = 3 * 64 - 1).compressed)
+        assertEquals(false, atlases(takes = 3 * 64).compressed)
         assertEquals(false, atlases(takes = 256).compressed)
         assertEquals(null, atlases(takes = -1).compressed)
+        assertEquals(null, atlases(takes = 0).compressed)
     }
 
     @Test fun `a way that draws wrong or unpacks can't be used`() {
