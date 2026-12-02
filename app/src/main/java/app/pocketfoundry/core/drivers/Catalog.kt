@@ -103,11 +103,7 @@ object Catalog {
             // The start waits for it. 5 s was too short on a Galaxy S20 right after the app was installed.
             val data = Http.get("$RELEASE/catalog.json", timeoutMs = 10_000)
             val signature = Http.get("$RELEASE/catalog.json.sig", timeoutMs = 10_000)
-            if (!verify(data, signature, publicKey(KEY))) throw IOException("its signature doesn't match")
-            val parsed = parse(data.decodeToString())
-            val staged = File(paths.files, "catalog.json.new")
-            staged.writeBytes(data)
-            if (!staged.renameTo(paths.catalog)) throw IOException("it couldn't be kept")
+            val parsed = keepSigned(paths, data, signature, publicKey(KEY))
             contents = parsed
             fetched = true
             status = "fetched at $time, ${parsed.drivers.size} drivers"
@@ -120,6 +116,15 @@ object Catalog {
     }
 
     private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
+
+    internal fun keepSigned(paths: Paths, data: ByteArray, signature: ByteArray, key: PublicKey): Contents {
+        if (!verify(data, signature, key)) throw IOException("its signature doesn't match")
+        val parsed = parse(data.decodeToString())
+        val staged = File(paths.files, "catalog.json.new")
+        staged.writeBytes(data)
+        if (!staged.renameTo(paths.catalog)) throw IOException("it couldn't be kept")
+        return parsed
+    }
 
     internal fun publicKey(base64: String): PublicKey =
         KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(base64)))

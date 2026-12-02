@@ -1,10 +1,15 @@
 package app.pocketfoundry.core.drivers
 
+import app.pocketfoundry.core.system.Paths
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
@@ -105,6 +110,29 @@ class CatalogTest {
         assertFalse(Catalog.verify(data, sign(data, theirs.private), key))
         assertFalse(Catalog.verify("""{"drivers": [1]}""".toByteArray(), sign(data, ours.private), key))
         assertFalse(Catalog.verify(data, ByteArray(8), key))
+    }
+
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun `a fetched catalog is kept only when the app's key signed it, else the one kept before stays`() {
+        val paths = Paths(temp.root, temp.root)
+        val ours = keys.generateKeyPair()
+        val key = ours.public
+        val old = """{"drivers": [], "fixes": []}"""
+        paths.catalog.writeText(old)
+        val data = """{"drivers": [{"id": "x", "name": "X", "kind": "vulkan",
+                       "file": {"url": "https://example.com/x", "sha256": "ff"}}]}""".toByteArray()
+        val tampered = data.decodeToString().replace("example.com", "example.org").toByteArray()
+        val refusals = listOf(tampered to sign(data, ours.private),
+                              data to sign(data, keys.generateKeyPair().private),
+                              data to ByteArray(0),
+                              "not json".toByteArray() to sign("not json".toByteArray(), ours.private))
+        for ((fetched, signature) in refusals) {
+            assertThrows(Exception::class.java) { Catalog.keepSigned(paths, fetched, signature, key) }
+            assertEquals(old, paths.catalog.readText())
+        }
+        assertEquals(listOf("x"), Catalog.keepSigned(paths, data, sign(data, ours.private), key).drivers.map { it.id })
+        assertArrayEquals(data, paths.catalog.readBytes())
     }
 
     @Test fun `the app's key is a P-256 public key`() {
