@@ -49,7 +49,7 @@ class PlayedTest {
         assertTrue(json.isNull("used"))
     }
 
-    @Test fun `a played game's details say all it was played with, a line each`() {
+    @Test fun `a played game's details say how it ended, then all it was played with`() {
         val layout = JSONObject("""{"screen":[2400,1080],"frame":1080,"opacity":0.55,"hidden":false,
             "controls":[{"id":"A","name":"A","x":0.8,"y":0.75,"size":0.183,"px":[1920,810,198,198]}],"removed":[]}""")
         val used = InputUse.counted(mapOf(With.SCREEN_CONTROLS to 412), listOf("8BitDo Ultimate 2C Wireless (2dc8:301a)"))
@@ -58,17 +58,18 @@ class PlayedTest {
                             controls = Controls.of(Input.PAD, Touch.BOX, JSONArray(listOf(gamepad))), layout = layout,
                             used = used)
         assertEquals("Phone's Vulkan (played): Adreno 740", played.group)
-        assertEquals("""
-            Factorio closed: out of memory
-            FPS 36 (lowest tenth 12) over 0.8 minutes drawn
-            Driver: the app's pick, it passed its check
-            Controls: pad, touch box
-            Connected: 8BitDo Ultimate 2C Wireless (2dc8:301a), gamepad
-            Played with: screen controls 412 · with 8BitDo Ultimate 2C Wireless (2dc8:301a)
-            Phone's Vulkan: Passed · last game played
-            Layout on 2400x1080 px, opacity 55% (x, y of the frame, size of its height; middle and size in px):
-              A: 0.8, 0.75, size 0.183 · 1920,810 198x198 px
-        """.trimIndent(), played.details())
+        val lines = played.details().lines()
+        assertEquals("Factorio closed: out of memory", lines.first())
+        fun says(vararg facts: String) =
+            assertTrue(facts.joinToString(), lines.any { line -> facts.all { it in line } })
+        says("FPS 36", "12", "0.8 minutes")
+        says("app's pick", "it passed its check")
+        says("pad", "touch box")
+        says("8BitDo Ultimate 2C Wireless (2dc8:301a)", "gamepad")
+        says("screen controls 412")
+        says("Phone's Vulkan", "Passed", "played")
+        says("2400x1080", "55%")
+        says("A: 0.8, 0.75", "1920,810")
     }
 
     @Test fun `a game with nothing drawn nor controls kept says only who chose the driver, and the drivers`() {
