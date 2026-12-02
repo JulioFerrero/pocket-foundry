@@ -177,11 +177,14 @@ still works as the mouse too.
 
 ## Updates
 
-Pocket Foundry doesn't check for updates itself. [Obtainium](https://github.com/ImranR98/Obtainium) does: add
-Pocket Foundry with the button in the [README](../README.md#getting-started), or paste this repository's link into
-Obtainium, and it tells you when a new version is out and installs it. Each version installs over the last and keeps
-the game and saves. To get the betas too, turn on **Include prereleases** in Obtainium's settings for Pocket
-Foundry.
+Pocket Foundry doesn't check for updates itself. [F-Droid](https://f-droid.org/packages/dev.pocketfoundry/) or
+[Obtainium](https://github.com/ImranR98/Obtainium) does: install it from F-Droid, or add it to Obtainium with the
+button in the [README](../README.md#getting-started) or this repository's link, and it tells you when a new version
+is out and installs it. Each version installs over the last and keeps the game and saves.
+
+F-Droid builds each release from the source a few days after GitHub and publishes the same APK, signed with the
+same key, so you can move between F-Droid, Obtainium and GitHub without reinstalling. The betas are only on GitHub:
+to get them, use Obtainium and turn on **Include prereleases** in its settings for Pocket Foundry.
 
 Coming from 0.8: 0.9 is a new app (dev.pocketfoundry), so Obtainium's old entry can't update it. Remove it and add
 Pocket Foundry again; 0.9 brings the old app's saves over.

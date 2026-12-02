@@ -1,6 +1,7 @@
 # Pocket Foundry
 
 [![Release](https://img.shields.io/github/v/release/JulioFerrero/pocket-foundry)](https://github.com/JulioFerrero/pocket-foundry/releases/latest)
+[![F-Droid](https://img.shields.io/f-droid/v/dev.pocketfoundry)](https://f-droid.org/packages/dev.pocketfoundry/)
 [![Downloads](https://img.shields.io/github/downloads/JulioFerrero/pocket-foundry/total)](https://github.com/JulioFerrero/pocket-foundry/releases)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#getting-started)
 [![License](https://img.shields.io/github/license/JulioFerrero/pocket-foundry)](LICENSE)
@@ -17,9 +18,11 @@ emulation, no streaming, no game files in the app.
 
 ## Getting started
 
-1. Install Pocket Foundry with [Obtainium](https://github.com/ImranR98/Obtainium), which also brings each new
-   version, or the APK from [Releases](https://github.com/JulioFerrero/pocket-foundry/releases).
+1. Install Pocket Foundry from [F-Droid](https://f-droid.org/packages/dev.pocketfoundry/) or with
+   [Obtainium](https://github.com/ImranR98/Obtainium), which both bring each new version, or the APK from
+   [Releases](https://github.com/JulioFerrero/pocket-foundry/releases).
 
+   <a href="https://f-droid.org/packages/dev.pocketfoundry/"><img src="docs/badges/f-droid.png" alt="Get it on F-Droid" width="161" height="48"></a>
    <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.pocketfoundry%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FJulioFerrero%2Fpocket-foundry%22%2C%22author%22%3A%22JulioFerrero%22%2C%22name%22%3A%22Pocket%20Foundry%22%7D"><img src="docs/badges/obtainium.png" alt="Get it on Obtainium" width="161" height="48"></a>
 
 2. Buy Factorio and download the **Linux (arm64) .tar.xz** from [factorio.com/download](https://factorio.com/download):
@@ -27,10 +30,12 @@ emulation, no streaming, no game files in the app.
 3. Open Pocket Foundry, tap **Import Factorio** and pick the file.
 4. **Continue** your newest save or open the **Main menu**.
 
-Needs Android 10 or later. Pocket Foundry doesn't check for updates itself: Obtainium does. Coming from 0.8? 0.9 is a
-new app: remove the old Pocket Foundry in Obtainium and add it again.
+Needs Android 10 or later. Pocket Foundry doesn't check for updates itself: F-Droid or Obtainium does. F-Droid builds
+each release from the source a few days after GitHub, the betas aside, and publishes the same APK, so you can move
+between them without reinstalling. Coming from 0.8? 0.9 is a new app: remove the old Pocket Foundry in Obtainium and
+add it again.
 
-Releases are signed with the certificate whose SHA-256 is
+Releases, on GitHub and on F-Droid, are signed with the certificate whose SHA-256 is
 `0e301617d64bc294bcc2d1dbee71a8c83f8fcc7b7c3616edc26e9b2e89c7e35f`.
 
 ## Phones
