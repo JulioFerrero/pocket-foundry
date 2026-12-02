@@ -47,7 +47,8 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
         }
         host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Consent.OFF }) {
             message("Share how your games run?", "After each game: your phone's model, GPU and driver, the game's " +
-                "settings, its FPS and how it ended, with the logs if it didn't end well. No saves, nothing that names you. " +
+                "settings, its FPS and how it ended, with the logs if it didn't end well. While a game runs, every 5 " +
+                "minutes, that it's still running. No saves, nothing that names you. " +
                 "It helps pick the right driver for every phone.", link(launcher, "Privacy", Reports.PRIVACY))
         }
     }

@@ -71,6 +71,7 @@ object GameResults {
         // An earlier game's would be sent as this one's if sharing were turned on while it runs.
         prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP)) remove(key) }
         if (settings.shareResults != Consent.ON) return
+        GamePings.start(context, id(context), Drivers.find(context, driver)?.name ?: driver)
         val why = Recommender.why(context)
         prefs.edit {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
@@ -91,6 +92,7 @@ object GameResults {
 
     fun finish(context: Context, paths: Paths, driverId: String, outcome: Outcome, ending: String?) {
         val drawn = stopSampler()?.rates().orEmpty()
+        GamePings.end(context, outcome(outcome, drawn).words) { id(context) }
         Settings.prefs(context).edit { remove(KEPT) }
         if (Settings(context).shareResults != Consent.ON) return
         // A next game, started straight away, writes over them.
@@ -119,6 +121,7 @@ object GameResults {
         if (Settings(context).shareResults != Consent.ON) return
         runCatching {
             val kept = Kept.fromJson(text)
+            GamePings.end(context, outcome(Outcome.PLAYED, kept.drawn).words) { id(context) }
             val log = Paths(context).gameLog.readOrEmpty()
             send(context, collect(context, kept.driver, Outcome.PLAYED, null, kept.drawn, log, kept.used), null)
         }.onFailure { Log.w(TAG, "Kept game results not sent", it) }
