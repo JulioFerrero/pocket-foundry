@@ -92,7 +92,7 @@ class StatsSampler(
         phone["MemTotal"]?.let { phoneTotalMb = it / 1024f }
         phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
         val game = pid?.let(KernelFiles::status)
-        return game?.get("VmRSS")?.let { it / 1024f }
+        return game?.let(KernelFiles::inUseKb)?.let { it / 1024f }
     }
 
     private fun batteryCelsius(): Float? {

@@ -18,6 +18,12 @@ class KernelFilesTest {
         assertNull(KernelFiles.long(File(folder.root, "missing")))
     }
 
+    @Test fun `a game's memory in use counts what Android swapped out with what it holds`() {
+        assertEquals(1_077_248L, KernelFiles.inUseKb(mapOf("VmRSS" to 659_456L, "VmSwap" to 417_792L)))
+        assertEquals(890_880L, KernelFiles.inUseKb(mapOf("VmRSS" to 890_880L)))
+        assertNull(KernelFiles.inUseKb(mapOf("VmSwap" to 417_792L)))
+    }
+
     @Test fun `a list of cores reads as its numbers, a missing one as none`() {
         assertEquals(listOf(4, 5, 6), KernelFiles.cpuList(file("4 5 6 \n")))
         assertEquals(emptyList<Int>(), KernelFiles.cpuList(file("\n")))
