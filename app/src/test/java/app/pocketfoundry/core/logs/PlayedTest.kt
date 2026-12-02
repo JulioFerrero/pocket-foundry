@@ -140,6 +140,12 @@ class PlayedTest {
         assertEquals("Set set-1:", Played.layoutLines(untitled)[1])
     }
 
+    @Test fun `the rates count in whatever order they were drawn`() {
+        val json = played(drawn = sixtyFps.reversed()).toJson()
+        assertEquals(36, json.getInt("fps"))
+        assertEquals(12, json.getInt("fpsLow"))
+    }
+
     @Test fun `the middle and the slowest tenth of the rates, rounded`() {
         assertEquals(36, Played.percentile(sixtyFps, 0.5))
         assertEquals(12, Played.percentile(sixtyFps, 0.1))
