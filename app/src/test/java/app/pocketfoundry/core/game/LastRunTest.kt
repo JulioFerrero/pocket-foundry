@@ -1,5 +1,6 @@
 package app.pocketfoundry.core.game
 
+import android.app.ApplicationExitInfo.REASON_ANR
 import android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
 import android.app.ApplicationExitInfo.REASON_LOW_MEMORY
 import android.app.ApplicationExitInfo.REASON_OTHER
@@ -57,6 +58,48 @@ class LastRunTest {
         val line = LastRun.line(exit(REASON_SIGNALED, 9, reported = false), 36, null)
         assertTrue(line, line.endsWith("; this phone doesn't report low-memory kills)"))
         assertTrue(!LastRun.line(exit(REASON_LOW_MEMORY, reported = false), 36, null).contains("doesn't report"))
+    }
+
+    private val anr = """
+        ----- pid 4321 at 2026-12-01 18:02:11.512 -----
+        Cmd line: dev.pocketfoundry
+
+        "main" prio=5 tid=1 Blocked
+          | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72b4d2a0 self=0xb400007a1c2c2be0
+          | sysTid=4321 nice=-10 cgrp=top-app sched=0/0 handle=0x7b5e8ec4f8
+          at com.termux.x11.MainActivity.onTouch(MainActivity.java:812)
+          - waiting to lock <0x0a1b2c3d> (a java.lang.Object) held by thread 23
+          at android.view.View.dispatchTouchEvent(View.java:15050)
+
+        "Signal Catcher" daemon prio=10 tid=4 Runnable
+          native: #00 pc 000000000009fa48  /apex/com.android.runtime/lib64/bionic/libc.so (__ioctl+8)
+
+        "pocketfoundry-screen" prio=5 tid=23 Native
+          | held mutexes=
+          native: #00 pc 0000000000056b8c  /apex/com.android.runtime/lib64/bionic/libc.so (read+12) (BuildId: 3e0b1d0c8a7f)
+          at com.termux.x11.LorieView.nativeDraw(Native method)
+          - locked <0x0a1b2c3d> (a java.lang.Object)
+        """.trimIndent()
+
+    @Test fun `a stop in answering keeps the main thread and the thread holding its lock`() {
+        assertEquals(listOf(
+            "\"main\" prio=5 tid=1 Blocked",
+            "at com.termux.x11.MainActivity.onTouch(MainActivity.java:812)",
+            "- waiting to lock <0x0a1b2c3d> (a java.lang.Object) held by thread 23",
+            "at android.view.View.dispatchTouchEvent(View.java:15050)",
+            "\"pocketfoundry-screen\" prio=5 tid=23 Native",
+            "native: #00 pc 0000000000056b8c  /apex/com.android.runtime/lib64/bionic/libc.so (read+12)",
+            "at com.termux.x11.LorieView.nativeDraw(Native method)",
+            "- locked <0x0a1b2c3d> (a java.lang.Object)"), LastRun.anrThreads(anr.lineSequence()))
+        assertEquals(emptyList<String>(), LastRun.anrThreads("no threads here".lineSequence()))
+    }
+
+    @Test fun `the threads go under the screen log's line, only for a stop in answering`() {
+        val traced = Exit(REASON_ANR, 0, null, 0, 100, 0L, true, listOf("\"main\" prio=5 tid=1 Native", "at a.B.c(B.java:1)"))
+        assertEquals("\n          the app's threads when it stopped responding:" +
+                         "\n          \"main\" prio=5 tid=1 Native\n          at a.B.c(B.java:1)", LastRun.traceLines(traced))
+        assertEquals("", LastRun.traceLines(exit(REASON_LOW_MEMORY)))
+        assertEquals("", LastRun.traceLines(null))
     }
 
     @Test fun `Android closing the app for memory with High sprites lowers them, whenever`() {

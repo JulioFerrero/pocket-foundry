@@ -65,7 +65,8 @@ object LastRun {
         if (lowered != null) AutoChanges.around(context, { ended }) { settings.spriteQuality = lowered }
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
-                               (lowered?.let { " · the next game loads ${it.label} sprites on the same driver" } ?: ""))
+                               (lowered?.let { " · the next game loads ${it.label} sprites on the same driver" } ?: "") +
+                               traceLines(exit))
         return ended?.let {
             GameEnding.Ending(driver, null, false, closedBy = lowered?.let { to -> GameEnding.spritesLowered(it, to) } ?: it,
                            closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
@@ -82,7 +83,36 @@ object LastRun {
                                 maybeMemory = exit == null || exit.reason in MAYBE_MEMORY)
 
     internal class Exit(val reason: Int, val status: Int, val description: String?, val rssKb: Long,
-                        val importance: Int, val timestamp: Long, val lowMemoryKillsReported: Boolean)
+                        val importance: Int, val timestamp: Long, val lowMemoryKillsReported: Boolean,
+                        val trace: List<String> = emptyList())
+
+    internal fun traceLines(exit: Exit?) = exit?.trace?.takeIf { it.isNotEmpty() }
+        ?.joinToString("") { "\n          $it" }?.let { "\n          the app's threads when it stopped responding:$it" } ?: ""
+
+    /** The main thread is the one that didn't answer; another holding the lock it waits on is why. */
+    internal fun anrThreads(trace: Sequence<String>): List<String> {
+        val threads = mutableListOf<MutableList<String>>()
+        var current: MutableList<String>? = null
+        for (line in trace) {
+            current = when {
+                line.startsWith("\"") -> mutableListOf(line).also { threads += it }
+                line.isBlank() -> null
+                else -> current?.apply { add(line.trim()) }
+            }
+        }
+        val main = threads.firstOrNull { it[0].startsWith("\"main\"") } ?: return emptyList()
+        val holder = main.firstNotNullOfOrNull { HELD_BY.find(it)?.groupValues?.get(1) }
+            ?.let { tid -> threads.firstOrNull { it !== main && " tid=$tid " in it[0] } }
+        return listOfNotNull(main, holder).flatMap { thread ->
+            listOf(thread[0]) + thread.drop(1).filter { FRAME.containsMatchIn(it) }.take(TRACE_FRAMES)
+                .map { it.replace(BUILD_ID, "") }
+        }
+    }
+
+    private val HELD_BY = Regex("""held by thread (\d+)""")
+    private val FRAME = Regex("""^(native: #|at |- )""")
+    private val BUILD_ID = Regex(""" \(BuildId: [0-9a-f]+\)""")
+    private const val TRACE_FRAMES = 40
 
     /**
      * Android writes an exit as UNKNOWN when the process goes and fills in the signal a moment later, by which time it
@@ -98,8 +128,11 @@ object LastRun {
                 ?.maxByOrNull { it.timestamp }
             if (info?.reason != ApplicationExitInfo.REASON_UNKNOWN || SystemClock.elapsedRealtime() >= deadline) {
                 return info?.let {
+                    val trace = if (it.reason != ApplicationExitInfo.REASON_ANR) emptyList()
+                                else runCatching { it.traceInputStream?.bufferedReader()?.useLines(::anrThreads) }
+                                    .getOrNull().orEmpty()
                     Exit(it.reason, it.status, it.description, it.rss, it.importance, it.timestamp,
-                         ActivityManager.isLowMemoryKillReportSupported())
+                         ActivityManager.isLowMemoryKillReportSupported(), trace)
                 }
             }
             Thread.sleep(SETTLE_POLL_MS)
