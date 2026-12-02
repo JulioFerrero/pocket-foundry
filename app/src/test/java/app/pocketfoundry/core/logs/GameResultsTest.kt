@@ -11,6 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GameResultsTest {
+    private val NOW = 1_796_000_000_000L
+
     @Test fun `the drivers' outcomes keep the words Acrarium has grouped them by since 0_9_4-beta_1`() {
         assertEquals(listOf("played", "stopped", "didn't start", "failed"),
                      Drivers.Outcome.entries.map { Outcome.of(it).words })
@@ -25,6 +27,27 @@ class GameResultsTest {
         assertEquals(Outcome.PLAYED, GameResults.outcome(Outcome.PLAYED, listOf(59.5f)))
         assertEquals(Outcome.APP_CLOSED, GameResults.outcome(Outcome.APP_CLOSED, emptyList()))
         assertEquals(Outcome.FAILED, GameResults.outcome(Outcome.FAILED, emptyList()))
+    }
+
+    @Test fun `a game that ended badly, unshared, is kept with all it would send and how it ended`() {
+        val custom = JSONObject().put("outcome", "failed").put("driver", "Phone's OpenGL ES")
+        val kept = GameResults.unsent("Phone's OpenGL ES crashed loading sprites.", "Phone's OpenGL ES (failed): Adreno 610",
+                                      "FPS 0", custom, "── game.log ──\nReceived 6")
+        assertEquals("Phone's OpenGL ES crashed loading sprites.", GameResults.unsentEnding(kept.toString(), 0L, NOW))
+        assertEquals("Phone's OpenGL ES (failed): Adreno 610", kept.getString("group"))
+        assertEquals("failed", kept.getJSONObject("custom").getString("outcome"))
+        assertEquals("── game.log ──\nReceived 6", kept.getString("logs"))
+        assertEquals("The last game didn't end well.",
+                     GameResults.unsentEnding(GameResults.unsent(null, "g", "", JSONObject(), null).toString(), 0L, NOW))
+    }
+
+    @Test fun `after a no the offer waits two weeks, and with nothing kept or unreadable there is none`() {
+        val kept = GameResults.unsent("The app crashed in the game.", "g", "", JSONObject(), null).toString()
+        val no = 1_000_000_000_000L
+        assertNull(GameResults.unsentEnding(kept, no, no + GameResults.UNSENT_QUIET_MS - 1))
+        assertEquals("The app crashed in the game.", GameResults.unsentEnding(kept, no, no + GameResults.UNSENT_QUIET_MS))
+        assertNull(GameResults.unsentEnding(null, 0L, no))
+        assertNull(GameResults.unsentEnding("{not json", 0L, no))
     }
 
     @Test fun `a game kept for the next start reads back as it was`() {

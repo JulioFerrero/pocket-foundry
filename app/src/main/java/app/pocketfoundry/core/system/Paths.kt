@@ -70,6 +70,7 @@ class Paths(val files: File, nativeLibs: File) {
     val wmLog = File(logs, "wm.log")
     val screenLog = File(logs, "screen.log")
     val lastMemory = File(logs, "last-memory.txt")
+    val unsentResult = File(logs, "unsent-result.json")
     val x11Log = File(logs, "x11.log")
     val driverCheckLog = File(logs, "drivercheck.log")
     val benchmarkLog = File(logs, "benchmark.log")

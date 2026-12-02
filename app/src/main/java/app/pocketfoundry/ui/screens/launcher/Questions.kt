@@ -9,6 +9,7 @@ import app.pocketfoundry.core.game.AutoChanges
 import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.MemoryNeed
 import app.pocketfoundry.core.game.Session
+import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.saves.OldApp
@@ -34,9 +35,23 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
     private val host = launcher.host
 
     fun askNext() {
+        val unsent = if (settings.shareResults == Consent.ON) null else GameResults.unsentEnding(launcher)
         if (GameImport.installedVersion(launcher) != null && settings.driverDownloads == Consent.ASK) askDriverDownloads()
+        else if (unsent != null) offerUnsentGame(unsent)
         else if (settings.played && settings.shareResults == Consent.ASK) askShareResults()
         else offerOldSaves()
+    }
+
+    private fun offerUnsentGame(ending: String) {
+        val send = button(launcher, "Send", Tone.GREEN) {
+            GameResults.sendUnsent(launcher)
+            host.close()
+        }
+        host.show("Help fix this", 480, "No", send, onBack = { GameResults.declineUnsent(launcher) }) {
+            message(ending, "Send this game's result and logs so a next version can fix it? Only this game: your " +
+                "phone's model, GPU and driver, the game's settings and how it ended, with its logs. No saves, nothing " +
+                "that names you.", link(launcher, "Privacy", Reports.PRIVACY))
+        }
     }
 
     // F-Droid asks that anything that sends data is off until the player says yes, and saying no is as easy.
@@ -49,7 +64,8 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
             message("Share how your games run?", "After each game: your phone's model, GPU and driver, the game's " +
                 "settings, its FPS and how it ended, with the logs if it didn't end well. While a game runs, every 5 " +
                 "minutes, that it's still running. No saves, nothing that names you. " +
-                "It helps pick the right driver for every phone.", link(launcher, "Privacy", Reports.PRIVACY))
+                "It helps pick the right driver for every phone, and a phone that plays goes on pocketfoundry.dev's " +
+                "list.", link(launcher, "Privacy", Reports.PRIVACY))
         }
     }
 

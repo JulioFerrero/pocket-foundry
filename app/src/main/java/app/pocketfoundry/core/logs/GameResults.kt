@@ -68,10 +68,12 @@ object GameResults {
         InputUse.reset()
         val settings = Settings(context)
         val prefs = Settings.prefs(context)
-        // An earlier game's would be sent as this one's if sharing were turned on while it runs.
         prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP)) remove(key) }
-        if (settings.shareResults != Consent.ON) return
-        GamePings.start(context, id(context), Drivers.find(context, driver)?.name ?: driver)
+        paths.unsentResult.delete()
+        if (settings.shareResults == Consent.ON) {
+            GamePings.start(context, id(context), Drivers.find(context, driver)?.name ?: driver)
+        }
+        // Kept on the phone for every game: a player who doesn't share may still send one that ended badly.
         val why = Recommender.why(context)
         prefs.edit {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
@@ -94,7 +96,8 @@ object GameResults {
         val drawn = stopSampler()?.rates().orEmpty()
         GamePings.end(context, outcome(outcome, drawn).words) { id(context) }
         Settings.prefs(context).edit { remove(KEPT) }
-        if (Settings(context).shareResults != Consent.ON) return
+        val sharing = Settings(context).shareResults == Consent.ON
+        if (!sharing && !outcome.withLogs) return
         // A next game, started straight away, writes over them.
         val log = paths.gameLog.readOrEmpty()
         val logs = if (outcome.withLogs) logs(paths) else null
@@ -102,10 +105,48 @@ object GameResults {
         thread(name = "pocketfoundry-game-results-send", isDaemon = true) {
             // What a game Android closed was played with went with the app.
             val used = if (outcome == Outcome.APP_CLOSED) null else InputUse.snapshot()
-            runCatching { send(app, collect(app, driverId, outcome, ending, drawn, log, used), logs) }
-                .onFailure { Log.w(TAG, "Game results not sent", it) }
+            runCatching {
+                val played = collect(app, driverId, outcome, ending, drawn, log, used)
+                if (sharing) send(app, played, logs) else keepUnsent(paths, played, logs)
+            }.onFailure { Log.w(TAG, "Game results not sent", it) }
         }
     }
+
+    fun unsentEnding(context: Context): String? =
+        unsentEnding(runCatching { Paths(context).unsentResult.readText() }.getOrNull(),
+                     Settings.prefs(context).getLong(UNSENT_DECLINED, 0L), System.currentTimeMillis())
+
+    internal fun unsentEnding(kept: String?, declinedAt: Long, now: Long): String? =
+        if (now - declinedAt < UNSENT_QUIET_MS) null
+        else kept?.let { runCatching { JSONObject(it).getString("ending") }.getOrNull() }
+
+    fun sendUnsent(context: Context) {
+        val app = context.applicationContext
+        val file = Paths(app).unsentResult
+        val text = runCatching { file.readText() }.getOrNull() ?: return
+        file.delete()
+        thread(name = "pocketfoundry-game-result-send-one", isDaemon = true) {
+            runCatching {
+                val unsent = JSONObject(text)
+                Reports.post(app, REPORTER, id(app), unsent.getString("group"), unsent.getString("details"), "", "",
+                             unsent.getJSONObject("custom").put("sent", "this game only"),
+                             unsent.optString("logs").ifEmpty { null })
+            }.onFailure { Log.w(TAG, "Game result not sent", it) }
+        }
+    }
+
+    /** Several games in a row may end badly on a phone; asking after each would be asking again and again. */
+    fun declineUnsent(context: Context) {
+        Paths(context).unsentResult.delete()
+        Settings.prefs(context).edit { putLong(UNSENT_DECLINED, System.currentTimeMillis()) }
+    }
+
+    private fun keepUnsent(paths: Paths, played: Played, logs: String?) =
+        paths.unsentResult.writeText(unsent(played.ending, played.group, played.details(), played.toJson(), logs).toString())
+
+    internal fun unsent(ending: String?, group: String, details: String, custom: JSONObject, logs: String?): JSONObject =
+        JSONObject().put("ending", ending ?: "The last game didn't end well.").put("group", group)
+            .put("details", details).put("custom", custom).put("logs", logs.orEmpty())
 
     /** After a game is swiped away, the app may be killed a second later. */
     fun keep(context: Context, driverId: String) {
@@ -207,6 +248,8 @@ object GameResults {
     private const val CONTROLS = "resultControls"
     private const val SETUP = "resultSetup"
     private const val SHARED_ID = "reportInstallation"
+    private const val UNSENT_DECLINED = "unsentResultDeclined"
+    internal const val UNSENT_QUIET_MS = 14 * 24 * 3600_000L
 
     private val FACTORIO = Regex("""Factorio (\d+\.\d+\.\d+ \(build \d+, [^)]*\))""")
 }
