@@ -7,6 +7,7 @@ import app.pocketfoundry.core.game.GameEnding.Stage
 import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -103,6 +104,15 @@ class GameEndingTest {
         assertTrue(verdict.ending.noWindow)
         assertEquals("PanVK didn't start.", GameEnding.cause(verdict.ending, "PanVK"))
         assertEquals("PanVK didn't start.", GameEnding.describe(verdict.ending, "PanVK"))
+    }
+
+    @Test fun `a game that exits by itself before its window opens stopped, and its driver isn't passed over`() {
+        val verdict = GameEnding.verdict("panvk", played(1, windowOpened = false), SpriteQuality.HIGH) {
+            "   0.066 Error ModManager.cpp:1786: Failed to load mod \"alien-biomes\": duplicate\n"
+        }
+        assertEquals(Outcome.STOPPED, verdict.outcome)
+        assertFalse(verdict.ending.noWindow)
+        assertNull(GameEnding.cause(verdict.ending, "PanVK"))
     }
 
     @Test fun `a lost GPU loading High sprites lowers them and stops on the same driver`() {
