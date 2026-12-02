@@ -3,6 +3,7 @@ package app.pocketfoundry.core.drivers
 import app.pocketfoundry.core.system.Paths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -11,6 +12,15 @@ import org.json.JSONObject
 import java.io.File
 
 class DriversTest {
+    @Test fun `the player's driver counts only while it's here and fits this phone, as after a restore onto another`() {
+        val turnip = Drivers.Driver("turnip", "Turnip", Drivers.Origin.CATALOG)
+        val find = { id: String -> turnip.takeIf { it.id == id } }
+        assertEquals("turnip", Drivers.playerChoice("turnip", find) { true })
+        assertNull(Drivers.playerChoice("turnip", find) { false })
+        assertNull(Drivers.playerChoice("removed", find) { true })
+        assertNull(Drivers.playerChoice(null, find) { true })
+    }
+
     @Test fun `options are NAME=value pairs split by any whitespace`() {
         assertEquals(mapOf("TU_DEBUG" to "noconform", "MESA_VK_WSI_PRESENT_MODE" to "fifo", "ZINK_DEBUG" to "x"),
                      Drivers.parseOptions("TU_DEBUG=noconform\nMESA_VK_WSI_PRESENT_MODE=fifo\t  ZINK_DEBUG=x"))

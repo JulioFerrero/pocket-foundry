@@ -94,7 +94,10 @@ object Drivers {
     fun chosen(context: Context): String = playerChoice(context) ?: Recommender.recommended(context)
 
     internal fun playerChoice(context: Context) =
-        DriverRecords(context).choice()?.takeIf { id -> find(context, id)?.let(::fits) == true }
+        playerChoice(DriverRecords(context).choice(), { find(context, it) }, ::fits)
+
+    internal fun playerChoice(choice: String?, find: (String) -> Driver?, fits: (Driver) -> Boolean) =
+        choice?.takeIf { id -> find(id)?.let(fits) == true }
 
     fun downloads(context: Context) = Settings(context).driverDownloads == Settings.Consent.ON
 
