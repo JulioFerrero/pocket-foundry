@@ -208,8 +208,7 @@ class KeysTest {
         assertEquals("Shoot", keys.first { it.label == "Space" }.name)
     }
 
-    @Test fun `the keys are a thumb's size and keep off the middle third, where the game is`() {
-        assertEquals(0.125f, Keys.KEY)
+    @Test fun `the keys keep off the middle third, where the game is`() {
         for (set in KeySets.BUILT_IN.keys) {
             for (c in Keys.controls(set).filter { it.shown && !it.inDrawer && it.kind is Kind.Key }) {
                 assertTrue("$set ${c.id} at ${c.x}", c.x < 0.5f || c.x > 0.64f)

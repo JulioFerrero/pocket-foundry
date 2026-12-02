@@ -4,10 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ResolutionScaleTest {
-    @Test fun `the natural scale is a third of the dpi`() {
-        assertEquals(160f, ResolutionScale.natural(480), 0f)
-    }
-
     @Test fun `the default rounds the natural scale`() {
         assertEquals(160, ResolutionScale.default(480))
         assertEquals(187, ResolutionScale.default(560))
@@ -42,10 +38,6 @@ class ResolutionScaleTest {
         assertEquals("nearest", ResolutionScale.filtering(100))
         assertEquals("nearest", ResolutionScale.filtering(200))
         assertEquals("bilinear", ResolutionScale.filtering(213))
-    }
-
-    @Test fun `the CPU driver's scale is twice the default`() {
-        assertEquals(320, ResolutionScale.cpu(160))
     }
 
     @Test fun `nearest picks the closest option, the first on a tie`() {

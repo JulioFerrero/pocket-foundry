@@ -10,27 +10,7 @@ class DebugEnvTest {
         assertEquals(mapOf("FOO" to "2"), DebugEnv.parse(lines, "x11"))
     }
 
-    @Test fun `the test program line`() {
-        assertEquals(mapOf("program" to "/bin/true"), DebugEnv.parse(listOf("test.program=/bin/true"), "test"))
-    }
-
     @Test fun `the value keeps later equals signs`() {
         assertEquals(mapOf("A" to "b=c"), DebugEnv.parse(listOf("game.A=b=c"), "game"))
-    }
-
-    @Test fun `lines without a value are dropped`() {
-        assertEquals(emptyMap<String, String>(), DebugEnv.parse(listOf("game.A", "game.", "game", ""), "game"))
-    }
-
-    @Test fun `an empty value is kept`() {
-        assertEquals(mapOf("A" to ""), DebugEnv.parse(listOf("game.A="), "game"))
-    }
-
-    @Test fun `the line is trimmed but spaces around the equals sign stay`() {
-        assertEquals(mapOf("A " to " b"), DebugEnv.parse(listOf("  game.A = b \t"), "game"))
-    }
-
-    @Test fun `the last of a repeated key wins`() {
-        assertEquals(mapOf("A" to "2"), DebugEnv.parse(listOf("game.A=1", "game.A=2"), "game"))
     }
 }

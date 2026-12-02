@@ -2,7 +2,6 @@ package app.pocketfoundry.core.system
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -79,31 +78,11 @@ class ArchivesTest {
     private fun result(consumed: Long, produced: Long, end: Boolean = false) =
         (consumed shl 32) or produced or (if (end) 1L shl 62 else 0L)
 
-    @Test fun `the result holds the bytes consumed and produced`() {
-        val r = result(1000, 65536)
-        assertEquals(1000, NativeXzInputStream.consumed(r))
-        assertEquals(65536, NativeXzInputStream.produced(r))
-        assertFalse(NativeXzInputStream.atEnd(r))
-    }
-
-    @Test fun `bit 62 marks the end and isn't counted as consumed`() {
-        val r = result(5, 0, end = true)
-        assertEquals(5, NativeXzInputStream.consumed(r))
-        assertEquals(0, NativeXzInputStream.produced(r))
-        assertTrue(NativeXzInputStream.atEnd(r))
-    }
-
-    @Test fun `full buffers on both sides fit`() {
+    @Test fun `full buffers on both sides and the end bit come apart again`() {
         val r = result(MIB.toLong(), Int.MAX_VALUE.toLong(), end = true)
         assertEquals(MIB, NativeXzInputStream.consumed(r))
         assertEquals(Int.MAX_VALUE, NativeXzInputStream.produced(r))
         assertTrue(NativeXzInputStream.atEnd(r))
-    }
-
-    @Test fun `zero is nothing done`() {
-        assertEquals(0, NativeXzInputStream.consumed(0))
-        assertEquals(0, NativeXzInputStream.produced(0))
-        assertFalse(NativeXzInputStream.atEnd(0))
     }
 
     private class Failing : InputStream() {

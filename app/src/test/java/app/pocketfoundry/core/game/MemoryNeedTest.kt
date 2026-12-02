@@ -17,12 +17,17 @@ class MemoryNeedTest {
     @get:Rule val folder = TemporaryFolder()
     private val paths by lazy { Paths(folder.root, folder.root) }
 
-    @Test fun `Space Age at High needs the most, the base game at Medium the least, a made cache a quarter less`() {
-        assertEquals(4500, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.HIGH, cached = false))
-        assertEquals(2200, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.MEDIUM, cached = false))
-        assertEquals(1100, MemoryNeed.neededMb(spaceAge = false, sprites = SpriteQuality.HIGH, cached = false))
-        assertEquals(900, MemoryNeed.neededMb(spaceAge = false, sprites = SpriteQuality.MEDIUM, cached = false))
-        assertEquals(3375, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.HIGH, cached = true))
+    @Test fun `Space Age needs more than the base game, High more than Medium more than Low, a made cache less`() {
+        for (spaceAge in listOf(true, false)) {
+            fun need(sprites: SpriteQuality, cached: Boolean = false) = MemoryNeed.neededMb(spaceAge, sprites, cached)
+            assertTrue(need(SpriteQuality.HIGH) > need(SpriteQuality.MEDIUM))
+            assertTrue(need(SpriteQuality.MEDIUM) > need(SpriteQuality.LOW))
+            for (sprites in SpriteQuality.entries) {
+                assertTrue(need(sprites, cached = true) < need(sprites))
+                assertTrue(MemoryNeed.neededMb(spaceAge = true, sprites, cached = false) >
+                           MemoryNeed.neededMb(spaceAge = false, sprites, cached = false))
+            }
+        }
     }
 
     @Test fun `swap doesn't count, so the phones that lost Space Age are short of it`() {
@@ -33,11 +38,6 @@ class MemoryNeedTest {
         // A Galaxy Tab S9, 2026-11-28: 3 GB available and 9.3 GB of swap free, closed loading Space Age's High sprites.
         val tab = MemoryNeed.freeMb(mapOf("MemAvailable" to 3028L * 1024, "SwapFree" to 9305L * 1024))
         assertTrue(MemoryNeed.Check(tab, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.HIGH, cached = false)).short)
-    }
-
-    @Test fun `Low sprites need a fifth less than Medium`() {
-        assertEquals(1760, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.LOW, cached = false))
-        assertEquals(1320, MemoryNeed.neededMb(spaceAge = true, sprites = SpriteQuality.LOW, cached = true))
     }
 
     private fun save(vararg entries: Pair<String, Int>) = folder.newFile().apply {

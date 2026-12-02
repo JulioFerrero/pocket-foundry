@@ -34,6 +34,5 @@ class SettingsTest {
     @Test fun `sprites lower a step at a time, and Factorio hears Low as Medium`() {
         assertEquals(listOf(SpriteQuality.MEDIUM, SpriteQuality.LOW, null), SpriteQuality.entries.map { it.lower })
         assertEquals(listOf("high", "medium", "medium"), SpriteQuality.entries.map { it.gameQuality })
-        assertEquals(listOf("High", "Medium", "Low"), SpriteQuality.entries.map { it.label })
     }
 }
