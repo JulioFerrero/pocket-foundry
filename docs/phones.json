@@ -921,6 +921,12 @@
           "source": "issue",
           "date": "2026-11-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/53"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "57–60",
+          "source": "shared",
+          "date": "2026-12-02"
         }
       ]
     },
@@ -1409,6 +1415,84 @@
           "result": "20–39",
           "source": "shared",
           "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S22",
+      "brand": "Samsung",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A15",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi K50",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–59",
+          "source": "shared",
+          "date": "2026-12-02"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Spark 30",
+      "brand": "Tecno",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59",
+          "source": "shared",
+          "date": "2026-12-02"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 13T",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-12-02"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 11S",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "44",
+          "source": "shared",
+          "date": "2026-12-02"
         }
       ]
     }
