@@ -8,8 +8,8 @@ import kotlin.enums.enumEntries
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-class Settings(context: Context) {
-    private val prefs = prefs(context)
+class Settings(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(prefs(context))
 
     var pauseInBackground by prefs.bool("pauseInBackground", true)
     var vibration by prefs.bool("vibration", true)

@@ -7,6 +7,8 @@ import app.pocketfoundry.core.system.Settings.ScreenControls
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.Settings.Touch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest {
@@ -18,6 +20,52 @@ class SettingsTest {
         assertEquals(listOf(Stat.FPS), Settings.overlayStatsOf(null, fpsCounter = true))
         assertEquals(Stat.DEFAULT, Settings.overlayStatsOf(null, fpsCounter = false))
         assertEquals(listOf(Stat.CPU, Stat.TEMP), Settings.overlayStatsOf("cpu,nonsense,temp", fpsCounter = true))
+    }
+
+    @Test fun `an install from before graphicsChosen keeps the sprites the player set, as the player's choice`() {
+        val prefs = FakePrefs("spriteQuality" to "medium")
+        Settings(prefs).setGraphicsDefaults(SpriteQuality.LOW, lightGraphics = true, onlyUnset = true)
+        with(Settings(prefs)) {
+            assertTrue(graphicsChosen)
+            assertEquals(SpriteQuality.MEDIUM, spriteQuality)
+            assertTrue(lightGraphics)
+        }
+    }
+
+    @Test fun `a new install takes the driver's graphics, not as the player's choice`() {
+        val settings = Settings(FakePrefs())
+        settings.setGraphicsDefaults(SpriteQuality.LOW, lightGraphics = true, onlyUnset = true)
+        assertFalse(settings.graphicsChosen)
+        assertEquals(SpriteQuality.LOW, settings.spriteQuality)
+        assertTrue(settings.lightGraphics)
+    }
+
+    @Test fun `a choice made since graphicsChosen stays at each start, and a driver switch replaces it`() {
+        val settings = Settings(FakePrefs())
+        settings.setGraphicsDefaults(SpriteQuality.LOW, lightGraphics = true, onlyUnset = true)
+        settings.spriteQuality = SpriteQuality.HIGH
+        settings.lightGraphics = false
+        settings.graphicsChosen = true
+        settings.setGraphicsDefaults(SpriteQuality.LOW, lightGraphics = true, onlyUnset = true)
+        assertTrue(settings.graphicsChosen)
+        assertEquals(SpriteQuality.HIGH, settings.spriteQuality)
+        assertFalse(settings.lightGraphics)
+        settings.setGraphicsDefaults(SpriteQuality.MEDIUM, lightGraphics = true, onlyUnset = false)
+        assertFalse(settings.graphicsChosen)
+        assertEquals(SpriteQuality.MEDIUM, settings.spriteQuality)
+        assertTrue(settings.lightGraphics)
+    }
+
+    @Test fun `the old FPS counter switch turns on the panel with FPS, until the player picks an overlay`() {
+        val prefs = FakePrefs("fpsCounter" to true)
+        assertEquals(Overlay.PANEL, Settings(prefs).overlayStyle)
+        assertEquals(listOf(Stat.FPS), Settings(prefs).overlayStats)
+        Settings(prefs).overlayStyle = Overlay.MINIMAL
+        Settings(prefs).overlayStats = listOf(Stat.CPU, Stat.TEMP)
+        assertEquals(Overlay.MINIMAL, Settings(prefs).overlayStyle)
+        assertEquals(listOf(Stat.CPU, Stat.TEMP), Settings(prefs).overlayStats)
+        assertEquals("minimal", prefs.values["overlayStyle"])
+        assertEquals("cpu,temp", prefs.values["overlayStats"])
     }
 
     @Test fun `each choice keeps the string phones already store, and one unknown reads as the default`() {
