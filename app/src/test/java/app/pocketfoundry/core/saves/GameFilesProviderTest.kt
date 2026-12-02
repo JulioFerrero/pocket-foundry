@@ -34,6 +34,13 @@ class GameFilesProviderTest {
         refused("/saves/.part")
         Files.createSymbolicLink(File(base, "out").toPath(), temp.newFolder("outside").toPath())
         refused("/out/x")
+        refused("/.hidden/../player-data.json")
+    }
+
+    @Test fun `a sibling folder whose name starts like the game's is outside it`() {
+        File(temp.newFolder("factorio-other"), "x").writeText("")
+        refused("/../factorio-other/x")
+        refused("/../factorio-other")
     }
 
     @Test fun `the number goes before the extension`() {
