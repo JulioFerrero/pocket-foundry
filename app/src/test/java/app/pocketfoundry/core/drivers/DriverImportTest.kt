@@ -18,6 +18,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class DriverImportTest {
     @get:Rule val temp = TemporaryFolder()
@@ -105,6 +107,75 @@ class DriverImportTest {
                                                      links = mapOf("liba.so" to "libb.so", "libb.so" to "liba.so")),
                                                  staging, null)
         assertEquals(listOf("libvulkan_x.so"), libraries.map { it.name })
+    }
+
+    /** Names kept as they are, leading slash and all, as a hostile archive would have them. */
+    private fun hostileTar(vararg entries: Pair<String, String>, links: Map<String, String> = emptyMap()) =
+        BufferedInputStream(ByteArrayOutputStream().also { bytes ->
+            TarArchiveOutputStream(bytes).use { tar ->
+                for ((name, text) in entries) {
+                    tar.putArchiveEntry(TarArchiveEntry(name, true).apply { size = text.length.toLong() })
+                    tar.write(text.toByteArray())
+                    tar.closeArchiveEntry()
+                }
+                for ((name, target) in links) {
+                    tar.putArchiveEntry(TarArchiveEntry(name, TarArchiveEntry.LF_SYMLINK, true).apply { linkName = target })
+                    tar.closeArchiveEntry()
+                }
+            }
+        }.toByteArray().inputStream())
+
+    private fun zip(vararg entries: Pair<String, String>) = BufferedInputStream(ByteArrayOutputStream().also { bytes ->
+        ZipOutputStream(bytes).use { zip ->
+            for ((name, text) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray())
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray().inputStream())
+
+    /** Staging sits beside the driver folders and the app's other files. */
+    private fun staging() = File(temp.newFolder(), "driver.importing").apply { mkdirs() }
+
+    private fun assertOnlyStaging(staging: File, libraries: List<File>) {
+        assertEquals(listOf(staging.name), staging.parentFile.list()!!.toList())
+        assertTrue(libraries.all { it.parentFile == staging })
+    }
+
+    @Test fun `a tar's entries named out of staging or from the root land in staging`() {
+        val staging = staging()
+        val (_, libraries) = DriverImport.unpack(hostileTar("../../libup.so" to "a", "/usr/lib/libroot.so" to "b",
+                                                            "lib/../../libdots.so" to "c"), staging, null)
+        assertEquals(setOf("libup.so", "libroot.so", "libdots.so"), libraries.map { it.name }.toSet())
+        assertOnlyStaging(staging, libraries)
+    }
+
+    @Test fun `a zip's entries named out of staging land in staging`() {
+        val staging = staging()
+        val (_, libraries) = DriverImport.unpack(zip("../../libvulkan_up.so" to "a", "/libvulkan_root.so" to "b"),
+                                                 staging, "driver.zip")
+        assertEquals(setOf("libvulkan_up.so", "libvulkan_root.so"), libraries.map { it.name }.toSet())
+        assertOnlyStaging(staging, libraries)
+    }
+
+    @Test fun `a link to a library in another folder of the archive is a copy of it`() {
+        val staging = staging()
+        val (_, libraries) = DriverImport.unpack(tar("lib/libvulkan_real.so" to "driver",
+                                                     links = mapOf("lib64/libvulkan_x.so" to "../lib/libvulkan_real.so")),
+                                                 staging, null)
+        assertEquals("driver", libraries.single { it.name == "libvulkan_x.so" }.readText())
+    }
+
+    @Test fun `a link never copies a file from outside staging`() {
+        val staging = staging()
+        File(staging.parentFile, "secret.so").writeText("secret")
+        val (_, libraries) = DriverImport.unpack(hostileTar("libvulkan_x.so" to "driver",
+                                                            links = mapOf("libsteal.so" to "../secret.so",
+                                                                          "/libroot.so" to "/data/secret.so")),
+                                                 staging, null)
+        assertEquals(listOf("libvulkan_x.so"), libraries.map { it.name })
+        assertTrue(staging.listFiles()!!.none { it.readText() == "secret" })
     }
 
     private val loadAddress = 0x10000L
