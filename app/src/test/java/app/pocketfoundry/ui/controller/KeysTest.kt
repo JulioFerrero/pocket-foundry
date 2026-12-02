@@ -88,12 +88,14 @@ class KeysTest {
         assertEquals(0, Keys.stickDirections(0.2f, -0.1f, 1f))
     }
 
-    @Test fun `the stick holds W up, W and D up and right`() {
+    @Test fun `the stick holds W, A, S or D each way, and two of them on a diagonal`() {
         assertEquals(DpadDir.UP.bit, Keys.stickDirections(0.05f, -0.9f, 1f))
-        assertEquals(DpadDir.UP.bit or DpadDir.RIGHT.bit, Keys.stickDirections(0.6f, -0.6f, 1f))
+        assertEquals(DpadDir.DOWN.bit, Keys.stickDirections(-0.05f, 0.9f, 1f))
         assertEquals(DpadDir.LEFT.bit, Keys.stickDirections(-1f, 0.1f, 1f))
-        assertEquals(KeyEvent.KEYCODE_W, Keys.stickCode(DpadDir.UP))
-        assertEquals(KeyEvent.KEYCODE_D, Keys.stickCode(DpadDir.RIGHT))
+        assertEquals(DpadDir.RIGHT.bit, Keys.stickDirections(0.9f, 0f, 1f))
+        assertEquals(DpadDir.UP.bit or DpadDir.RIGHT.bit, Keys.stickDirections(0.6f, -0.6f, 1f))
+        assertEquals(listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D),
+                     listOf(DpadDir.UP, DpadDir.LEFT, DpadDir.DOWN, DpadDir.RIGHT).map(Keys::stickCode))
     }
 
     @Test fun `the D-pad presses nothing in its middle, one arm straight on and two on a diagonal`() {
