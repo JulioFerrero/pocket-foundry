@@ -143,7 +143,7 @@ object DriverCheck {
 
     /** A check made under another runtime, phone driver or Options says nothing of this one. */
     fun kept(context: Context, driver: String): CheckRecord? =
-        DriverRecords.check(context, driver)?.takeIf { it.version == version(context, driver) }
+        DriverRecords(context).check(driver)?.takeIf { it.version == version(context, driver) }
 
     private fun hiding(environment: Map<String, String>, off: List<String>) =
         if (off.isEmpty()) environment else environment + (HIDE to off.joinToString(","))
@@ -266,7 +266,7 @@ object DriverCheck {
         private fun keep(start: Int, record: CheckRecord): CheckRecord {
             val kept = withFaults(record, CheckLog.since(paths, start))
             onStep("speed", 1f)
-            DriverRecords.setCheck(context, driver, kept)
+            DriverRecords(context).setCheck(driver, kept)
             return kept
         }
     }

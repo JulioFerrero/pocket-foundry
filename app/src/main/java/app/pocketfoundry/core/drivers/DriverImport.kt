@@ -132,7 +132,7 @@ object DriverImport {
         } finally {
             archive.delete()
         }
-        DriverRecords.forgetGames(context, entry.id)
+        DriverRecords(context).forgetGames(entry.id)
     }
 
     internal fun install(paths: Paths, entry: Catalog.Entry, archive: File) = staged(paths) { staging ->

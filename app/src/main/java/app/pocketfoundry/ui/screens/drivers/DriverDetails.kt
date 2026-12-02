@@ -133,7 +133,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
     private fun optionsField() = textField(launcher, "NAME=value …", 13f).apply {
         typeface = Typeface.MONOSPACE
         imeOptions = imeOptions or EditorInfo.IME_ACTION_DONE
-        doAfterTextChanged { DriverRecords.setOptions(launcher, driverId, it?.toString().orEmpty().trim()) }
+        doAfterTextChanged { DriverRecords(launcher).setOptions(driverId, it?.toString().orEmpty().trim()) }
         setOnEditorActionListener { view, _, _ ->
             view.clearFocus()
             launcher.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
@@ -162,10 +162,10 @@ class DriverDetails(private val launcher: LauncherActivity) {
         }
         val offered = driver.entry?.settings.orEmpty()
         if (offered.isNotEmpty()) {
-            val ticked = DriverRecords.settings(launcher, id)
+            val ticked = DriverRecords(launcher).settings(id)
             fact("Settings", offered.filter { it.id in ticked }.joinToString(", ") { it.label }.ifEmpty { "Default" })
         }
-        DriverRecords.options(launcher, id).takeIf { it.isNotEmpty() }?.let { fact("Options", it) }
+        DriverRecords(launcher).options(id).takeIf { it.isNotEmpty() }?.let { fact("Options", it) }
         if (facts.isEmpty()) facts.add(label(launcher, "Nothing else runs with it.", 14f, Factorio.FAINT))
     }
 
@@ -234,7 +234,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
     }
 
     private fun footer(driver: Driver, entry: Catalog.Entry?, downloaded: Boolean): String {
-        val lastGame = when (DriverRecords.outcome(launcher, driver.id)) {
+        val lastGame = when (DriverRecords(launcher).outcome(driver.id)) {
             Drivers.Outcome.RAN -> "ran fine"
             Drivers.Outcome.STOPPED -> "stopped unexpectedly"
             Drivers.Outcome.DIDNT_START -> "didn't start"
@@ -246,25 +246,25 @@ class DriverDetails(private val launcher: LauncherActivity) {
 
     private fun showSettings(driver: Driver) {
         checkboxes.removeAllViews()
-        val ticked = DriverRecords.settings(launcher, driver.id)
+        val ticked = DriverRecords(launcher).settings(driver.id)
         for (setting in driver.entry?.settings.orEmpty()) {
             checkboxes.add(row(launcher) {
                 add(label(launcher, setting.label, 14f), 0, WRAP, weight = 1f)
                 add(checkBox(launcher, setting.id in ticked) {
-                    DriverRecords.setSetting(launcher, driver.id, setting.id, it)
+                    DriverRecords(launcher).setSetting(driver.id, setting.id, it)
                     showRunning(driver, driver.id == Drivers.chosen(launcher))
                 })
             })
             if (setting.about.isNotEmpty()) checkboxes.add(label(launcher, setting.about, 13f, Factorio.FAINT))
         }
         checkboxes.shown = checkboxes.isNotEmpty()
-        options.setText(DriverRecords.options(launcher, driver.id))
+        options.setText(DriverRecords(launcher).options(driver.id))
     }
 
     private fun reset() {
-        DriverRecords.setOptions(launcher, driverId, "")
+        DriverRecords(launcher).setOptions(driverId, "")
         val driver = Drivers.find(launcher, driverId) ?: return
-        for (setting in driver.entry?.settings.orEmpty()) DriverRecords.setSetting(launcher, driverId, setting.id, false)
+        for (setting in driver.entry?.settings.orEmpty()) DriverRecords(launcher).setSetting(driverId, setting.id, false)
         show(driver)
     }
 

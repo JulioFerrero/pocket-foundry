@@ -283,7 +283,7 @@ object Session {
         AutoChanges.around(context, { "$name gives no OpenGL on this phone." }) {
             Drivers.record(context, driver, Drivers.Outcome.DIDNT_START)
             // Before 0.8.17 Mesa fell back to the CPU on its own, so a player may have picked one that "worked".
-            if (DriverRecords.choice(context) == driver) Drivers.choose(context, null)
+            if (DriverRecords(context).choice() == driver) Drivers.choose(context, null)
         }
         ScreenLog.add("not started: the driver gives no OpenGL, the next game skips it")
         throw NoOpenGL(name)

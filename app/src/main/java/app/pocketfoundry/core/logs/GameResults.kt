@@ -188,7 +188,7 @@ object GameResults {
         val kept = DriverCheck.kept(context, driver.id)
         val check = kept?.brief
         val speed = kept?.speed.orEmpty()
-        val last = DriverRecords.outcome(context, driver.id)?.let { Outcome.of(it).words }
+        val last = DriverRecords(context).outcome(driver.id)?.let { Outcome.of(it).words }
         if (check == null && speed.isEmpty() && last == null) null
         else TriedDriver(driver.name, Drivers.version(context, driver), check, speed, last)
     }

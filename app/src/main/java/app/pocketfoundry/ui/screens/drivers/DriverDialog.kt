@@ -236,7 +236,7 @@ internal class DriverState(val text: String, val face: Int, val ink: Int) {
         private const val UPDATE_INK = 0xFF10303D.toInt()
 
         fun of(context: Context, paths: Paths, driver: Driver, chosen: String): DriverState {
-            val outcome = DriverRecords.outcome(context, driver.id)
+            val outcome = DriverRecords(context).outcome(driver.id)
             val downloaded = isDownloaded(paths, driver)
             return when {
                 driver.id == chosen -> DriverState("In use", Tone.GREEN.face, Tone.GREEN.dark)

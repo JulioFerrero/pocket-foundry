@@ -103,7 +103,7 @@ object Reports {
                                   Gpu.renderer ?: "GPU unknown", driver, "Pocket Foundry ${context.appVersion()}")
         val lastGame = Session.lastGame?.let { GameEnding.describe(context, it) }
         val pads = gamepads(context).joinToString(", ") { it.name + if (it.isExternal) "" else " (built in)" }
-        val options = DriverRecords.options(context, played)
+        val options = DriverRecords(context).options(played)
         val checks = Drivers.all(context).sortedBy { it.id != played }.mapNotNull { driver ->
             DriverCheck.kept(context, driver.id)?.let { "Driver check, ${driver.name}: ${it.summary}\n" }
         }

@@ -10,8 +10,8 @@ internal object Recommender {
     class Pick(val id: String, val ahead: List<String>)
 
     private class Past(private val context: Context) {
-        fun failedInGame(id: String) = DriverRecords.outcome(context, id) == Outcome.FAILED
-        fun didntStart(id: String) = DriverRecords.outcome(context, id) == Outcome.DIDNT_START
+        fun failedInGame(id: String) = DriverRecords(context).outcome(id) == Outcome.FAILED
+        fun didntStart(id: String) = DriverRecords(context).outcome(id) == Outcome.DIDNT_START
         fun failedCheck(id: String) = DriverCheck.kept(context, id)?.passed == false
         fun passedOver(id: String) = didntStart(id) || failedCheck(id)
         fun cantPlay(id: String) = passedOver(id) || failedInGame(id)

@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.drivers
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
 import app.pocketfoundry.core.runtime.Runtime
@@ -10,83 +11,84 @@ import app.pocketfoundry.core.system.strings
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal object DriverRecords {
-    private const val CHOICE = "driver"
-    private const val OPTIONS = "driverOptionsById"
-    private const val GAMES = "driverGames"
-    private const val CHECKS = "driverChecks"
-    private const val SETTINGS = "driverSettings"
-    private const val OLD_OPTIONS = "driverOptions"
-    private val BY_DRIVER = listOf(OPTIONS, GAMES, CHECKS, SETTINGS)
+internal class DriverRecords(private val prefs: SharedPreferences, private val runtime: () -> String) {
+    constructor(context: Context) : this(Settings.prefs(context), { Runtime.version(context) })
 
-    fun choice(context: Context): String? = Settings.prefs(context).getString(CHOICE, null)
+    fun choice(): String? = prefs.getString(CHOICE, null)
 
-    fun setChoice(context: Context, id: String?) = Settings.prefs(context).edit { putString(CHOICE, id) }
+    fun setChoice(id: String?) = prefs.edit { putString(CHOICE, id) }
 
-    fun options(context: Context, id: String): String = read(context, OPTIONS).optString(id)
+    fun options(id: String): String = read(OPTIONS).optString(id)
 
-    fun setOptions(context: Context, id: String, text: String) =
-        update(context, OPTIONS) { if (text.isEmpty()) it.remove(id) else it.put(id, text) }
+    fun setOptions(id: String, text: String) =
+        update(OPTIONS) { if (text.isEmpty()) it.remove(id) else it.put(id, text) }
 
-    fun moveOldOptions(context: Context, toId: String) {
-        val prefs = Settings.prefs(context)
+    fun moveOldOptions(toId: String) {
         val old = prefs.getString(OLD_OPTIONS, "").orEmpty()
         if (old.isEmpty()) return
-        setOptions(context, toId, old)
+        setOptions(toId, old)
         prefs.edit { remove(OLD_OPTIONS) }
     }
 
-    fun outcome(context: Context, id: String): Drivers.Outcome? {
-        val ending = read(context, GAMES).optJSONObject(id) ?: return null
-        if (ending.optString("runtime") != Runtime.version(context)) return null
+    fun outcome(id: String): Drivers.Outcome? {
+        val ending = read(GAMES).optJSONObject(id) ?: return null
+        if (ending.optString("runtime") != runtime()) return null
         return Drivers.Outcome.entries.find { it.name == ending.optString("outcome") }
     }
 
-    fun setOutcome(context: Context, id: String, outcome: Drivers.Outcome) = update(context, GAMES) {
-        it.put(id, JSONObject().put("outcome", outcome.name).put("runtime", Runtime.version(context)))
+    fun setOutcome(id: String, outcome: Drivers.Outcome) = update(GAMES) {
+        it.put(id, JSONObject().put("outcome", outcome.name).put("runtime", runtime()))
     }
 
-    fun settings(context: Context, id: String): Set<String> =
-        read(context, SETTINGS).optJSONArray(id)?.strings().orEmpty().toSet()
+    fun settings(id: String): Set<String> = read(SETTINGS).optJSONArray(id)?.strings().orEmpty().toSet()
 
-    fun setSetting(context: Context, id: String, setting: String, on: Boolean) = update(context, SETTINGS) {
-        val ticked = settings(context, id).let { if (on) it + setting else it - setting }
+    fun setSetting(id: String, setting: String, on: Boolean) = update(SETTINGS) {
+        val ticked = settings(id).let { if (on) it + setting else it - setting }
         if (ticked.isEmpty()) it.remove(id) else it.put(id, JSONArray(ticked.sorted()))
     }
 
-    fun check(context: Context, id: String): CheckRecord? =
-        read(context, CHECKS).optJSONObject(id)?.let(CheckRecord::fromJson)
+    fun check(id: String): CheckRecord? = read(CHECKS).optJSONObject(id)?.let(CheckRecord::fromJson)
 
-    fun setCheck(context: Context, id: String, check: CheckRecord) =
-        update(context, CHECKS) { it.put(id, check.toJson()) }
+    fun setCheck(id: String, check: CheckRecord) = update(CHECKS) { it.put(id, check.toJson()) }
 
-    fun remove(context: Context, id: String) {
-        for (key in BY_DRIVER) update(context, key) { it.remove(id) }
+    fun remove(id: String) {
+        for (key in BY_DRIVER) update(key) { it.remove(id) }
     }
 
-    fun forgetGames(context: Context, id: String) {
-        for (key in listOf(GAMES, CHECKS)) update(context, key) { it.remove(id) }
+    fun forgetGames(id: String) {
+        for (key in listOf(GAMES, CHECKS)) update(key) { it.remove(id) }
     }
 
-    fun rename(context: Context, from: String, to: String) {
-        if (choice(context) == from) setChoice(context, to)
-        for (key in BY_DRIVER) update(context, key) {
+    fun rename(from: String, to: String) {
+        if (choice() == from) setChoice(to)
+        for (key in BY_DRIVER) update(key) {
             if (it.has(from) && !it.has(to)) it.put(to, it.get(from))
             it.remove(from)
         }
     }
 
-    @Synchronized
-    private fun update(context: Context, key: String, change: (JSONObject) -> Unit) =
-        Settings.prefs(context).edit { putString(key, read(context, key).also(change).toString()) }
+    private fun update(key: String, change: (JSONObject) -> Unit) = synchronized(LOCK) {
+        prefs.edit { putString(key, read(key).also(change).toString()) }
+    }
 
-    private fun read(context: Context, key: String): JSONObject {
-        val text = Settings.prefs(context).getString(key, "{}").orEmpty()
+    private fun read(key: String): JSONObject {
+        val text = prefs.getString(key, "{}").orEmpty()
         return try {
             JSONObject(text)
         } catch (e: Exception) {
             Log.w(TAG, "$key unreadable, starting over: $text", e)
             JSONObject()
         }
+    }
+
+    private companion object {
+        const val CHOICE = "driver"
+        const val OPTIONS = "driverOptionsById"
+        const val GAMES = "driverGames"
+        const val CHECKS = "driverChecks"
+        const val SETTINGS = "driverSettings"
+        const val OLD_OPTIONS = "driverOptions"
+        val BY_DRIVER = listOf(OPTIONS, GAMES, CHECKS, SETTINGS)
+        val LOCK = Any()
     }
 }

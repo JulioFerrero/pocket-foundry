@@ -94,12 +94,12 @@ object Drivers {
     fun chosen(context: Context): String = playerChoice(context) ?: Recommender.recommended(context)
 
     internal fun playerChoice(context: Context) =
-        DriverRecords.choice(context)?.takeIf { id -> find(context, id)?.let(::fits) == true }
+        DriverRecords(context).choice()?.takeIf { id -> find(context, id)?.let(::fits) == true }
 
     fun downloads(context: Context) = Settings(context).driverDownloads == Settings.Consent.ON
 
     fun record(context: Context, id: String, outcome: Outcome) =
-        switching(context) { DriverRecords.setOutcome(context, id, outcome) }
+        switching(context) { DriverRecords(context).setOutcome(id, outcome) }
 
     fun cpu(context: Context) = chosen(context) == CPU
 
@@ -166,13 +166,13 @@ object Drivers {
 
     /** The recommended driver changes with the catalog. */
     fun choose(context: Context, id: String?) = switching(context) {
-        DriverRecords.setChoice(context, id?.takeIf { it != Recommender.recommended(context) })
+        DriverRecords(context).setChoice(id?.takeIf { it != Recommender.recommended(context) })
     }
 
     fun remove(context: Context, id: String) {
         if (id == chosen(context)) choose(context, null)
         DriverImport.remove(Paths(context), id)
-        DriverRecords.remove(context, id)
+        DriverRecords(context).remove(id)
     }
 
     private fun switching(context: Context, change: () -> Unit) {
@@ -187,9 +187,9 @@ object Drivers {
      * Termux:X11 draws at the screen's own resolution until its prefs say otherwise, and a new install's say nothing.
      */
     fun setUp(context: Context) {
-        DriverRecords.rename(context, OLD_TURNIP, "turnip")
+        DriverRecords(context).rename(OLD_TURNIP, "turnip")
         GraphicsDefaults.set(context, cpu(context), onlyUnset = true)
-        DriverRecords.moveOldOptions(context, chosen(context))
+        DriverRecords(context).moveOldOptions(chosen(context))
     }
 
     fun environment(context: Context, id: String): Map<String, String> {
@@ -212,10 +212,11 @@ object Drivers {
     private const val X11_PREFIX = "TERMUX_X11_"
 
     fun overrides(context: Context, id: String): Map<String, String> {
-        val enabled = DriverRecords.settings(context, id)
+        val records = DriverRecords(context)
+        val enabled = records.settings(id)
         val settings = DriverImport.downloaded(Paths(context), id)?.settings.orEmpty().filter { it.id in enabled }
             .fold(emptyMap<String, String>()) { env, setting -> env + setting.env }
-        return settings + parseOptions(DriverRecords.options(context, id)) + DebugEnv.read(context, "game")
+        return settings + parseOptions(records.options(id)) + DebugEnv.read(context, "game")
     }
 
     fun xServerEnvironment(context: Context, id: String) = overrides(context, id).filterKeys { it.startsWith(X11_PREFIX) }
