@@ -61,6 +61,23 @@ static void bc1_three_colours_and_black(void)
     expect_texel("BC1 blue to red", got, 3, 0, 0, 0, 1);
 }
 
+/* The encoder's ends come out green first, under red, and BC1 reads ends in that order as three colours. */
+static void bc1_ends_swapped_for_four_colours(void)
+{
+    static const uint8_t red[4] = { 255, 0, 0, 255 }, green[4] = { 0, 255, 0, 255 };
+    Texels stripes, got;
+    uint8_t block[8];
+    for (int t = 0; t < 16; t++) memcpy(stripes[t], t % 2 ? red : green, 4);
+    encode_block(BC1, stripes, block);
+    const int c0 = block[0] | block[1] << 8, c1 = block[2] | block[3] << 8;
+    CHECK(c0 > c1, "BC1 red and green: ends %04x, %04x read as three colours", c0, c1);
+    decode_block(BC1, block, got);
+    for (int t = 0; t < 16; t++) {
+        const uint8_t *want = t % 2 ? red : green;
+        expect_texel("BC1 red and green", got, t, want[0], want[1], want[2], 0);
+    }
+}
+
 static void bc3_four_colours_either_way(void)
 {
     uint8_t block[16] = { 255, 255 };
@@ -204,6 +221,7 @@ int main(void)
 {
     bc1_four_colours();
     bc1_three_colours_and_black();
+    bc1_ends_swapped_for_four_colours();
     bc3_four_colours_either_way();
     bc4_eight_and_six_values();
     bc4_round_trip();
