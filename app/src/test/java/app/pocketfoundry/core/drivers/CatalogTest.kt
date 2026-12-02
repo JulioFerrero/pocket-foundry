@@ -73,6 +73,18 @@ class CatalogTest {
         assertEquals(emptyMap<String, String>(), Catalog.fixes(catalog, "panvk", "Adreno (TM) 740", 16))
     }
 
+    @Test fun `fixes that both apply add up, the later one in the catalog winning a name both set`() {
+        val two = Catalog.parse("""{"drivers": [], "fixes": [
+            {"id": "all-7xx", "drivers": ["turnip"], "gpus": ["Adreno (TM) 7??"],
+             "env": {"FD_DEV_FEATURES": "a=1", "TU_DEBUG": "noubwc"}},
+            {"id": "740", "drivers": ["turnip"], "gpus": ["Adreno (TM) 740"],
+             "env": {"FD_DEV_FEATURES": "b=1", "MESA_SHADER_CACHE_DISABLE": "true"}}]}""")
+        assertEquals(mapOf("FD_DEV_FEATURES" to "b=1", "TU_DEBUG" to "noubwc", "MESA_SHADER_CACHE_DISABLE" to "true"),
+                     Catalog.fixes(two, "turnip", "Adreno (TM) 740", 16))
+        assertEquals(mapOf("FD_DEV_FEATURES" to "a=1", "TU_DEBUG" to "noubwc"),
+                     Catalog.fixes(two, "turnip", "Adreno (TM) 750", 16))
+    }
+
     @Test fun `the driver screen names the fixes that apply`() {
         assertEquals(listOf("No black flashes on Android 16"),
                      Catalog.fixesFor(catalog, "turnip", "Adreno (TM) 740", 16).map { it.name })
