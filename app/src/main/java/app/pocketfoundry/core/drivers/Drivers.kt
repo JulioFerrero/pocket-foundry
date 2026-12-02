@@ -211,12 +211,16 @@ object Drivers {
 
     private const val X11_PREFIX = "TERMUX_X11_"
 
-    fun overrides(context: Context, id: String): Map<String, String> {
-        val records = DriverRecords(context)
+    fun overrides(context: Context, id: String): Map<String, String> =
+        overrides(DriverRecords(context), id, DriverImport.downloaded(Paths(context), id)?.settings.orEmpty(),
+                  DebugEnv.read(context, "game"))
+
+    internal fun overrides(records: DriverRecords, id: String, settings: List<Catalog.Setting>,
+                           debug: Map<String, String>): Map<String, String> {
         val enabled = records.settings(id)
-        val settings = DriverImport.downloaded(Paths(context), id)?.settings.orEmpty().filter { it.id in enabled }
+        val ticked = settings.filter { it.id in enabled }
             .fold(emptyMap<String, String>()) { env, setting -> env + setting.env }
-        return settings + parseOptions(records.options(id)) + DebugEnv.read(context, "game")
+        return ticked + parseOptions(records.options(id)) + debug
     }
 
     fun xServerEnvironment(context: Context, id: String) = overrides(context, id).filterKeys { it.startsWith(X11_PREFIX) }

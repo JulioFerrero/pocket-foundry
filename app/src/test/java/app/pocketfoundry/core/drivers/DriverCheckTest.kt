@@ -3,11 +3,34 @@ package app.pocketfoundry.core.drivers
 import app.pocketfoundry.core.drivers.DriverCheck.Drawing
 import app.pocketfoundry.core.drivers.DriverCheck.Found
 import app.pocketfoundry.core.drivers.DriverCheck.Result
+import app.pocketfoundry.core.system.FakePrefs
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DriverCheckTest {
+    @Test fun `a kept check counts only under the runtime, phone driver, Options and settings it was made with`() {
+        val records = DriverRecords(FakePrefs()) { "" }
+        val flip = listOf(Catalog.Setting("flip", "Show frames directly", "", mapOf("TERMUX_X11_FORCE_FLIP" to "1")))
+        fun version(runtime: String = "0123456789abcdef", phone: String = "", debug: Map<String, String> = emptyMap()) =
+            DriverCheck.version(runtime, phone, Drivers.overrides(records, "turnip", flip, debug))
+        fun kept(version: String = version()) = DriverCheck.kept(records, "turnip", version)
+        records.setCheck("turnip", CheckRecord(version()))
+        assertNotNull(kept())
+        assertNull(kept(version(runtime = "fedcba9876543210")))
+        assertNull(kept(version(phone = "Arm r38p1")))
+        assertNull(kept(version(debug = mapOf("MESA_DEBUG" to "1"))))
+        records.setOptions("turnip", "TU_DEBUG=noconform")
+        assertNull(kept())
+        records.setOptions("turnip", "")
+        records.setSetting("turnip", "flip", true)
+        assertNull(kept())
+        records.setSetting("turnip", "flip", false)
+        assertNotNull(kept())
+    }
+
     private val eds1 = "VK_EXT_extended_dynamic_state"
     private val eds2 = "VK_EXT_extended_dynamic_state2"
     private val first = listOf("VK_EXT_extended_dynamic_state3", "VK_EXT_color_write_enable",

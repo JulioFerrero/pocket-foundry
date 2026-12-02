@@ -141,9 +141,12 @@ object DriverCheck {
     private fun forGame(paths: Paths, driver: String, environment: Map<String, String>, found: CheckRecord) =
         withFindings(environment, found) { way, over -> Drivers.textureWay(paths, driver, over, way) }
 
-    /** A check made under another runtime, phone driver or Options says nothing of this one. */
     fun kept(context: Context, driver: String): CheckRecord? =
-        DriverRecords(context).check(driver)?.takeIf { it.version == version(context, driver) }
+        kept(DriverRecords(context), driver, version(context, driver))
+
+    /** A check made under another runtime, phone driver or Options says nothing of this one. */
+    internal fun kept(records: DriverRecords, driver: String, version: String): CheckRecord? =
+        records.check(driver)?.takeIf { it.version == version }
 
     private fun hiding(environment: Map<String, String>, off: List<String>) =
         if (off.isEmpty()) environment else environment + (HIDE to off.joinToString(","))
@@ -350,8 +353,10 @@ object DriverCheck {
             "Vulkan $version, samples " + sampled.joinToString(", ").ifEmpty { "no compressed formats" }
         }
 
-    private fun version(context: Context, driver: String) = listOf(
-        REVISION, Runtime.version(context), if (Drivers.isPhone(driver)) Gpu.driverVersion.orEmpty() else "",
-        Drivers.overrides(context, driver),
-    ).joinToString(" · ")
+    private fun version(context: Context, driver: String) =
+        version(Runtime.version(context), if (Drivers.isPhone(driver)) Gpu.driverVersion.orEmpty() else "",
+                Drivers.overrides(context, driver))
+
+    internal fun version(runtime: String, phoneDriver: String, overrides: Map<String, String>) =
+        listOf(REVISION, runtime, phoneDriver, overrides).joinToString(" · ")
 }
