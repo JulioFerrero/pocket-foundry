@@ -37,13 +37,28 @@ object GameImport {
         try {
             ProgressInputStream(Uris.open(context, uri), Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
             refusal(paths, staging)?.let { throw IOException(it) }
-            paths.game.deleteRecursively()
-            if (!staging.renameTo(paths.game)) throw IOException("Couldn't move the game into place")
+            replace(paths, staging)
         } catch (e: Exception) {
             staging.deleteRecursively()
             throw e
         }
         Log.i(TAG, "Imported the game in ${(System.nanoTime() - started) / 1_000_000} ms")
+    }
+
+    /** The old game is moved aside, not deleted, until the new one is in place: a failed move would lose it. */
+    internal fun replace(paths: Paths, staging: File, move: (File, File) -> Boolean = File::renameTo) {
+        val old = paths.gameReplaced
+        // An import stopped between the two moves left the player's game aside.
+        if (old.exists() && !paths.game.exists()) move(old, paths.game)
+        if (paths.game.exists()) {
+            old.deleteRecursively()
+            if (!move(paths.game, old)) throw IOException("Couldn't move the game into place")
+        }
+        if (!move(staging, paths.game)) {
+            if (old.exists()) move(old, paths.game)
+            throw IOException("Couldn't move the game into place")
+        }
+        old.deleteRecursively()
     }
 
     /**

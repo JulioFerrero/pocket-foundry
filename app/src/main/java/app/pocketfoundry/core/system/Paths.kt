@@ -50,6 +50,7 @@ class Paths(val files: File, nativeLibs: File) {
     val baseGraphics = File(gameReadData, "base/graphics")
     val coreGraphics = File(gameReadData, "core/graphics")
     val gameStaging = File(files, "game.importing")
+    val gameReplaced = File(files, "game.replaced")
 
     val gameData = File(files, "factorio")
     val config = File(gameData, "config/config.ini")
