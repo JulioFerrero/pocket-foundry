@@ -59,6 +59,7 @@ class GameFilesProvider : DocumentsProvider() {
         if (displayName.startsWith(".")) throw IOException("Names starting with a dot stay hidden")
         val isDir = mimeType == Document.MIME_TYPE_DIR
         var file = File(parent, displayName)
+        if (!isDir && replacesMod(base, file) && !file.delete()) throw IOException("Couldn't replace $displayName")
         var n = 1
         while (file.exists() || hidden(base, file)) file = File(parent, numberedName(displayName, n++, isDir))
         val made = if (isDir) file.mkdir() else file.createNewFile()
@@ -144,6 +145,27 @@ class GameFilesProvider : DocumentsProvider() {
             val dot = name.lastIndexOf('.').takeIf { it > 0 && !isDir } ?: name.length
             return name.substring(0, dot) + " ($n)" + name.substring(dot)
         }
+
+        /** Factorio won't start over a mod zip that isn't named as it was released, "helmod_2.4.1.zip". */
+        internal fun replacesMod(base: File, file: File) =
+            file.parentFile == File(base, "mods") && file.name.endsWith(".zip", ignoreCase = true) && file.isFile
+
+        /** Numbered by this provider before it replaced them, or by a browser's second download. */
+        fun unnumberMods(mods: File): List<String> =
+            mods.listFiles { f -> f.isFile && NUMBERED_ZIP.matches(f.name) }.orEmpty()
+                .groupBy { File(mods, NUMBERED_ZIP.matchEntire(it.name)!!.groupValues[1] + ".zip") }
+                .flatMap { (released, copies) ->
+                    val all = copies + listOfNotNull(released.takeIf { it.isFile })
+                    val newest = all.maxBy { it.lastModified() }
+                    val removed = all.filter { it != newest && it.delete() }
+                        .map { "mods: ${it.name} removed, an older copy of ${released.name}" }
+                    removed + listOfNotNull(
+                        "mods: ${newest.name} renamed to ${released.name}".takeIf {
+                            newest != released && !released.exists() && newest.renameTo(released)
+                        })
+                }
+
+        private val NUMBERED_ZIP = Regex("""(.+) \(\d+\)\.zip""", RegexOption.IGNORE_CASE)
 
         private val TEXT = setOf("json", "ini", "cfg", "lua", "log", "txt", "md")
         private val ROOT_COLUMNS = arrayOf(

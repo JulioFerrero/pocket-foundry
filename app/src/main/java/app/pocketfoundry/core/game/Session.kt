@@ -22,6 +22,7 @@ import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.runtime.Sdl
+import app.pocketfoundry.core.saves.GameFilesProvider
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
@@ -252,6 +253,7 @@ object Session {
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
         FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
+        if (!testing) GameFilesProvider.unnumberMods(paths.mods).forEach { ScreenLog.add(it) }
         val route = Route.of(paths, driver)
         val environment =
             GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW)

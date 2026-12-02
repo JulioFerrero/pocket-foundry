@@ -3,6 +3,8 @@ package app.pocketfoundry.core.saves
 import app.pocketfoundry.core.saves.GameFilesProvider.Companion.file
 import app.pocketfoundry.core.saves.GameFilesProvider.Companion.isPlainName
 import app.pocketfoundry.core.saves.GameFilesProvider.Companion.numberedName
+import app.pocketfoundry.core.saves.GameFilesProvider.Companion.replacesMod
+import app.pocketfoundry.core.saves.GameFilesProvider.Companion.unnumberMods
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -64,6 +66,42 @@ class GameFilesProviderTest {
     @Test fun `folders have no extension`() {
         assertEquals("mods (1)", numberedName("mods", 1, isDir = true))
         assertEquals("my.folder (2)", numberedName("my.folder", 2, isDir = true))
+    }
+
+    @Test fun `a mod zip copied in again replaces the one there instead of getting a number`() {
+        val mods = File(base, "mods").apply { mkdirs() }
+        val mod = File(mods, "helmod_2.4.1.zip").apply { writeText("old") }
+        assertTrue(replacesMod(base, mod))
+        assertFalse(replacesMod(base, File(mods, "flib_0.16.5.zip")))
+        assertFalse(replacesMod(base, File(mods, "mod-list.json").apply { writeText("{}") }))
+        assertFalse(replacesMod(base, File(base, "saves/base.zip").apply { parentFile!!.mkdirs(); writeText("") }))
+        assertFalse(replacesMod(base, File(mods, "folder.zip").apply { mkdir() }))
+    }
+
+    @Test fun `numbered copies of a mod go back to the name Factorio loads, the newest kept`() {
+        // A Galaxy S25 FE's helmod and a K13 Turbo Pro's bobpower, whose games wouldn't start.
+        val mods = File(base, "mods").apply { mkdirs() }
+        fun mod(name: String, text: String, modified: Long) =
+            File(mods, name).apply { writeText(text); setLastModified(modified) }
+        mod("helmod_2.4.1.zip", "first", 1_000_000L)
+        mod("helmod_2.4.1 (1).zip", "second", 2_000_000L)
+        mod("bobpower_3.0.2 (2).zip", "newest", 3_000_000L)
+        mod("bobpower_3.0.2 (1).zip", "older", 2_000_000L)
+        mod("flib_0.16.5.zip", "flib", 1_000_000L)
+        File(mods, "unpacked (1)").mkdir()
+
+        val lines = unnumberMods(mods)
+
+        assertEquals(listOf("bobpower_3.0.2.zip", "flib_0.16.5.zip", "helmod_2.4.1.zip", "unpacked (1)"),
+                     mods.list()!!.sorted())
+        assertEquals("second", File(mods, "helmod_2.4.1.zip").readText())
+        assertEquals("newest", File(mods, "bobpower_3.0.2.zip").readText())
+        assertEquals(setOf("mods: helmod_2.4.1.zip removed, an older copy of helmod_2.4.1.zip",
+                           "mods: helmod_2.4.1 (1).zip renamed to helmod_2.4.1.zip",
+                           "mods: bobpower_3.0.2 (1).zip removed, an older copy of bobpower_3.0.2.zip",
+                           "mods: bobpower_3.0.2 (2).zip renamed to bobpower_3.0.2.zip"), lines.toSet())
+        assertEquals(emptyList<String>(), unnumberMods(mods))
+        assertEquals(emptyList<String>(), unnumberMods(File(base, "no-mods-yet")))
     }
 
     @Test fun `a name without a slash passes, dots and all`() {
