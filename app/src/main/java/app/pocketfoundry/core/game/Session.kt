@@ -252,12 +252,14 @@ object Session {
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
         FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
-        val environment = if (settings.spriteQuality != SpriteQuality.LOW) applied.environment
-                          else GameEnvironment.lowSprites(applied.environment, paths.lowSprites.path)
+        val route = Route.of(paths, driver)
+        val environment =
+            GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
+        paths.gpuMemory.delete()
         val started = Program.start(paths, command, paths.gameLog,
                                     Sdl.environment(paths) + environment + ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
-                                    Route.of(paths, driver).libraryPath(paths, driver))
+                                    route.libraryPath(paths, driver))
         val game = Game(started, driver, testing, MemoryWatch(paths, started))
         // Known before anything else can fail, so that the failed start stops it.
         synchronized(lock) { this.game = game }

@@ -22,7 +22,7 @@ class Paths(val files: File, nativeLibs: File) {
     val eglVendors = File(prefix, "share/glvnd/egl_vendor.d")
     val drirc = File(prefix, "share/drirc.d")
     val hybris = File(lib, "hybris")
-    val lowSprites = File(lib, "libpocketfoundry-low.so")
+    val glLayer = File(lib, "libpocketfoundry-low.so")
     val hybrisIcd = File(hybris, "hybris_icd.json")
 
     fun program(name: String) = File(prefix, "bin/$name")
@@ -31,7 +31,7 @@ class Paths(val files: File, nativeLibs: File) {
     val speedTest = program("pocketfoundry-speedtest")
     val speedTestSdl = program("pocketfoundry-speedtest-sdl")
 
-    val shipped get() = listOf(xkb, xLocales, gconv, sdl, eglVendors, drirc, hybris, hybrisIcd, windowManager,
+    val shipped get() = listOf(xkb, xLocales, gconv, sdl, eglVendors, drirc, hybris, hybrisIcd, glLayer, windowManager,
                                     driverCheck, speedTest, speedTestSdl)
 
     /** No /tmp on Android. */
@@ -42,6 +42,7 @@ class Paths(val files: File, nativeLibs: File) {
     val screenSocket = File(tmp, "pocketfoundry-screen")
     val frameRate = File(tmp, "pocketfoundry-frame-rate")
     val frames = File(tmp, "pocketfoundry-frames")
+    val gpuMemory = File(tmp, "pocketfoundry-gpu-memory")
 
     val game = File(files, "game")
     val gameBinary = File(game, "bin/arm64/factorio")

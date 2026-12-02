@@ -14,6 +14,8 @@ internal object GameEnvironment {
     internal const val DETAILED_LOGS = "POCKETFOUNDRY_DETAILED_LOGS"
     internal const val LOW_GL = "POCKETFOUNDRY_LOW_GL"
     internal const val LOW_EGL = "POCKETFOUNDRY_LOW_EGL"
+    internal const val LOW_HALF = "POCKETFOUNDRY_LOW_HALF"
+    internal const val GPU_MEMORY = "POCKETFOUNDRY_GPU_MEMORY"
     private const val SDL_GL = "SDL_OPENGL_LIBRARY"
     private const val SDL_EGL = "SDL_EGL_LIBRARY"
 
@@ -31,12 +33,22 @@ internal object GameEnvironment {
     fun detailedLogs(context: Context) =
         if (Settings(context).detailedLogs) mapOf(DETAILED_LOGS to "1", "MESA_DEBUG" to "1") else emptyMap()
 
-    /** Low sprites' layer stands in front of the OpenGL and EGL SDL would load, and loads them itself. */
-    fun lowSprites(environment: Map<String, String>, layer: String): Map<String, String> = environment + mapOf(
-        LOW_GL to (environment[SDL_GL] ?: "libGL.so.1"),
-        LOW_EGL to (environment[SDL_EGL] ?: "libEGL.so.1"),
-        SDL_GL to layer,
-        SDL_EGL to layer)
+    /**
+     * The layer stands in front of the OpenGL and EGL SDL would load, and loads them itself. Android tells an app nothing
+     * of another process's GPU memory, so the layer counts the game's; with Low sprites it also keeps the atlases at
+     * half. llvmpipe's textures are the game's own memory, which Android already counts, so on the CPU it stays out
+     * unless Low needs it.
+     */
+    fun layer(environment: Map<String, String>, paths: Paths, route: Route, low: Boolean): Map<String, String> {
+        val counted = route != Route.CPU
+        if (!counted && !low) return environment
+        return environment + mapOf(
+            LOW_GL to (environment[SDL_GL] ?: "libGL.so.1"),
+            LOW_EGL to (environment[SDL_EGL] ?: "libEGL.so.1"),
+            SDL_GL to paths.glLayer.path,
+            SDL_EGL to paths.glLayer.path) +
+            listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null)
+    }
 
     private fun performanceHints(context: Context, paths: Paths): Map<String, String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyMap()

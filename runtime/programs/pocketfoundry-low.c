@@ -5,6 +5,9 @@
 #include <GL/gl.h>
 #include <GL/glext.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -12,18 +15,33 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
+#include "gpu-memory.h"
 #include "low-codec.h"
 #include "low-shader.h"
 
 #define MAX_UNITS 192
 
-static void say(const char* format, ...) {
+static void tell(const char* who, const char* format, va_list args) {
+    char line[512];
+    const int start = snprintf(line, sizeof line, "%s: ", who);
+    vsnprintf(line + start, sizeof line - start - 1, format, args);
+    strcat(line, "\n");
+    fputs(line, stderr);
+}
+
+__attribute__((format(printf, 1, 2))) static void say(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    fputs("Low sprites: ", stderr);
-    vfprintf(stderr, format, args);
-    fputc('\n', stderr);
+    tell("Low sprites", format, args);
+    va_end(args);
+}
+
+__attribute__((format(printf, 1, 2))) static void say_layer(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    tell("GL layer", format, args);
     va_end(args);
 }
 
@@ -86,12 +104,15 @@ static void* real_gl(const char* name) {
     return found;
 }
 
+static int halving;
+static const char* memory_file;
+
 __attribute__((constructor)) static void open_real(void) {
     const char* gl = getenv("POCKETFOUNDRY_LOW_GL");
     const char* egl = getenv("POCKETFOUNDRY_LOW_EGL");
     gl_library = dlopen(gl && *gl ? gl : "libGL.so.1", RTLD_NOW | RTLD_LOCAL);
     egl_library = dlopen(egl && *egl ? egl : "libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
-    if (!gl_library) say("no OpenGL library: %s", dlerror());
+    if (!gl_library) say_layer("no OpenGL library: %s", dlerror());
     if (gl_library) real_glXGetProcAddressARB = dlsym(gl_library, "glXGetProcAddressARB");
     if (egl_library) real_eglGetProcAddress = dlsym(egl_library, "eglGetProcAddress");
 #define RESOLVE_EGL(name) forward_##name = egl_library ? dlsym(egl_library, #name) : NULL; \
@@ -100,16 +121,31 @@ __attribute__((constructor)) static void open_real(void) {
     if (!forward_##name && real_glXGetProcAddressARB) forward_##name = real_glXGetProcAddressARB(#name);
     EGL_FORWARDS(RESOLVE_EGL)
     GLX_FORWARDS(RESOLVE_GLX)
-    say("in front of %s and %s", gl && *gl ? gl : "libGL.so.1", egl && *egl ? egl : "libEGL.so.1");
+    const char* half = getenv("POCKETFOUNDRY_LOW_HALF");
+    halving = half && !strcmp(half, "1");
+    const char* file = getenv("POCKETFOUNDRY_GPU_MEMORY");
+    memory_file = file && *file ? strdup(file) : NULL;
+    say_layer("in front of %s and %s, GPU memory counted%s%s", gl && *gl ? gl : "libGL.so.1",
+              egl && *egl ? egl : "libEGL.so.1", memory_file ? " into " : "", memory_file ? memory_file : "");
+    if (halving) say("on");
 }
 
 #define HOOKS(X) \
-    X(glActiveTexture) X(glBindTexture) X(glBindTextureUnit) X(glBindTextures) X(glDeleteTextures) X(glTexStorage2D) \
-    X(glTextureStorage2D) X(glTexImage2D) X(glCompressedTexImage2D) X(glCompressedTexSubImage2D) \
+    X(glActiveTexture) X(glBindTexture) X(glBindTextureUnit) X(glBindTextures) X(glCompressedTexSubImage2D) \
     X(glCompressedTextureSubImage2D) X(glGetTexLevelParameteriv) X(glGetTexLevelParameterfv) \
     X(glGetTextureLevelParameteriv) X(glGetTextureLevelParameterfv) X(glCopyImageSubData) X(glGetCompressedTexImage) \
     X(glGetCompressedTextureImage) X(glShaderSource) X(glAttachShader) X(glLinkProgram) X(glUseProgram) X(glUniform1i) \
     X(glUniform1iv) X(glProgramUniform1i) X(glProgramUniform1iv)
+#define HALVED(X) X(glDeleteTextures) X(glTexStorage2D) X(glTextureStorage2D) X(glTexImage2D) X(glCompressedTexImage2D)
+#define COUNTS(X) \
+    X(glCreateTextures) X(glTexImage1D) X(glTexImage3D) X(glCompressedTexImage1D) X(glCompressedTexImage3D) \
+    X(glCopyTexImage1D) X(glCopyTexImage2D) X(glTexImage2DMultisample) X(glTexImage3DMultisample) X(glTexStorage1D) \
+    X(glTexStorage3D) X(glTexStorage2DMultisample) X(glTexStorage3DMultisample) X(glTextureStorage1D) \
+    X(glTextureStorage3D) X(glTextureStorage2DMultisample) X(glTextureStorage3DMultisample) X(glGenerateMipmap) \
+    X(glGenerateTextureMipmap) X(glBindBuffer) X(glBindBufferBase) X(glBindBufferRange) X(glBindVertexArray) \
+    X(glBufferData) X(glBufferStorage) X(glNamedBufferData) X(glNamedBufferStorage) X(glDeleteBuffers) \
+    X(glRenderbufferStorage) X(glRenderbufferStorageMultisample) X(glNamedRenderbufferStorage) \
+    X(glNamedRenderbufferStorageMultisample) X(glDeleteRenderbuffers)
 #define DRAWS(X) \
     X(glDrawArrays, (GLenum m, GLint f, GLsizei c), (m, f, c)) \
     X(glDrawArraysInstanced, (GLenum m, GLint f, GLsizei c, GLsizei n), (m, f, c, n)) \
@@ -134,16 +170,22 @@ __attribute__((constructor)) static void open_real(void) {
     X(glMultiDrawElementsBaseVertex, \
       (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n, const GLint* v), (m, c, t, i, n, v)) \
     X(glMultiDrawElementsIndirect, (GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s), (m, t, i, n, s))
-#define OWN(X) X(glGetIntegerv) X(glBindBuffer) X(glMapBufferRange) X(glUnmapBuffer) X(glGetUniformLocation) \
-    X(glGetUniformiv) X(glBufferSubData)
+#define OWN(X) X(glGetIntegerv) X(glMapBufferRange) X(glUnmapBuffer) X(glGetUniformLocation) X(glGetUniformiv) \
+    X(glBufferSubData)
 
 #define REAL(name) static __typeof__(name)* real_##name;
 #define DRAW_REAL(name, params, args) REAL(name)
 HOOKS(REAL)
+HALVED(REAL)
+COUNTS(REAL)
 DRAWS(DRAW_REAL)
 OWN(REAL)
 #define HOOK(name) static __typeof__(name) hook_##name;
+#define COUNT(name) static __typeof__(name) count_##name;
 HOOKS(HOOK)
+HALVED(HOOK)
+HALVED(COUNT)
+COUNTS(COUNT)
 
 static pthread_once_t own_loaded = PTHREAD_ONCE_INIT;
 
@@ -151,12 +193,13 @@ static void resolve_own(void) {
 #define RESOLVE(name) if (!real_##name) real_##name = real_gl(#name);
     OWN(RESOLVE)
     HOOKS(RESOLVE)
+    HALVED(RESOLVE)
+    COUNTS(RESOLVE)
 }
 
 static void load_own(void) { pthread_once(&own_loaded, resolve_own); }
 
 #define HALF_FROM 1024
-#define MAX_LEVELS 16
 
 struct texture {
     int half;
@@ -202,15 +245,34 @@ static struct texture texture_copy(GLuint id) {
 
 static int is_half(GLuint id) { return texture_copy(id).half; }
 
-static GLsizei level_size(GLsizei size, int level) { return size >> level ? size >> level : 1; }
 static GLsizei blocks(GLsizei size) { return (size + 3) / 4; }
 
-static GLuint bound_2d(void) {
+static GLenum texture_binding(GLenum target) {
+    switch (texture_target(target)) {
+    case GL_TEXTURE_1D: return GL_TEXTURE_BINDING_1D;
+    case GL_TEXTURE_2D: return GL_TEXTURE_BINDING_2D;
+    case GL_TEXTURE_3D: return GL_TEXTURE_BINDING_3D;
+    case GL_TEXTURE_1D_ARRAY: return GL_TEXTURE_BINDING_1D_ARRAY;
+    case GL_TEXTURE_2D_ARRAY: return GL_TEXTURE_BINDING_2D_ARRAY;
+    case GL_TEXTURE_RECTANGLE: return GL_TEXTURE_BINDING_RECTANGLE;
+    case GL_TEXTURE_CUBE_MAP: return GL_TEXTURE_BINDING_CUBE_MAP;
+    case GL_TEXTURE_CUBE_MAP_ARRAY: return GL_TEXTURE_BINDING_CUBE_MAP_ARRAY;
+    case GL_TEXTURE_2D_MULTISAMPLE: return GL_TEXTURE_BINDING_2D_MULTISAMPLE;
+    case GL_TEXTURE_2D_MULTISAMPLE_ARRAY: return GL_TEXTURE_BINDING_2D_MULTISAMPLE_ARRAY;
+    default: return 0;
+    }
+}
+
+static GLuint bound_texture(GLenum target) {
+    const GLenum binding = texture_binding(target);
+    if (!binding) return 0;
     load_own();
     GLint id = 0;
-    real_glGetIntegerv(GL_TEXTURE_BINDING_2D, &id);
+    real_glGetIntegerv(binding, &id);
     return (GLuint)id;
 }
+
+static GLuint bound_2d(void) { return bound_texture(GL_TEXTURE_2D); }
 
 struct group {
     GLuint texture;
@@ -249,6 +311,264 @@ static void forget(GLuint id) {
     if (t && t->half) forget_groups(id);
     if (t) memset(t, 0, sizeof *t);
     pthread_mutex_unlock(&lock);
+}
+
+struct counted {
+    int64_t bytes;
+    int64_t level[MAX_LEVELS];
+    uint8_t faces[MAX_LEVELS];
+    GLenum target, format, type;
+    GLsizei width, height, depth;
+    int immutable;
+};
+
+struct tally {
+    int64_t bytes;
+    int objects;
+};
+
+static pthread_mutex_t count_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct counted** counted_textures;
+static size_t counted_room;
+static int64_t* buffer_sizes;
+static size_t buffer_room;
+static int64_t* renderbuffer_sizes;
+static size_t renderbuffer_room;
+static struct tally texture_tally, buffer_tally, renderbuffer_tally;
+
+static void retally(struct tally* t, int64_t was, int64_t now) {
+    t->bytes += now - was;
+    t->objects += (now > 0) - (was > 0);
+}
+
+static int publish(int64_t bytes) {
+    char temp[PATH_MAX], text[32];
+    if (snprintf(temp, sizeof temp, "%s.new", memory_file) >= (int)sizeof temp) return 0;
+    const int length = snprintf(text, sizeof text, "%lld\n", (long long)bytes);
+    const int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return 0;
+    const int whole = write(fd, text, length) == length;
+    close(fd);
+    return whole && !rename(temp, memory_file);
+}
+
+static void* write_memory(void* unused) {
+    (void)unused;
+    int64_t written = -1, logged = -1;
+    int failed = 0;
+    for (unsigned second = 1;; second++) {
+        struct timespec one = {1, 0};
+        nanosleep(&one, NULL);
+        pthread_mutex_lock(&count_lock);
+        const struct tally t = texture_tally, b = buffer_tally, r = renderbuffer_tally;
+        pthread_mutex_unlock(&count_lock);
+        const int64_t total = t.bytes + b.bytes + r.bytes;
+        if (memory_file && total != written) {
+            if (publish(total)) written = total;
+            else if (!failed++) say_layer("%s can't be written: %s", memory_file, strerror(errno));
+        }
+        if (second % 10 == 0 && total >> 20 != logged >> 20) {
+            say_layer("GPU memory counted: %lld MB, textures %lld MB in %d, buffers %lld MB in %d, renderbuffers %lld MB "
+                      "in %d", (long long)total >> 20, (long long)t.bytes >> 20, t.objects, (long long)b.bytes >> 20,
+                      b.objects, (long long)r.bytes >> 20, r.objects);
+            logged = total;
+        }
+    }
+    return NULL;
+}
+
+static pthread_once_t writer_started = PTHREAD_ONCE_INIT;
+
+static void start_writer(void) {
+    pthread_t writer;
+    if (!pthread_create(&writer, NULL, write_memory, NULL)) pthread_detach(writer);
+}
+
+static void counted_now(void) { pthread_once(&writer_started, start_writer); }
+
+static struct counted* counted_texture(GLuint id) {
+    struct counted** grown = grow(counted_textures, &counted_room, id, sizeof *counted_textures);
+    if (!grown) return NULL;
+    counted_textures = grown;
+    if (!grown[id]) grown[id] = calloc(1, sizeof **grown);
+    return grown[id];
+}
+
+static int64_t level_bytes(const struct counted* t, int level) {
+    return t->level[level] * __builtin_popcount(t->faces[level]);
+}
+
+static void count_level(GLuint id, GLenum target, GLint level, GLenum format, GLenum type, GLsizei width,
+                        GLsizei height, GLsizei depth, int64_t bytes) {
+    if (!id || level < 0 || level >= MAX_LEVELS) return;
+    const int face = cube_face(target);
+    pthread_mutex_lock(&count_lock);
+    struct counted* t = counted_texture(id);
+    if (t && !t->immutable) {
+        const int64_t was = t->bytes;
+        if (level == 0)
+            t->target = texture_target(target), t->format = format, t->type = type, t->width = width,
+            t->height = height, t->depth = depth;
+        t->bytes -= level_bytes(t, level);
+        t->level[level] = bytes;
+        t->faces[level] |= 1 << (face > 0 ? face : 0);
+        t->bytes += level_bytes(t, level);
+        retally(&texture_tally, was, t->bytes);
+    }
+    pthread_mutex_unlock(&count_lock);
+    counted_now();
+}
+
+static void count_image(GLuint id, GLenum target, GLint level, GLenum format, GLenum type, GLsizei width,
+                        GLsizei height, GLsizei depth) {
+    count_level(id, target, level, format, type, width, height, depth, image_bytes(format, type, width, height, depth));
+}
+
+static void count_storage(GLuint id, GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height,
+                          GLsizei depth, GLsizei samples) {
+    if (!id) return;
+    const int64_t bytes = storage_bytes(target, levels, format, width, height, depth, samples);
+    pthread_mutex_lock(&count_lock);
+    struct counted* t = counted_texture(id);
+    if (t && !t->immutable) {
+        retally(&texture_tally, t->bytes, bytes);
+        memset(t, 0, sizeof *t);
+        t->bytes = bytes, t->immutable = 1, t->target = target, t->format = format, t->width = width,
+        t->height = height, t->depth = depth;
+    }
+    pthread_mutex_unlock(&count_lock);
+    counted_now();
+}
+
+// From level 0 to the last, as glGenerateMipmap makes them unless the game moved GL_TEXTURE_BASE_LEVEL or
+// GL_TEXTURE_MAX_LEVEL: asking would wait for the driver under Mesa's glthread.
+static void count_mipmaps(GLuint id) {
+    pthread_mutex_lock(&count_lock);
+    struct counted* t = id && id < counted_room ? counted_textures[id] : NULL;
+    if (t && !t->immutable && t->faces[0] && t->target != GL_TEXTURE_2D_MULTISAMPLE &&
+        t->target != GL_TEXTURE_2D_MULTISAMPLE_ARRAY) {
+        const int64_t was = t->bytes;
+        const int levels = full_levels(t->target, t->width, t->height, t->depth);
+        for (int level = 1; level < levels; level++) {
+            GLsizei w = t->width, h = t->height, d = t->depth;
+            level_dims(t->target, level, &w, &h, &d);
+            t->bytes -= level_bytes(t, level);
+            t->level[level] = image_bytes(t->format, t->type, w, h, d);
+            t->faces[level] = t->faces[0];
+            t->bytes += level_bytes(t, level);
+        }
+        retally(&texture_tally, was, t->bytes);
+    }
+    pthread_mutex_unlock(&count_lock);
+}
+
+static GLenum created_target(GLuint id, GLenum guess) {
+    pthread_mutex_lock(&count_lock);
+    const struct counted* t = id < counted_room ? counted_textures[id] : NULL;
+    const GLenum target = t && t->target ? t->target : guess;
+    pthread_mutex_unlock(&count_lock);
+    return target;
+}
+
+static void uncount_textures(GLsizei count, const GLuint* list) {
+    pthread_mutex_lock(&count_lock);
+    for (GLsizei i = 0; i < count; i++) {
+        const GLuint id = list[i];
+        if (!id || id >= counted_room || !counted_textures[id]) continue;
+        retally(&texture_tally, counted_textures[id]->bytes, 0);
+        free(counted_textures[id]);
+        counted_textures[id] = NULL;
+    }
+    pthread_mutex_unlock(&count_lock);
+}
+
+static void count_sized(int64_t** sizes, size_t* room, struct tally* tally, GLuint id, int64_t bytes) {
+    if (!id) return;
+    pthread_mutex_lock(&count_lock);
+    int64_t* grown = grow(*sizes, room, id, sizeof **sizes);
+    if (grown) {
+        *sizes = grown;
+        retally(tally, grown[id], bytes);
+        grown[id] = bytes;
+    }
+    pthread_mutex_unlock(&count_lock);
+    counted_now();
+}
+
+static void uncount_sized(int64_t* sizes, size_t room, struct tally* tally, GLsizei count, const GLuint* list) {
+    pthread_mutex_lock(&count_lock);
+    for (GLsizei i = 0; i < count; i++)
+        if (list[i] < room && sizes[list[i]]) {
+            retally(tally, sizes[list[i]], 0);
+            sizes[list[i]] = 0;
+        }
+    pthread_mutex_unlock(&count_lock);
+}
+
+static void count_buffer(GLuint id, GLsizeiptr size) {
+    count_sized(&buffer_sizes, &buffer_room, &buffer_tally, id, size > 0 ? size : 0);
+}
+
+static void count_renderbuffer(GLuint id, GLenum format, GLsizei samples, GLsizei width, GLsizei height) {
+    const int64_t bytes = image_bytes(format, 0, width, height, 1) * (samples > 1 ? samples : 1);
+    count_sized(&renderbuffer_sizes, &renderbuffer_room, &renderbuffer_tally, id, bytes);
+}
+
+#define BUFFER_TARGETS 14
+#define ELEMENTS 0
+
+static __thread GLuint bound_buffers[BUFFER_TARGETS];
+static __thread unsigned buffers_known;
+
+static int buffer_slot(GLenum target, GLenum* binding) {
+    switch (target) {
+    case GL_ELEMENT_ARRAY_BUFFER: *binding = GL_ELEMENT_ARRAY_BUFFER_BINDING; return ELEMENTS;
+    case GL_ARRAY_BUFFER: *binding = GL_ARRAY_BUFFER_BINDING; return 1;
+    case GL_PIXEL_PACK_BUFFER: *binding = GL_PIXEL_PACK_BUFFER_BINDING; return 2;
+    case GL_PIXEL_UNPACK_BUFFER: *binding = GL_PIXEL_UNPACK_BUFFER_BINDING; return 3;
+    case GL_UNIFORM_BUFFER: *binding = GL_UNIFORM_BUFFER_BINDING; return 4;
+    case GL_TEXTURE_BUFFER: *binding = GL_TEXTURE_BUFFER_BINDING; return 5;
+    case GL_TRANSFORM_FEEDBACK_BUFFER: *binding = GL_TRANSFORM_FEEDBACK_BUFFER_BINDING; return 6;
+    case GL_COPY_READ_BUFFER: *binding = GL_COPY_READ_BUFFER_BINDING; return 7;
+    case GL_COPY_WRITE_BUFFER: *binding = GL_COPY_WRITE_BUFFER_BINDING; return 8;
+    case GL_DRAW_INDIRECT_BUFFER: *binding = GL_DRAW_INDIRECT_BUFFER_BINDING; return 9;
+    case GL_SHADER_STORAGE_BUFFER: *binding = GL_SHADER_STORAGE_BUFFER_BINDING; return 10;
+    case GL_DISPATCH_INDIRECT_BUFFER: *binding = GL_DISPATCH_INDIRECT_BUFFER_BINDING; return 11;
+    case GL_QUERY_BUFFER: *binding = GL_QUERY_BUFFER_BINDING; return 12;
+    case GL_ATOMIC_COUNTER_BUFFER: *binding = GL_ATOMIC_COUNTER_BUFFER_BINDING; return 13;
+    default: return -1;
+    }
+}
+
+static void bind_buffer(GLenum target, GLuint buffer) {
+    GLenum binding;
+    const int slot = buffer_slot(target, &binding);
+    if (slot < 0) return;
+    bound_buffers[slot] = buffer;
+    buffers_known |= 1u << slot;
+}
+
+// A binding the thread hasn't seen made, from before its context was made current or a vertex array's element buffer,
+// is asked once: Mesa's glthread waits for the driver to answer most glGetIntegerv.
+static GLuint bound_buffer(GLenum target) {
+    GLenum binding;
+    const int slot = buffer_slot(target, &binding);
+    if (slot < 0) return 0;
+    if (!(buffers_known >> slot & 1)) {
+        load_own();
+        GLint id = 0;
+        real_glGetIntegerv(binding, &id);
+        bound_buffers[slot] = (GLuint)id;
+        buffers_known |= 1u << slot;
+    }
+    return bound_buffers[slot];
+}
+
+static GLuint bound_renderbuffer(void) {
+    load_own();
+    GLint id = 0;
+    real_glGetIntegerv(GL_RENDERBUFFER_BINDING, &id);
+    return (GLuint)id;
 }
 
 static void* report(void* unused) {
@@ -492,68 +812,300 @@ static void hook_glBindTextures(GLuint first, GLsizei count, const GLuint* list)
     real_glBindTextures(first, count, list);
 }
 
-static void hook_glDeleteTextures(GLsizei count, const GLuint* list) {
-    for (GLsizei i = 0; i < count; i++) forget(list[i]);
+static void count_glDeleteTextures(GLsizei count, const GLuint* list) {
+    uncount_textures(count, list);
     real_glDeleteTextures(count, list);
 }
 
-static void hook_glTexStorage2D(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
-    const int kept = target == GL_TEXTURE_2D ? start_texture(bound_2d(), format, width, height, levels) : 0;
-    if (kept) levels = kept, width /= 2, height /= 2;
+static void hook_glDeleteTextures(GLsizei count, const GLuint* list) {
+    for (GLsizei i = 0; i < count; i++) forget(list[i]);
+    count_glDeleteTextures(count, list);
+}
+
+static void count_glCreateTextures(GLenum target, GLsizei count, GLuint* list) {
+    real_glCreateTextures(target, count, list);
+    pthread_mutex_lock(&count_lock);
+    for (GLsizei i = 0; i < count; i++) {
+        struct counted* t = list[i] ? counted_texture(list[i]) : NULL;
+        if (t) t->target = target;
+    }
+    pthread_mutex_unlock(&count_lock);
+}
+
+static void count_glTexStorage1D(GLenum target, GLsizei levels, GLenum format, GLsizei width) {
+    count_storage(bound_texture(target), target, levels, format, width, 1, 1, 1);
+    real_glTexStorage1D(target, levels, format, width);
+}
+
+static void count_glTexStorage2D(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
+    count_storage(bound_texture(target), target, levels, format, width, height, 1, 1);
     real_glTexStorage2D(target, levels, format, width, height);
 }
 
-static void hook_glTextureStorage2D(GLuint id, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
-    const int kept = start_texture(id, format, width, height, levels);
+static void hook_glTexStorage2D(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
+    const GLuint id = bound_texture(target);
+    const int kept = target == GL_TEXTURE_2D && id ? start_texture(id, format, width, height, levels) : 0;
     if (kept) levels = kept, width /= 2, height /= 2;
+    count_storage(id, target, levels, format, width, height, 1, 1);
+    real_glTexStorage2D(target, levels, format, width, height);
+}
+
+static void count_glTexStorage3D(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height,
+                                 GLsizei depth) {
+    count_storage(bound_texture(target), target, levels, format, width, height, depth, 1);
+    real_glTexStorage3D(target, levels, format, width, height, depth);
+}
+
+static void count_glTexStorage2DMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei width,
+                                            GLsizei height, GLboolean fixed) {
+    count_storage(bound_texture(target), target, 1, format, width, height, 1, samples);
+    real_glTexStorage2DMultisample(target, samples, format, width, height, fixed);
+}
+
+static void count_glTexStorage3DMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei width,
+                                            GLsizei height, GLsizei depth, GLboolean fixed) {
+    count_storage(bound_texture(target), target, 1, format, width, height, depth, samples);
+    real_glTexStorage3DMultisample(target, samples, format, width, height, depth, fixed);
+}
+
+static void count_glTextureStorage1D(GLuint id, GLsizei levels, GLenum format, GLsizei width) {
+    count_storage(id, created_target(id, GL_TEXTURE_1D), levels, format, width, 1, 1, 1);
+    real_glTextureStorage1D(id, levels, format, width);
+}
+
+static void count_glTextureStorage2D(GLuint id, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
+    count_storage(id, created_target(id, GL_TEXTURE_2D), levels, format, width, height, 1, 1);
     real_glTextureStorage2D(id, levels, format, width, height);
+}
+
+static void hook_glTextureStorage2D(GLuint id, GLsizei levels, GLenum format, GLsizei width, GLsizei height) {
+    const GLenum target = created_target(id, GL_TEXTURE_2D);
+    const int kept = target == GL_TEXTURE_2D ? start_texture(id, format, width, height, levels) : 0;
+    if (kept) levels = kept, width /= 2, height /= 2;
+    count_storage(id, target, levels, format, width, height, 1, 1);
+    real_glTextureStorage2D(id, levels, format, width, height);
+}
+
+static void count_glTextureStorage3D(GLuint id, GLsizei levels, GLenum format, GLsizei width, GLsizei height,
+                                     GLsizei depth) {
+    count_storage(id, created_target(id, GL_TEXTURE_2D_ARRAY), levels, format, width, height, depth, 1);
+    real_glTextureStorage3D(id, levels, format, width, height, depth);
+}
+
+static void count_glTextureStorage2DMultisample(GLuint id, GLsizei samples, GLenum format, GLsizei width,
+                                                GLsizei height, GLboolean fixed) {
+    count_storage(id, created_target(id, GL_TEXTURE_2D_MULTISAMPLE), 1, format, width, height, 1, samples);
+    real_glTextureStorage2DMultisample(id, samples, format, width, height, fixed);
+}
+
+static void count_glTextureStorage3DMultisample(GLuint id, GLsizei samples, GLenum format, GLsizei width,
+                                                GLsizei height, GLsizei depth, GLboolean fixed) {
+    count_storage(id, created_target(id, GL_TEXTURE_2D_MULTISAMPLE_ARRAY), 1, format, width, height, depth, samples);
+    real_glTextureStorage3DMultisample(id, samples, format, width, height, depth, fixed);
+}
+
+static void count_glTexImage1D(GLenum target, GLint level, GLint format, GLsizei width, GLint border,
+                               GLenum data_format, GLenum type, const void* data) {
+    count_image(bound_texture(target), target, level, (GLenum)format, type, width, 1, 1);
+    real_glTexImage1D(target, level, format, width, border, data_format, type, data);
+}
+
+static void count_glTexImage2D(GLenum target, GLint level, GLint format, GLsizei width, GLsizei height, GLint border,
+                               GLenum data_format, GLenum type, const void* data) {
+    count_image(bound_texture(target), target, level, (GLenum)format, type, width, height, 1);
+    real_glTexImage2D(target, level, format, width, height, border, data_format, type, data);
 }
 
 static void hook_glTexImage2D(GLenum target, GLint level, GLint format, GLsizei width, GLsizei height, GLint border,
                               GLenum data_format, GLenum type, const void* data) {
-    if (target == GL_TEXTURE_2D) {
-        const GLuint id = bound_2d();
-        enum codec codec;
-        if (level == 0) {
-            // The game makes an atlas in a BC format with no data and fills it later.
-            const int bc = !data && codec_of((GLenum)format, &codec);
-            if (start_texture(id, bc ? (GLenum)format : 0, width, height, MAX_LEVELS)) {
-                real_glTexImage2D(target, 0, format, width / 2, height / 2, border, data_format, type, NULL);
-                return;
+    if (target != GL_TEXTURE_2D) {
+        count_glTexImage2D(target, level, format, width, height, border, data_format, type, data);
+        return;
+    }
+    const GLuint id = bound_2d();
+    enum codec codec;
+    if (level == 0) {
+        // The game makes an atlas in a BC format with no data and fills it later.
+        const int bc = !data && codec_of((GLenum)format, &codec);
+        if (start_texture(id, bc ? (GLenum)format : 0, width, height, MAX_LEVELS)) {
+            count_image(id, target, 0, (GLenum)format, type, width / 2, height / 2, 1);
+            real_glTexImage2D(target, 0, format, width / 2, height / 2, border, data_format, type, NULL);
+            return;
+        }
+    } else {
+        const struct texture t = texture_copy(id);
+        if (t.half) {
+            if (level < t.levels) {
+                const GLsizei w = level_size(t.width / 2, level), h = level_size(t.height / 2, level);
+                count_image(id, target, level, (GLenum)format, type, w, h, 1);
+                real_glTexImage2D(target, level, format, w, h, border, data_format, type, NULL);
             }
-        } else {
-            const struct texture t = texture_copy(id);
-            if (t.half) {
-                if (level < t.levels)
-                    real_glTexImage2D(target, level, format, level_size(t.width / 2, level),
-                                      level_size(t.height / 2, level), border, data_format, type, NULL);
-                return;
-            }
+            return;
         }
     }
+    count_image(id, target, level, (GLenum)format, type, width, height, 1);
     real_glTexImage2D(target, level, format, width, height, border, data_format, type, data);
+}
+
+static void count_glTexImage3D(GLenum target, GLint level, GLint format, GLsizei width, GLsizei height, GLsizei depth,
+                               GLint border, GLenum data_format, GLenum type, const void* data) {
+    count_image(bound_texture(target), target, level, (GLenum)format, type, width, height, depth);
+    real_glTexImage3D(target, level, format, width, height, depth, border, data_format, type, data);
+}
+
+static void count_glTexImage2DMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei width,
+                                          GLsizei height, GLboolean fixed) {
+    count_level(bound_texture(target), target, 0, format, 0, width, height, 1,
+                image_bytes(format, 0, width, height, 1) * (samples > 1 ? samples : 1));
+    real_glTexImage2DMultisample(target, samples, format, width, height, fixed);
+}
+
+static void count_glTexImage3DMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei width,
+                                          GLsizei height, GLsizei depth, GLboolean fixed) {
+    count_level(bound_texture(target), target, 0, format, 0, width, height, depth,
+                image_bytes(format, 0, width, height, depth) * (samples > 1 ? samples : 1));
+    real_glTexImage3DMultisample(target, samples, format, width, height, depth, fixed);
+}
+
+static void count_glCompressedTexImage1D(GLenum target, GLint level, GLenum format, GLsizei width, GLint border,
+                                         GLsizei size, const void* data) {
+    count_level(bound_texture(target), target, level, format, 0, width, 1, 1, size);
+    real_glCompressedTexImage1D(target, level, format, width, border, size, data);
+}
+
+static void count_glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei width, GLsizei height,
+                                         GLint border, GLsizei size, const void* data) {
+    count_level(bound_texture(target), target, level, format, 0, width, height, 1, size);
+    real_glCompressedTexImage2D(target, level, format, width, height, border, size, data);
 }
 
 static void hook_glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei width, GLsizei height,
                                         GLint border, GLsizei size, const void* data) {
-    if (target == GL_TEXTURE_2D) {
-        const GLuint id = bound_2d();
-        if (level == 0) start_texture(id, format, width, height, MAX_LEVELS);
-        const struct texture t = texture_copy(id);
-        if (t.half) {
-            if (level >= t.levels) return;
-            const GLsizei w = level_size(t.width / 2, level), h = level_size(t.height / 2, level);
-            real_glCompressedTexImage2D(target, level, format, w, h, border,
-                                        blocks(w) * blocks(h) * block_bytes(t.codec), NULL);
-            load_own();
-            GLint unpack = 0;
-            real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
-            // With an unpack buffer bound, data is an offset into it, and NULL is offset 0.
-            if (data || unpack) sub_image(id, level, 0, 0, width, height, format, size, data);
-            return;
-        }
+    if (target != GL_TEXTURE_2D) {
+        count_glCompressedTexImage2D(target, level, format, width, height, border, size, data);
+        return;
     }
+    const GLuint id = bound_2d();
+    if (level == 0) start_texture(id, format, width, height, MAX_LEVELS);
+    const struct texture t = texture_copy(id);
+    if (t.half) {
+        if (level >= t.levels) return;
+        const GLsizei w = level_size(t.width / 2, level), h = level_size(t.height / 2, level);
+        const GLsizei kept = blocks(w) * blocks(h) * block_bytes(t.codec);
+        count_level(id, target, level, format, 0, w, h, 1, kept);
+        real_glCompressedTexImage2D(target, level, format, w, h, border, kept, NULL);
+        load_own();
+        GLint unpack = 0;
+        real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+        // With an unpack buffer bound, data is an offset into it, and NULL is offset 0.
+        if (data || unpack) sub_image(id, level, 0, 0, width, height, format, size, data);
+        return;
+    }
+    count_level(id, target, level, format, 0, width, height, 1, size);
     real_glCompressedTexImage2D(target, level, format, width, height, border, size, data);
+}
+
+static void count_glCompressedTexImage3D(GLenum target, GLint level, GLenum format, GLsizei width, GLsizei height,
+                                         GLsizei depth, GLint border, GLsizei size, const void* data) {
+    count_level(bound_texture(target), target, level, format, 0, width, height, depth, size);
+    real_glCompressedTexImage3D(target, level, format, width, height, depth, border, size, data);
+}
+
+static void count_glCopyTexImage1D(GLenum target, GLint level, GLenum format, GLint x, GLint y, GLsizei width,
+                                   GLint border) {
+    count_image(bound_texture(target), target, level, format, 0, width, 1, 1);
+    real_glCopyTexImage1D(target, level, format, x, y, width, border);
+}
+
+static void count_glCopyTexImage2D(GLenum target, GLint level, GLenum format, GLint x, GLint y, GLsizei width,
+                                   GLsizei height, GLint border) {
+    count_image(bound_texture(target), target, level, format, 0, width, height, 1);
+    real_glCopyTexImage2D(target, level, format, x, y, width, height, border);
+}
+
+static void count_glGenerateMipmap(GLenum target) {
+    count_mipmaps(bound_texture(target));
+    real_glGenerateMipmap(target);
+}
+
+static void count_glGenerateTextureMipmap(GLuint id) {
+    count_mipmaps(id);
+    real_glGenerateTextureMipmap(id);
+}
+
+static void count_glBindBuffer(GLenum target, GLuint buffer) {
+    bind_buffer(target, buffer);
+    real_glBindBuffer(target, buffer);
+}
+
+static void count_glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {
+    bind_buffer(target, buffer);
+    real_glBindBufferBase(target, index, buffer);
+}
+
+static void count_glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) {
+    bind_buffer(target, buffer);
+    real_glBindBufferRange(target, index, buffer, offset, size);
+}
+
+static void count_glBindVertexArray(GLuint array) {
+    buffers_known &= ~(1u << ELEMENTS);
+    real_glBindVertexArray(array);
+}
+
+static void count_glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum usage) {
+    count_buffer(bound_buffer(target), size);
+    real_glBufferData(target, size, data, usage);
+}
+
+static void count_glBufferStorage(GLenum target, GLsizeiptr size, const void* data, GLbitfield flags) {
+    count_buffer(bound_buffer(target), size);
+    real_glBufferStorage(target, size, data, flags);
+}
+
+static void count_glNamedBufferData(GLuint buffer, GLsizeiptr size, const void* data, GLenum usage) {
+    count_buffer(buffer, size);
+    real_glNamedBufferData(buffer, size, data, usage);
+}
+
+static void count_glNamedBufferStorage(GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags) {
+    count_buffer(buffer, size);
+    real_glNamedBufferStorage(buffer, size, data, flags);
+}
+
+static void count_glDeleteBuffers(GLsizei count, const GLuint* list) {
+    uncount_sized(buffer_sizes, buffer_room, &buffer_tally, count, list);
+    for (GLsizei i = 0; i < count; i++)
+        for (int slot = 0; slot < BUFFER_TARGETS; slot++)
+            if (list[i] && bound_buffers[slot] == list[i]) bound_buffers[slot] = 0;
+    real_glDeleteBuffers(count, list);
+}
+
+static void count_glRenderbufferStorage(GLenum target, GLenum format, GLsizei width, GLsizei height) {
+    count_renderbuffer(bound_renderbuffer(), format, 1, width, height);
+    real_glRenderbufferStorage(target, format, width, height);
+}
+
+static void count_glRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei width,
+                                                   GLsizei height) {
+    count_renderbuffer(bound_renderbuffer(), format, samples, width, height);
+    real_glRenderbufferStorageMultisample(target, samples, format, width, height);
+}
+
+static void count_glNamedRenderbufferStorage(GLuint id, GLenum format, GLsizei width, GLsizei height) {
+    count_renderbuffer(id, format, 1, width, height);
+    real_glNamedRenderbufferStorage(id, format, width, height);
+}
+
+static void count_glNamedRenderbufferStorageMultisample(GLuint id, GLsizei samples, GLenum format, GLsizei width,
+                                                        GLsizei height) {
+    count_renderbuffer(id, format, samples, width, height);
+    real_glNamedRenderbufferStorageMultisample(id, samples, format, width, height);
+}
+
+static void count_glDeleteRenderbuffers(GLsizei count, const GLuint* list) {
+    uncount_sized(renderbuffer_sizes, renderbuffer_room, &renderbuffer_tally, count, list);
+    real_glDeleteRenderbuffers(count, list);
 }
 
 static void hook_glCompressedTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width,
@@ -830,16 +1382,23 @@ struct hook {
 
 #define ENTRY(name) {#name, (void*)hook_##name, (void**)&real_##name},
 #define DRAW_ENTRY(name, params, args) ENTRY(name)
-static struct hook hooks[] = {HOOKS(ENTRY) DRAWS(DRAW_ENTRY)};
+#define COUNT_ENTRY(name) {#name, (void*)count_##name, (void**)&real_##name},
+static struct hook halving_hooks[] = {HOOKS(ENTRY) HALVED(ENTRY) DRAWS(DRAW_ENTRY)};
+static struct hook counting_hooks[] = {HALVED(COUNT_ENTRY) COUNTS(COUNT_ENTRY)};
+
+static struct hook* hook_named(struct hook* hooks, size_t count, const char* name) {
+    for (size_t i = 0; i < count; i++)
+        if (!strcmp(hooks[i].name, name)) return &hooks[i];
+    return NULL;
+}
 
 static void* lookup(const char* name) {
     if (!name) return NULL;
-    for (size_t i = 0; i < sizeof hooks / sizeof *hooks; i++)
-        if (!strcmp(hooks[i].name, name)) {
-            if (!*hooks[i].real) *hooks[i].real = real_gl(name);
-            return *hooks[i].real ? hooks[i].hook : NULL;
-        }
-    return real_gl(name);
+    struct hook* hook = halving ? hook_named(halving_hooks, sizeof halving_hooks / sizeof *halving_hooks, name) : NULL;
+    if (!hook) hook = hook_named(counting_hooks, sizeof counting_hooks / sizeof *counting_hooks, name);
+    if (!hook) return real_gl(name);
+    if (!*hook->real) *hook->real = real_gl(name);
+    return *hook->real ? hook->hook : NULL;
 }
 
 void* eglGetProcAddress(const char* name) {

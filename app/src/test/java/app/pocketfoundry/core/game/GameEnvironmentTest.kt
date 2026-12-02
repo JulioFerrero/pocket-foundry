@@ -1,27 +1,53 @@
 package app.pocketfoundry.core.game
 
+import app.pocketfoundry.core.drivers.Route
+import app.pocketfoundry.core.system.Paths
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 
 class GameEnvironmentTest {
-    private val layer = "/usr/lib/libpocketfoundry-low.so"
+    private val paths = Paths(File("/files"), File("/lib"))
+    private val layer = paths.glLayer.path
+    private val mobileGlues = mapOf("SDL_OPENGL_LIBRARY" to "/d/libmobileglues.so", "SDL_EGL_LIBRARY" to "/d/libmgx11.so",
+                                    "SDL_VIDEO_FORCE_EGL" to "1")
 
-    @Test fun `in front of Mesa Low sprites' layer loads the runtime's OpenGL and EGL`() {
-        val over = GameEnvironment.lowSprites(mapOf("MESA_LOADER_DRIVER_OVERRIDE" to "zink"), layer)
+    @Test fun `in front of Mesa the layer loads the runtime's OpenGL and EGL and counts the GPU memory`() {
+        val over = GameEnvironment.layer(mapOf("MESA_LOADER_DRIVER_OVERRIDE" to "zink"), paths, Route.PHONE, low = false)
         assertEquals(layer, over["SDL_OPENGL_LIBRARY"])
         assertEquals(layer, over["SDL_EGL_LIBRARY"])
         assertEquals("libGL.so.1", over[GameEnvironment.LOW_GL])
         assertEquals("libEGL.so.1", over[GameEnvironment.LOW_EGL])
+        assertEquals(paths.gpuMemory.path, over[GameEnvironment.GPU_MEMORY])
+        assertNull(over[GameEnvironment.LOW_HALF])
         assertEquals("zink", over["MESA_LOADER_DRIVER_OVERRIDE"])
     }
 
-    @Test fun `in front of MobileGlues Low sprites' layer loads the libraries SDL was given`() {
-        val over = GameEnvironment.lowSprites(mapOf("SDL_OPENGL_LIBRARY" to "/d/libmobileglues.so",
-                                         "SDL_EGL_LIBRARY" to "/d/libmgx11.so", "SDL_VIDEO_FORCE_EGL" to "1"), layer)
+    @Test fun `in front of MobileGlues the layer loads the libraries SDL was given`() {
+        val over = GameEnvironment.layer(mobileGlues, paths, Route.MOBILEGLUES, low = false)
         assertEquals("/d/libmobileglues.so", over[GameEnvironment.LOW_GL])
         assertEquals("/d/libmgx11.so", over[GameEnvironment.LOW_EGL])
         assertEquals(layer, over["SDL_OPENGL_LIBRARY"])
         assertEquals(layer, over["SDL_EGL_LIBRARY"])
         assertEquals("1", over["SDL_VIDEO_FORCE_EGL"])
+        assertEquals(paths.gpuMemory.path, over[GameEnvironment.GPU_MEMORY])
+    }
+
+    @Test fun `Low sprites turn the layer's halving on`() {
+        for (route in listOf(Route.MESA_VULKAN, Route.MOBILEGLUES)) {
+            val over = GameEnvironment.layer(mobileGlues, paths, route, low = true)
+            assertEquals("1", over[GameEnvironment.LOW_HALF])
+            assertEquals(paths.gpuMemory.path, over[GameEnvironment.GPU_MEMORY])
+        }
+    }
+
+    @Test fun `on the CPU the layer stays out unless Low sprites need it, and counts nothing`() {
+        val environment = mapOf("GALLIUM_DRIVER" to "llvmpipe")
+        assertEquals(environment, GameEnvironment.layer(environment, paths, Route.CPU, low = false))
+        val low = GameEnvironment.layer(environment, paths, Route.CPU, low = true)
+        assertEquals(layer, low["SDL_OPENGL_LIBRARY"])
+        assertEquals("1", low[GameEnvironment.LOW_HALF])
+        assertNull(low[GameEnvironment.GPU_MEMORY])
     }
 }

@@ -178,11 +178,15 @@ class ContractTest {
         assertCalls(sdl, "SDL_getenv", GameEnvironment.HINTS, "SDL_pocketfoundry.c")
     }
 
-    @Test fun `Low sprites' layer loads the OpenGL and EGL the app names`() {
-        val low = read("runtime/programs/pocketfoundry-low.c")
-        for (name in listOf(GameEnvironment.LOW_GL, GameEnvironment.LOW_EGL)) {
-            assertCalls(low, "getenv", name, "pocketfoundry-low.c")
+    @Test fun `the GL layer loads the OpenGL and EGL, halves and writes the GPU memory by the names the app sets`() {
+        val layer = read("runtime/programs/pocketfoundry-low.c")
+        for (name in listOf(GameEnvironment.LOW_GL, GameEnvironment.LOW_EGL, GameEnvironment.LOW_HALF,
+                            GameEnvironment.GPU_MEMORY)) {
+            assertCalls(layer, "getenv", name, "pocketfoundry-low.c")
         }
+        val on = GameEnvironment.layer(emptyMap(), paths, Route.PHONE, low = true).getValue(GameEnvironment.LOW_HALF)
+        assertTrue("pocketfoundry-low.c doesn't take $on for halving",
+                   Regex("""strcmp\(\s*\w+\s*,\s*"${Regex.escape(on)}"\s*\)""").containsMatchIn(layer))
     }
 
     @Test fun `libhybris reads Android's properties by the names the app sets`() {

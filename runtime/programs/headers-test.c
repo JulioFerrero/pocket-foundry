@@ -5,6 +5,48 @@
 #include "low-codec.h"
 #include "low-shader.h"
 
+/* CI's tests run without Khronos' headers, which the runtime gets in its Docker image: gpu-memory.h's names, copied. */
+enum {
+    GL_TEXTURE_2D = 0x0DE1, GL_UNSIGNED_BYTE = 0x1401, GL_SHORT = 0x1402, GL_UNSIGNED_SHORT = 0x1403, GL_INT = 0x1404,
+    GL_UNSIGNED_INT = 0x1405, GL_FLOAT = 0x1406, GL_HALF_FLOAT = 0x140B, GL_STENCIL_INDEX = 0x1901,
+    GL_DEPTH_COMPONENT = 0x1902, GL_RED = 0x1903, GL_ALPHA = 0x1906, GL_RGB = 0x1907, GL_RGBA = 0x1908,
+    GL_LUMINANCE = 0x1909, GL_LUMINANCE_ALPHA = 0x190A, GL_R3_G3_B2 = 0x2A10, GL_UNSIGNED_BYTE_3_3_2 = 0x8032,
+    GL_UNSIGNED_SHORT_4_4_4_4 = 0x8033, GL_UNSIGNED_SHORT_5_5_5_1 = 0x8034, GL_UNSIGNED_INT_8_8_8_8 = 0x8035,
+    GL_UNSIGNED_INT_10_10_10_2 = 0x8036, GL_ALPHA8 = 0x803C, GL_ALPHA16 = 0x803E, GL_LUMINANCE8 = 0x8040,
+    GL_LUMINANCE16 = 0x8042, GL_LUMINANCE8_ALPHA8 = 0x8045, GL_INTENSITY = 0x8049, GL_INTENSITY8 = 0x804B,
+    GL_RGB8 = 0x8051, GL_RGB16 = 0x8054, GL_RGBA4 = 0x8056, GL_RGB5_A1 = 0x8057, GL_RGBA8 = 0x8058, GL_RGBA16 = 0x805B,
+    GL_TEXTURE_3D = 0x806F, GL_BGR = 0x80E0, GL_BGRA = 0x80E1, GL_DEPTH_COMPONENT16 = 0x81A5, GL_RG = 0x8227,
+    GL_R8 = 0x8229, GL_R16 = 0x822A, GL_RG8 = 0x822B, GL_R16F = 0x822D, GL_RG16F = 0x822F, GL_RG32F = 0x8230,
+    GL_R8I = 0x8231, GL_R8UI = 0x8232, GL_R16I = 0x8233, GL_R16UI = 0x8234, GL_RG8I = 0x8237, GL_RG8UI = 0x8238,
+    GL_RG32I = 0x823B, GL_RG32UI = 0x823C, GL_UNSIGNED_BYTE_2_3_3_REV = 0x8362, GL_UNSIGNED_SHORT_5_6_5 = 0x8363,
+    GL_UNSIGNED_SHORT_5_6_5_REV = 0x8364, GL_UNSIGNED_SHORT_4_4_4_4_REV = 0x8365,
+    GL_UNSIGNED_SHORT_1_5_5_5_REV = 0x8366, GL_UNSIGNED_INT_8_8_8_8_REV = 0x8367,
+    GL_UNSIGNED_INT_2_10_10_10_REV = 0x8368, GL_COMPRESSED_RGB_S3TC_DXT1_EXT = 0x83F0,
+    GL_COMPRESSED_RGBA_S3TC_DXT1_EXT = 0x83F1, GL_COMPRESSED_RGBA_S3TC_DXT3_EXT = 0x83F2,
+    GL_COMPRESSED_RGBA_S3TC_DXT5_EXT = 0x83F3, GL_DEPTH_STENCIL = 0x84F9, GL_UNSIGNED_INT_24_8 = 0x84FA,
+    GL_TEXTURE_CUBE_MAP = 0x8513, GL_TEXTURE_CUBE_MAP_POSITIVE_X = 0x8515, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z = 0x851A,
+    GL_RGBA32F = 0x8814, GL_RGB32F = 0x8815, GL_RGBA16F = 0x881A, GL_RGB16F = 0x881B, GL_DEPTH24_STENCIL8 = 0x88F0,
+    GL_TEXTURE_1D_ARRAY = 0x8C18, GL_TEXTURE_2D_ARRAY = 0x8C1A, GL_UNSIGNED_INT_10F_11F_11F_REV = 0x8C3B,
+    GL_UNSIGNED_INT_5_9_9_9_REV = 0x8C3E, GL_COMPRESSED_SRGB_S3TC_DXT1_EXT = 0x8C4C,
+    GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT = 0x8C4D, GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT = 0x8C4E,
+    GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT = 0x8C4F, GL_DEPTH32F_STENCIL8 = 0x8CAD, GL_STENCIL_INDEX8 = 0x8D48,
+    GL_RGB565 = 0x8D62, GL_RGBA32UI = 0x8D70, GL_RGB32UI = 0x8D71, GL_RGBA16UI = 0x8D76, GL_RGB16UI = 0x8D77,
+    GL_RGBA32I = 0x8D82, GL_RGB32I = 0x8D83, GL_RGBA16I = 0x8D88, GL_RGB16I = 0x8D89,
+    GL_FLOAT_32_UNSIGNED_INT_24_8_REV = 0x8DAD, GL_COMPRESSED_RED_RGTC1 = 0x8DBB,
+    GL_COMPRESSED_SIGNED_RED_RGTC1 = 0x8DBC, GL_COMPRESSED_RG_RGTC2 = 0x8DBD, GL_COMPRESSED_SIGNED_RG_RGTC2 = 0x8DBE,
+    GL_COMPRESSED_RGBA_BPTC_UNORM = 0x8E8C, GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM = 0x8E8D,
+    GL_COMPRESSED_RGB_BPTC_SIGNED_FLOAT = 0x8E8E, GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT = 0x8E8F, GL_R8_SNORM = 0x8F94,
+    GL_RG8_SNORM = 0x8F95, GL_R16_SNORM = 0x8F98, GL_RGB16_SNORM = 0x8F9A, GL_RGBA16_SNORM = 0x8F9B,
+    GL_COMPRESSED_R11_EAC = 0x9270, GL_COMPRESSED_SIGNED_R11_EAC = 0x9271, GL_COMPRESSED_RG11_EAC = 0x9272,
+    GL_COMPRESSED_SIGNED_RG11_EAC = 0x9273, GL_COMPRESSED_RGB8_ETC2 = 0x9274, GL_COMPRESSED_SRGB8_ETC2 = 0x9275,
+    GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2 = 0x9276, GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2 = 0x9277,
+    GL_COMPRESSED_RGBA8_ETC2_EAC = 0x9278, GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC = 0x9279,
+    GL_COMPRESSED_RGBA_ASTC_4x4_KHR = 0x93B0, GL_COMPRESSED_RGBA_ASTC_6x6_KHR = 0x93B4,
+    GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR = 0x93D0, GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR = 0x93DD
+};
+
+#include "gpu-memory.h"
+
 static int failures;
 
 #define CHECK(condition, ...) \
@@ -217,6 +259,87 @@ static void mappings(void)
     crash_maps_length = 0;
 }
 
+static void expect_bytes(const char *what, int64_t got, int64_t want)
+{
+    CHECK(got == want, "%s: %lld bytes, not %lld", what, (long long)got, (long long)want);
+}
+
+static void texel_sizes(void)
+{
+    expect_bytes("RGBA8", image_bytes(GL_RGBA8, 0, 256, 256, 1), 256 * 256 * 4);
+    expect_bytes("RGB8 as four", image_bytes(GL_RGB8, 0, 256, 256, 1), 256 * 256 * 4);
+    expect_bytes("R8", image_bytes(GL_R8, 0, 256, 256, 1), 256 * 256);
+    expect_bytes("RG16F", image_bytes(GL_RG16F, 0, 256, 256, 1), 256 * 256 * 4);
+    expect_bytes("RGBA16F", image_bytes(GL_RGBA16F, 0, 256, 256, 1), 256 * 256 * 8);
+    expect_bytes("RGBA32UI, the compressor's BC3 blocks", image_bytes(GL_RGBA32UI, 0, 64, 64, 1), 64 * 64 * 16);
+    expect_bytes("RG32UI, the compressor's BC1 blocks", image_bytes(GL_RG32UI, 0, 64, 64, 1), 64 * 64 * 8);
+    expect_bytes("DEPTH24_STENCIL8", image_bytes(GL_DEPTH24_STENCIL8, 0, 100, 10, 1), 4000);
+    expect_bytes("DEPTH32F_STENCIL8", image_bytes(GL_DEPTH32F_STENCIL8, 0, 100, 10, 1), 8000);
+    expect_bytes("RGBA bytes", image_bytes(GL_RGBA, GL_UNSIGNED_BYTE, 16, 16, 1), 16 * 16 * 4);
+    expect_bytes("RGBA floats", image_bytes(GL_RGBA, GL_FLOAT, 16, 16, 1), 16 * 16 * 16);
+    expect_bytes("RGBA halves", image_bytes(GL_RGBA, GL_HALF_FLOAT, 16, 16, 1), 16 * 16 * 8);
+    expect_bytes("RGB bytes as four", image_bytes(GL_RGB, GL_UNSIGNED_BYTE, 16, 16, 1), 16 * 16 * 4);
+    expect_bytes("RGB 565", image_bytes(GL_RGB, GL_UNSIGNED_SHORT_5_6_5, 16, 16, 1), 16 * 16 * 2);
+    expect_bytes("RED bytes", image_bytes(GL_RED, GL_UNSIGNED_BYTE, 16, 16, 1), 16 * 16);
+    expect_bytes("LUMINANCE_ALPHA bytes", image_bytes(GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, 16, 16, 1), 16 * 16 * 2);
+    expect_bytes("DEPTH_COMPONENT shorts", image_bytes(GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, 16, 16, 1), 16 * 16 * 2);
+    expect_bytes("DEPTH_COMPONENT floats", image_bytes(GL_DEPTH_COMPONENT, GL_FLOAT, 16, 16, 1), 16 * 16 * 4);
+    expect_bytes("DEPTH_STENCIL 24_8", image_bytes(GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, 16, 16, 1), 16 * 16 * 4);
+    expect_bytes("DEPTH_STENCIL 32F_24_8",
+                 image_bytes(GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, 16, 16, 1), 16 * 16 * 8);
+    expect_bytes("no texels", image_bytes(GL_RGBA8, 0, 0, 16, 1), 0);
+}
+
+static void compressed_sizes(void)
+{
+    expect_bytes("BC1 1x1, a whole block", image_bytes(GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 0, 1, 1, 1), 8);
+    expect_bytes("BC1 1024", image_bytes(GL_COMPRESSED_SRGB_S3TC_DXT1_EXT, 0, 1024, 1024, 1), 1024 * 1024 / 2);
+    expect_bytes("BC3 5x5", image_bytes(GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0, 5, 5, 1), 4 * 16);
+    expect_bytes("BC4 8x8", image_bytes(GL_COMPRESSED_RED_RGTC1, 0, 8, 8, 1), 4 * 8);
+    expect_bytes("BC5 8x8", image_bytes(GL_COMPRESSED_RG_RGTC2, 0, 8, 8, 1), 4 * 16);
+    expect_bytes("BC7 16x16", image_bytes(GL_COMPRESSED_RGBA_BPTC_UNORM, 0, 16, 16, 1), 16 * 16);
+    expect_bytes("ETC2 4x4", image_bytes(GL_COMPRESSED_RGB8_ETC2, 0, 4, 4, 1), 8);
+    expect_bytes("EAC RG11 4x4", image_bytes(GL_COMPRESSED_RG11_EAC, 0, 4, 4, 1), 16);
+    expect_bytes("ASTC 4x4 8x8", image_bytes(GL_COMPRESSED_RGBA_ASTC_4x4_KHR, 0, 8, 8, 1), 4 * 16);
+    expect_bytes("ASTC 6x6 13x13", image_bytes(GL_COMPRESSED_RGBA_ASTC_6x6_KHR, 0, 13, 13, 1), 9 * 16);
+    expect_bytes("sRGB ASTC 12x12 24x24", image_bytes(GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR, 0, 24, 24, 1),
+                 4 * 16);
+    expect_bytes("BC1 8x8, 3 layers", image_bytes(GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 0, 8, 8, 3), 3 * 4 * 8);
+}
+
+static void mip_chains(void)
+{
+    CHECK(full_levels(GL_TEXTURE_2D, 8192, 4096, 1) == 14, "8192x4096 has %d levels, not 14",
+          full_levels(GL_TEXTURE_2D, 8192, 4096, 1));
+    CHECK(full_levels(GL_TEXTURE_2D, 1, 1, 1) == 1, "1x1 has %d levels", full_levels(GL_TEXTURE_2D, 1, 1, 1));
+    CHECK(full_levels(GL_TEXTURE_1D_ARRAY, 16, 100, 1) == 5, "a 1D array 16 wide in 100 layers has %d levels, not 5",
+          full_levels(GL_TEXTURE_1D_ARRAY, 16, 100, 1));
+    CHECK(full_levels(GL_TEXTURE_2D_ARRAY, 4, 4, 64) == 3, "a 2D array 4x4 in 64 layers has %d levels, not 3",
+          full_levels(GL_TEXTURE_2D_ARRAY, 4, 4, 64));
+    CHECK(full_levels(GL_TEXTURE_3D, 4, 4, 64) == 7, "a 3D texture 4x4x64 has %d levels, not 7",
+          full_levels(GL_TEXTURE_3D, 4, 4, 64));
+    int w = 16, h = 8, d = 6;
+    level_dims(GL_TEXTURE_2D_ARRAY, 2, &w, &h, &d);
+    CHECK(w == 4 && h == 2 && d == 6, "a 16x8 2D array of 6 is %dx%dx%d at level 2", w, h, d);
+    w = 16, h = 8, d = 6;
+    level_dims(GL_TEXTURE_3D, 2, &w, &h, &d);
+    CHECK(w == 4 && h == 2 && d == 1, "a 16x8x6 3D texture is %dx%dx%d at level 2", w, h, d);
+    CHECK(cube_face(GL_TEXTURE_CUBE_MAP_NEGATIVE_Z) == 5 && cube_face(GL_TEXTURE_2D) == -1,
+          "cube faces: -Z is %d, 2D %d", cube_face(GL_TEXTURE_CUBE_MAP_NEGATIVE_Z), cube_face(GL_TEXTURE_2D));
+    CHECK(texture_target(GL_TEXTURE_CUBE_MAP_POSITIVE_X) == GL_TEXTURE_CUBE_MAP, "+X isn't the cube map's face");
+    expect_bytes("RGBA8 4x4, 3 levels", storage_bytes(GL_TEXTURE_2D, 3, GL_RGBA8, 4, 4, 1, 0), 64 + 16 + 4);
+    expect_bytes("RGBA8 4x4, 10 levels asked", storage_bytes(GL_TEXTURE_2D, 10, GL_RGBA8, 4, 4, 1, 0), 64 + 16 + 4);
+    expect_bytes("BC1 8x8, its small levels whole blocks",
+                 storage_bytes(GL_TEXTURE_2D, 4, GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 8, 8, 1, 0), 32 + 8 + 8 + 8);
+    expect_bytes("RGBA8 cube 16x16", storage_bytes(GL_TEXTURE_CUBE_MAP, 1, GL_RGBA8, 16, 16, 1, 0), 16 * 16 * 4 * 6);
+    expect_bytes("RGBA8 2D array 4x4 of 3, 2 levels",
+                 storage_bytes(GL_TEXTURE_2D_ARRAY, 2, GL_RGBA8, 4, 4, 3, 0), (64 + 16) * 3);
+    expect_bytes("RGBA8 3D 4x4x4, 2 levels", storage_bytes(GL_TEXTURE_3D, 2, GL_RGBA8, 4, 4, 4, 0), 256 + 32);
+    expect_bytes("RGBA8 1D array 4 of 3, 2 levels",
+                 storage_bytes(GL_TEXTURE_1D_ARRAY, 2, GL_RGBA8, 4, 3, 1, 0), (16 + 8) * 3);
+    expect_bytes("RGBA8 4x4, 4 samples", storage_bytes(GL_TEXTURE_2D, 1, GL_RGBA8, 4, 4, 1, 4), 256);
+}
+
 int main(void)
 {
     bc1_four_colours();
@@ -232,6 +355,9 @@ int main(void)
     halving_averages();
     shaders();
     mappings();
+    texel_sizes();
+    compressed_sizes();
+    mip_chains();
     printf("headers-test: %d failed\n", failures);
     return failures != 0;
 }
