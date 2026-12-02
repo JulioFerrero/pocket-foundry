@@ -1,8 +1,11 @@
 package app.pocketfoundry.core.drivers
 
 import app.pocketfoundry.core.system.MIB
+import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.sha256
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,8 +68,8 @@ class DriverImportTest {
         assertEquals("26.3.0-devel", DriverImport.mesaVersion(library("Mesa 26.3.0-devel", at = MIB - 14)))
     }
 
-    private fun tar(vararg entries: Pair<String, String>, links: Map<String, String> = emptyMap()) =
-        BufferedInputStream(ByteArrayOutputStream().also { bytes ->
+    private fun tarBytes(vararg entries: Pair<String, String>, links: Map<String, String> = emptyMap()) =
+        ByteArrayOutputStream().also { bytes ->
             TarArchiveOutputStream(bytes).use { tar ->
                 for ((name, text) in entries) {
                     tar.putArchiveEntry(TarArchiveEntry(name).apply { size = text.length.toLong() })
@@ -78,7 +81,10 @@ class DriverImportTest {
                     tar.closeArchiveEntry()
                 }
             }
-        }.toByteArray().inputStream())
+        }.toByteArray()
+
+    private fun tar(vararg entries: Pair<String, String>, links: Map<String, String> = emptyMap()) =
+        BufferedInputStream(tarBytes(*entries, links = links).inputStream())
 
     @Test fun `a driver's ICD and libraries come out of the archive, and nothing else`() {
         val staging = temp.newFolder()
@@ -119,7 +125,8 @@ class DriverImportTest {
                     tar.closeArchiveEntry()
                 }
                 for ((name, target) in links) {
-                    tar.putArchiveEntry(TarArchiveEntry(name, TarArchiveEntry.LF_SYMLINK, true).apply { linkName = target })
+                    val link = TarArchiveEntry(name, TarArchiveEntry.LF_SYMLINK, true).apply { linkName = target }
+                    tar.putArchiveEntry(link)
                     tar.closeArchiveEntry()
                 }
             }
@@ -161,9 +168,8 @@ class DriverImportTest {
 
     @Test fun `a link to a library in another folder of the archive is a copy of it`() {
         val staging = staging()
-        val (_, libraries) = DriverImport.unpack(tar("lib/libvulkan_real.so" to "driver",
-                                                     links = mapOf("lib64/libvulkan_x.so" to "../lib/libvulkan_real.so")),
-                                                 staging, null)
+        val link = mapOf("lib64/libvulkan_x.so" to "../lib/libvulkan_real.so")
+        val (_, libraries) = DriverImport.unpack(tar("lib/libvulkan_real.so" to "driver", links = link), staging, null)
         assertEquals("driver", libraries.single { it.name == "libvulkan_x.so" }.readText())
     }
 
@@ -176,6 +182,24 @@ class DriverImportTest {
                                                  staging, null)
         assertEquals(listOf("libvulkan_x.so"), libraries.map { it.name })
         assertTrue(staging.listFiles()!!.none { it.readText() == "secret" })
+    }
+
+    @Test fun `a download that doesn't match its catalog entry throws, and the installed build stays`() {
+        val paths = Paths(temp.newFolder(), temp.root)
+        val driver = "usr/lib/libvulkan_freedreno.so"
+        val archive = temp.newFile().apply { writeBytes(tarBytes(driver to "new")) }
+        val entry = Catalog.Entry(JSONObject("""{"id": "turnip", "name": "Turnip", "kind": "vulkan",
+            "file": {"url": "https://example.com/turnip.tar", "sha256": "${archive.sha256()}", "size": 1}}"""))
+        val installed = File(DriverImport.folder(paths, "turnip").apply { mkdirs() }, "libvulkan_freedreno.so")
+        installed.writeText("old")
+        val tampered = temp.newFile().apply { writeBytes(tarBytes(driver to "bad")) }
+        assertThrows(IOException::class.java) { DriverImport.install(paths, entry, tampered) }
+        assertEquals("old", installed.readText())
+        assertFalse(paths.driverStaging.exists())
+        DriverImport.install(paths, entry, archive)
+        assertEquals("new", installed.readText())
+        assertEquals("turnip", DriverImport.downloaded(paths, "turnip")?.id)
+        assertTrue(DriverImport.icd(paths, "turnip").readText().contains(installed.path))
     }
 
     private val loadAddress = 0x10000L

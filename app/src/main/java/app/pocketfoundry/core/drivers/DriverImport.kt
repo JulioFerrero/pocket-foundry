@@ -125,26 +125,26 @@ object DriverImport {
 
     /** A new build's past games and check say nothing of it. */
     private fun installFrom(context: Context, entry: Catalog.Entry, fetch: (File) -> Unit) {
-        val paths = Paths(context)
         val archive = File(context.cacheDir, "driver-${entry.id}")
         try {
             fetch(archive)
-            staged(paths) { staging ->
-                if (archive.sha256() != entry.sha256) throw IOException("the package doesn't match its entry")
-                val (icd, libraries) =
-                    BufferedInputStream(archive.inputStream()).use { unpack(it, staging, archive.name) }
-                val info = JSONObject().put("name", entry.name).put(CATALOG, entry.json)
-                if (entry.kind != Catalog.Kind.VULKAN) keep(entry.id, info, libraries, null, null, paths)
-                else {
-                    val library = libraries.firstOrNull { it.name.startsWith("libvulkan_") }
-                        ?: throw IOException("no Vulkan driver in the download")
-                    keep(entry.id, info, libraries, library, icd, paths)
-                }
-            }
+            install(Paths(context), entry, archive)
         } finally {
             archive.delete()
         }
         DriverRecords.forgetGames(context, entry.id)
+    }
+
+    internal fun install(paths: Paths, entry: Catalog.Entry, archive: File) = staged(paths) { staging ->
+        if (archive.sha256() != entry.sha256) throw IOException("the package doesn't match its entry")
+        val (icd, libraries) = BufferedInputStream(archive.inputStream()).use { unpack(it, staging, archive.name) }
+        val info = JSONObject().put("name", entry.name).put(CATALOG, entry.json)
+        if (entry.kind != Catalog.Kind.VULKAN) keep(entry.id, info, libraries, null, null, paths)
+        else {
+            val library = libraries.firstOrNull { it.name.startsWith("libvulkan_") }
+                ?: throw IOException("no Vulkan driver in the download")
+            keep(entry.id, info, libraries, library, icd, paths)
+        }
     }
 
     fun import(context: Context, uri: Uri): Drivers.Driver {
