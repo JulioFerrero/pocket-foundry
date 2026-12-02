@@ -31,6 +31,17 @@ class LayoutJsonTest {
         val y = controls.first { it.id == "Y" }
         assertEquals(y.defaultX, y.x)
         assertEquals(1f, y.scale)
+        val b = controls.first { it.id == "B" }
+        assertEquals(b.defaultX to b.defaultY, b.x to b.y)
+        assertEquals(1.4f, b.scale)
+    }
+
+    @Test fun `a button resized where it stands keeps its size`() {
+        val controls = defaultControls()
+        controls.first { it.id == "B" }.scale = 1.4f
+        val after = defaultControls().toMutableList()
+        LayoutJson.read(JSONObject(LayoutJson.writePad(controls).toString()), after)()
+        assertEquals(1.4f, after.first { it.id == "B" }.scale, 0.0001f)
     }
 
     @Test fun `a pad layout of only its look, as 0_9 carried over the one before, loads at the defaults`() {
@@ -320,7 +331,8 @@ class LayoutJsonTest {
     private companion object {
         // As 0.9.x saves them on a phone, where JSONObject keeps the order its keys were put in.
         const val PAD = """{"controls":{"LS":[0.11999999731779099,0.6800000071525574,1.2000000476837158],""" +
-            """"A":[0.8500000238418579,0.8999999761581421,1.2999999523162842],"hide":[0.6200000047683716,0.07989999651908875,1]},""" +
+            """"A":[0.8500000238418579,0.8999999761581421,1.2999999523162842],"hide":[0.6200000047683716,0.07989999651908875,1],""" +
+            """"B":[0.9430000185966492,0.7649999856948853,1.399999976158142]},""" +
             """"removed":["L3","R3"],"drawer":{"hide":""},"opacity":0.550000011920929,"hidden":true,""" +
             """"counter":[0.699999988079071,0.019999999552965164],"counterScale":1.2000000476837158}"""
 
