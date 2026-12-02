@@ -140,7 +140,8 @@ private class GameScreen(activity: MainActivity) {
     private val settings = Settings(activity)
     private var keyboardBack = Runnable {}
     private val overlay = OverlayView(activity, StatsSampler(FrameCounter(Paths(activity).frames), gamePid = { Session.gamePid },
-                                                             temperature = { batteryTemperature(activity.applicationContext) }))
+                                                             temperature = { batteryTemperature(activity.applicationContext) },
+                                                             gpuMemory = Paths(activity).gpuMemory))
         .apply { keys = input == Input.KEYS }
     val view = ControllerView(activity, input, overlay) { overlay.sprites = it }
     private val gestures = PointerGestures(activity, input, view.gestureOut) {

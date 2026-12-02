@@ -19,6 +19,7 @@ class StatsSampler(
     private val gamePid: () -> Int?,
     private val temperature: () -> Float?,
     private val gpuLoad: GpuLoad? = GpuLoad.find(),
+    private val gpuMemory: File? = null,
     private val cpu: CpuUse = CpuUse.ofThisPhone(),
     private val cores: Cores = Cores.ofThisPhone(),
     clockTicks: Long = CpuUse.clockTicks(),
@@ -38,6 +39,9 @@ class StatsSampler(
     private var ticks = 0L
     private var phoneTotalMb = 0f
     private var phoneFreeMb: Float? = null
+    private var gpuPid: Int? = null
+    private var gpuMappedKb: Long? = null
+    private var gpuCountedKb: Long? = null
     private var lastTemperature: Float? = null
     private var loads: FloatArray? = null
     private var clocks: LongArray? = null
@@ -91,8 +95,15 @@ class StatsSampler(
         val phone = KernelFiles.meminfo()
         phone["MemTotal"]?.let { phoneTotalMb = it / 1024f }
         phoneFreeMb = phone["MemAvailable"]?.let { it / 1024f }
-        val game = pid?.let(KernelFiles::status)
-        return game?.let(KernelFiles::inUseKb)?.let { it / 1024f }
+        if (pid == null) return null
+        val game = KernelFiles.status(pid)
+        // Reading the game's smaps takes about 50 ms for its 2,900 mappings.
+        if (pid != gpuPid || ticks % EVERY_FOUR_SECONDS == 0L) {
+            gpuPid = pid
+            gpuCountedKb = gpuMemory?.let(KernelFiles::long)?.let { it / 1024 }
+            gpuMappedKb = if (gpuCountedKb != null) KernelFiles.gpuMappedKb(pid) else null
+        }
+        return KernelFiles.inUseKb(game, gpuMappedKb, gpuCountedKb)?.let { it / 1024f }
     }
 
     private fun batteryCelsius(): Float? {
