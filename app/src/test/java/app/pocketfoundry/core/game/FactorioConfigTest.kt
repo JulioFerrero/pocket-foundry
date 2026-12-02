@@ -168,6 +168,27 @@ class FactorioConfigTest {
         assertNull(FactorioConfig.textures(uncompressed = false, uncompressedApplied = false))
     }
 
+    @Test fun `a config Factorio wrote itself, its defaults commented out, gets the app's UI scale`() {
+        val written = """
+            ; version=13
+            ; This is INI file : https://en.wikipedia.org/wiki/INI_file#Format
+            ; Semicolons (;) at the beginning of the line indicate a comment. Comment lines are ignored.
+            [path]
+            read-data=__PATH__executable__/../../data
+            write-data=__PATH__system-write-data__
+
+            [interface]
+            ; show-tips-and-tricks=true
+            ; ui-scale-mode=auto
+            ; custom-proportional-ui-scale=1
+
+        """.trimIndent()
+        val config = update(written)
+        assertEquals("manual-display-points", value(config, "interface", "ui-scale-mode"))
+        assertEquals("1.25", value(config, "interface", "custom-proportional-ui-scale"))
+        assertEquals(config, update(config))
+    }
+
     @Test fun `a UI scale mode the player chose stays`() {
         val config = update("; version=13\n[interface]\nui-scale-mode=auto\n")
         assertEquals("auto", value(config, "interface", "ui-scale-mode"))
