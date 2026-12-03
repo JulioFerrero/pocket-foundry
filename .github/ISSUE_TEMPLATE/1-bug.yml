@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: >-
-        **From the phone:** in Pocket Foundry, **Logs -> Report -> GitHub** opens this form with the phone and the
-        logs already in it.
+        **From the phone:** in Pocket Foundry, **Logs -> Report -> GitHub** opens this form with most of it filled
+        in.
   - type: input
     id: phone
     attributes:
@@ -14,13 +14,84 @@ body:
       placeholder: Galaxy S24 Ultra
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Pocket Foundry version
+      description: At the bottom of Settings.
+      placeholder: 0.9.6
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What goes wrong?
+      options:
+        - The app or the game closes
+        - A black screen, or wrong colours or graphics
+        - Slow, lag or stutter
+        - Controls, keys or the keyboard
+        - Importing Factorio, saves or mods
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: When?
+      options:
+        - Opening the app
+        - Starting or loading a game
+        - Playing alone
+        - Playing multiplayer
+        - Coming back to the app
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often?
+      options:
+        - Every time
+        - Sometimes
+        - Once so far
+    validations:
+      required: true
+  - type: dropdown
+    id: before
+    attributes:
+      label: Did it work before?
+      options:
+        - Yes, in an earlier version (which, below)
+        - No, never
+        - It's my first try
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: Step by step, so it can be tried again.
+      value: |
+        1.
+        2.
+        3.
   - type: textarea
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected and what you saw. Screenshots help.
+      description: What you expected, and what you saw instead. A screenshot or a short video helps.
     validations:
       required: true
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: Already tried
+      options:
+        - label: Another driver (Settings -> Driver)
+        - label: Low sprites (Settings -> Sprite quality)
+        - label: Without mods
+        - label: Restarting the phone
   - type: textarea
     id: logs
     attributes:
