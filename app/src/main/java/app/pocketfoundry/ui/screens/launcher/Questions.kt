@@ -6,6 +6,7 @@ import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.game.AutoChanges
+import app.pocketfoundry.core.game.BetaFailure
 import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.MemoryNeed
 import app.pocketfoundry.core.game.Session
@@ -147,6 +148,28 @@ class MemoryWarningDialog(private val launcher: LauncherActivity, private val sa
     }
 
     private fun megabytes(mb: Long) = if (mb < 1024) "$mb MB" else "%.1f GB".format(Locale.ROOT, mb / 1024.0)
+}
+
+class BetaFailedDialog(private val launcher: LauncherActivity, private val failure: BetaFailure.Failure) {
+    fun show() {
+        BetaFailure.shown(launcher)
+        val host = launcher.host
+        val keep = button(launcher, "Keep the beta") {
+            Drivers.keepBeta(launcher, failure.driver)
+            host.close()
+            launcher.refresh()
+        }
+        val report = button(launcher, "Report", Tone.GREEN) {
+            host.close()
+            LogActivity.open(launcher, report = true)
+        }
+        val tested = failure.tested?.let { ", $it" }.orEmpty()
+        host.show("The beta driver failed", 520, "OK", keep, report) {
+            message("${failure.name}'s beta, ${failure.beta}, ${failure.what}.",
+                    "The next game goes back to the tested version$tested. A report with this game's logs helps " +
+                    "fix the beta before everyone gets it.")
+        }
+    }
 }
 
 class ChangesDialog(private val launcher: LauncherActivity, private val change: AutoChanges.Change) {

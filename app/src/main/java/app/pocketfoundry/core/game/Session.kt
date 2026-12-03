@@ -32,6 +32,7 @@ import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.mainHandler
 import app.pocketfoundry.core.system.readOrEmpty
 import java.io.IOException
+import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
@@ -350,8 +351,11 @@ object Session {
             settings.spriteQuality = lowered
         } else if (beta != null) {
             Drivers.dropBeta(context, beta)
-            ScreenLog.add("${beta.name}'s beta ${beta.version} ${failure?.words ?: "didn't start"}, " +
-                          "${ending.stage?.words ?: "while starting"}: the next game goes back to its tested version")
+            val what = failure?.let { "${it.words} ${ending.stage?.words ?: "while starting"}" } ?: "didn't start"
+            val version = Drivers.buildVersion(beta.version, beta.mesa, beta.updated, LocalDate.now())
+            ScreenLog.add("${beta.name}'s beta $version $what: the next game goes back to its tested version")
+            BetaFailure.record(context, BetaFailure.Failure(beta.id, beta.name, version,
+                                                            Drivers.testedVersion(context, beta.id), what))
             return
         } else if (failure != null) {
             ScreenLog.add("the driver ${failure.words}, ${ending.stage?.words}: the next game passes it over")

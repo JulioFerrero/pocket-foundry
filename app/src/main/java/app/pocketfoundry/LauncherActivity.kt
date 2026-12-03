@@ -24,6 +24,7 @@ import app.pocketfoundry.core.drivers.Catalog
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
 import app.pocketfoundry.core.game.AutoChanges
+import app.pocketfoundry.core.game.BetaFailure
 import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.ScreenLog
@@ -35,6 +36,7 @@ import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.isStock
 import app.pocketfoundry.ui.screens.game.GameScreens
+import app.pocketfoundry.ui.screens.launcher.BetaFailedDialog
 import app.pocketfoundry.ui.screens.launcher.ChangesDialog
 import app.pocketfoundry.ui.screens.launcher.FirstRunQuestions
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
@@ -202,6 +204,7 @@ class LauncherActivity : FullScreenActivity() {
 
     private fun showChanges() {
         if (Session.inGame || busy != null || host.isOpen) return
+        BetaFailure.pending(this)?.let { return BetaFailedDialog(this, it).show() }
         AutoChanges.pending(this)?.let { ChangesDialog(this, it).show() }
     }
 

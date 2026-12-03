@@ -83,4 +83,12 @@ class SettingsTest {
         assertEquals(listOf(SpriteQuality.MEDIUM, SpriteQuality.LOW, null), SpriteQuality.entries.map { it.lower })
         assertEquals(listOf("high", "medium", "medium"), SpriteQuality.entries.map { it.gameQuality })
     }
+
+    @Test fun `beta drivers are on by default in the app's betas, off in its releases, and stay as the player sets them`() {
+        assertEquals(true, Settings(FakePrefs(), betaApp = true).betaDrivers)
+        assertEquals(false, Settings(FakePrefs(), betaApp = false).betaDrivers)
+        val prefs = FakePrefs()
+        Settings(prefs, betaApp = true).betaDrivers = false
+        assertEquals(false, Settings(prefs, betaApp = true).betaDrivers)
+    }
 }

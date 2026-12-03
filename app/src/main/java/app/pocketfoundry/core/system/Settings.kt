@@ -8,8 +8,8 @@ import kotlin.enums.enumEntries
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-class Settings(private val prefs: SharedPreferences) {
-    constructor(context: Context) : this(prefs(context))
+class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
+    constructor(context: Context) : this(prefs(context), context.isBetaApp())
 
     var pauseInBackground by prefs.bool("pauseInBackground", true)
     var vibration by prefs.bool("vibration", true)
@@ -41,7 +41,8 @@ class Settings(private val prefs: SharedPreferences) {
      */
     var keepCoresAwake by prefs.bool("keepCoresAwake", false)
     var testDrivers by prefs.bool("testDrivers", false)
-    var betaDrivers by prefs.bool("betaDrivers", false)
+    /** Who tries the app's betas tries the drivers' too, until they turn them off. */
+    var betaDrivers by prefs.bool("betaDrivers", betaApp)
     var lightGraphics by prefs.bool(LIGHT_GRAPHICS, false)
     var graphicsChosen by prefs.bool(GRAPHICS_CHOSEN, false)
     var graphicsDriver by prefs.string("graphicsDriver", "")

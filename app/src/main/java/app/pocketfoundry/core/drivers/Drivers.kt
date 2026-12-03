@@ -133,6 +133,11 @@ object Drivers {
     fun dropBeta(context: Context, beta: Catalog.Entry) =
         Settings.prefs(context).edit { putString(BETA_FAILED + beta.id, beta.sha256) }
 
+    fun keepBeta(context: Context, id: String) = Settings.prefs(context).edit { remove(BETA_FAILED + id) }
+
+    fun testedVersion(context: Context, id: String): String? =
+        Catalog.get(context).find(id)?.let { catalogVersion(it, LocalDate.now()) }
+
     fun droppedBeta(context: Context, id: String) =
         playingBeta(context, id)?.let { Settings.prefs(context).getString(BETA_FAILED + id, null) == it.sha256 } == true
 

@@ -44,6 +44,10 @@ val Context.isStock: Boolean
 
 fun Context.appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
 
+@Volatile private var betaApp: Boolean? = null
+
+fun Context.isBetaApp(): Boolean = betaApp ?: appVersion().contains("-beta").also { betaApp = it }
+
 fun File.sha256(): String {
     val digest = MessageDigest.getInstance("SHA-256")
     forEachBlock(1 shl 16) { chunk, n -> digest.update(chunk, 0, n) }
