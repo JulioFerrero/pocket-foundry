@@ -1,0 +1,117 @@
+Zink keeps one occlusion query pool a render pass on Imagination's proprietary driver: switching pools inside a
+render pass crashed it in vulkan.mtk.so as a world loaded (a moto g54 5G's PowerVR BXM-8-256).
+
+From olekkut's Pocket Launcher for Spacebox (GPL-3.0), which runs on this runtime (#112).
+
+--- a/src/gallium/drivers/zink/zink_context.c
++++ b/src/gallium/drivers/zink/zink_context.c
+@@ -3651,6 +3651,7 @@
+ 
+    VKCTX(CmdBeginRendering)(ctx->bs->cmdbuf, &ctx->dynamic_fb.info);
+    ctx->in_rp = true;
++   ctx->rp_query_pool = VK_NULL_HANDLE;
+    ctx->can_promote_depth_op = ctx->fb_state.zsbuf.texture && ctx->dynamic_fb.attachments[PIPE_MAX_COLOR_BUFS].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR;
+    if (formats_changed) {
+       for (unsigned i = 0; i < ctx->fb_state.nr_cbufs; i++)
+--- a/src/gallium/drivers/zink/zink_query.c
++++ b/src/gallium/drivers/zink/zink_query.c
+@@ -507,6 +507,17 @@
+    }
+ }
+ 
++/* Pocket Foundry: the pool the next occlusion query gets (find_or_allocate_qp), VK_NULL_HANDLE for a new one. */
++static VkQueryPool
++next_occlusion_pool(struct zink_context *ctx)
++{
++   list_for_each_entry(struct zink_query_pool, pool, &ctx->query_pools, list) {
++      if (pool->vk_query_type == VK_QUERY_TYPE_OCCLUSION)
++         return pool->last_range < pool->num_results ? pool->query_pool : VK_NULL_HANDLE;
++   }
++   return VK_NULL_HANDLE;
++}
++
+ static struct pipe_query *
+ zink_create_query(struct pipe_context *pctx,
+                   unsigned query_type, unsigned index)
+@@ -907,6 +918,21 @@
+       return;
+    }
+ 
++   /* Pocket Foundry (one_query_pool_per_rp): a query that would use another pool than the one already begun in
++    * this render pass ends the render pass and starts first in the next, as one begun outside a render pass does.
++    * Only where the game begins it (query_may_split_rp): a query resumed as a render pass starts can't end it.
++    */
++   if (ctx->in_rp && ctx->query_may_split_rp && ctx->rp_query_pool != VK_NULL_HANDLE &&
++       q->vkqtype == VK_QUERY_TYPE_OCCLUSION &&
++       zink_screen(ctx->base.screen)->driver_workarounds.one_query_pool_per_rp &&
++       next_occlusion_pool(ctx) != ctx->rp_query_pool) {
++      zink_batch_no_rp(ctx);
++      if (!list_is_linked(&q->active_list))
++         list_addtail(&q->active_list, &ctx->suspended_queries);
++      q->suspended = true;
++      return;
++   }
++
+    update_query_id(ctx, q);
+    q->predicate_dirty = true;
+    if (q->needs_reset)
+@@ -957,6 +983,9 @@
+    }
+    if (q->vkqtype != VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT && q->vkqtype != VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT)
+       VKCTX(CmdBeginQuery)(ctx->bs->cmdbuf, start->vkq[0]->pool->query_pool, start->vkq[0]->query_id, flags);
++   if (ctx->in_rp && q->vkqtype != VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT &&
++       q->vkqtype != VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT)
++      ctx->rp_query_pool = start->vkq[0]->pool->query_pool;
+    if (q->type == PIPE_QUERY_PIPELINE_STATISTICS_SINGLE && q->index == PIPE_STAT_QUERY_IA_VERTICES)  {
+       assert(!ctx->vertices_query);
+       ctx->vertices_query = q;
+@@ -996,7 +1025,9 @@
+    query->start_offset = 0;
+ 
+    if (ctx->in_rp || (query->type == PIPE_QUERY_TIME_ELAPSED)) {
++      ctx->query_may_split_rp = true;
+       begin_query(ctx, query);
++      ctx->query_may_split_rp = false;
+    } else {
+       /* never directly start queries out of renderpass, always defer */
+       list_addtail(&query->active_list, &ctx->suspended_queries);
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -3243,6 +3243,14 @@
+        screen->info.feats.features.geometryShader)
+       screen->driver_workarounds.no_linesmooth = true;
+ 
++   /* Pocket Foundry: PowerVR's proprietary driver (seen on a BXM-8-256, build 1.15@6133110) splits its render job
++    * when vkCmdBeginQuery names another query pool than the job's last, and the job it starts has no framebuffer:
++    * the vkCmdEndRenderPass that follows reads it as NULL and crashes. Zink moves to a new pool every 16 to 512
++    * queries, so a game with an occlusion query per chunk hits it within seconds.
++    */
++   if (zink_driverid(screen) == VK_DRIVER_ID_IMAGINATION_PROPRIETARY)
++      screen->driver_workarounds.one_query_pool_per_rp = true;
++
+    /* these drivers don't use VK_PIPELINE_CREATE_COLOR_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT, so it can always be set */
+    switch (zink_driverid(screen)) {
+    case VK_DRIVER_ID_MESA_RADV:
+--- a/src/gallium/drivers/zink/zink_types.h
++++ b/src/gallium/drivers/zink/zink_types.h
+@@ -1641,6 +1641,8 @@
+       bool track_renderpasses;
+       bool no_linestipple;
+       bool no_linesmooth;
++      /* Pocket Foundry: the driver mishandles a second query pool inside one render pass */
++      bool one_query_pool_per_rp;
+       bool can_do_invalid_linear_modifier;
+       bool inconsistent_interpolation;
+       bool can_2d_view_sparse;
+@@ -2042,6 +2044,11 @@
+    bool primitives_generated_suspended;
+    bool queries_disabled, render_condition_active;
+    bool queries_in_rp;
++   /* Pocket Foundry: the query pool begun last in the current render pass (one_query_pool_per_rp), and
++    * whether the query being begun may end the render pass first
++    */
++   VkQueryPool rp_query_pool;
++   bool query_may_split_rp;
+    struct {
+       struct zink_query *query;
+       bool inverted;

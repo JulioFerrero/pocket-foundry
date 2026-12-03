@@ -1,0 +1,39 @@
+The swapchain needs VK_ANDROID_native_buffer version 6, not 8: PowerVR's driver on a moto g54 has 7,
+and got no swapchain at all.
+
+From olekkut's Pocket Launcher for Spacebox (GPL-3.0), which runs on this runtime (#112).
+
+--- a/hybris/vulkan/icd/wsi.c
++++ b/hybris/vulkan/icd/wsi.c
+@@ -16,6 +16,7 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <stdio.h>
+ #ifdef WANT_WAYLAND
+ #include <hybris/gralloc/gralloc.h>
+ #include "native_window.h"
+@@ -339,11 +340,20 @@
+         free(extensions);
+         return 0;
+     }
++    /* Version 6 brought what the swapchain uses: gralloc1 usage (vkGetSwapchainGrallocUsage2ANDROID and
++     * VkNativeBufferANDROID's usage2). Version 8 only adds binding memory through VkBindImageMemorySwapchainInfoKHR,
++     * which Zink doesn't do: PowerVR's driver on a moto g54 has version 7, and asking for 8 left it no swapchain. */
+     int native_buffer = 0, external_ahb = 0;
++    static int told;
+     for (uint32_t i = 0; i < count; ++i) {
+-        if (!strcmp(extensions[i].extensionName, "VK_ANDROID_native_buffer") &&
+-            extensions[i].specVersion >= 8)
+-            native_buffer = 1;
++        if (!strcmp(extensions[i].extensionName, "VK_ANDROID_native_buffer")) {
++            native_buffer = extensions[i].specVersion >= 6;
++            if (!told && extensions[i].specVersion < 8) {
++                told = 1;
++                fprintf(stderr, "hybris WSI: VK_ANDROID_native_buffer version %u%s\n", extensions[i].specVersion,
++                    native_buffer ? "" : ": too old for a swapchain");
++            }
++        }
+         if (!strcmp(extensions[i].extensionName, "VK_ANDROID_external_memory_android_hardware_buffer"))
+             external_ahb = 1;
+     }

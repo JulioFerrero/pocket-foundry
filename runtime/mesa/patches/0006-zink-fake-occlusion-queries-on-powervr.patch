@@ -1,0 +1,121 @@
+On Imagination's proprietary driver Zink answers occlusion queries "visible" itself: past about 32,600 begun inside
+render passes, every vkQueueSubmit holding one failed with VK_ERROR_OUT_OF_DEVICE_MEMORY, and memory grew until the
+game was killed. POCKETFOUNDRY_REAL_OCCLUSION_QUERIES keeps the real queries.
+
+From olekkut's Pocket Launcher for Spacebox (GPL-3.0), which runs on this runtime (#112).
+
+--- a/src/gallium/drivers/zink/zink_types.h
++++ b/src/gallium/drivers/zink/zink_types.h
+@@ -1643,6 +1643,8 @@
+       bool no_linesmooth;
+       /* Pocket Foundry: the driver mishandles a second query pool inside one render pass */
+       bool one_query_pool_per_rp;
++      /* Pocket Foundry: occlusion queries are answered "visible" without the driver */
++      bool fake_occlusion_queries;
+       bool can_do_invalid_linear_modifier;
+       bool inconsistent_interpolation;
+       bool can_2d_view_sparse;
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -3251,6 +3251,18 @@
+    if (zink_driverid(screen) == VK_DRIVER_ID_IMAGINATION_PROPRIETARY)
+       screen->driver_workarounds.one_query_pool_per_rp = true;
+ 
++   /* Pocket Foundry: the same driver (BXM-8-256, 1.15@6133110) counts occlusion queries begun inside render passes
++    * and never gives them back: after about 32,600 every vkQueueSubmit holding one fails with
++    * VK_ERROR_OUT_OF_DEVICE_MEMORY while its memory use is flat, and a game with an occlusion query per chunk gets
++    * there in under a minute. Zink then takes the device as lost and keeps every batch it records: memory grows
++    * until the system kills the game. So occlusion queries never reach this driver; every one reads "visible",
++    * which only costs the game its occlusion culling. POCKETFOUNDRY_REAL_OCCLUSION_QUERIES in the environment
++    * keeps the real ones, to look into the driver.
++    */
++   if (zink_driverid(screen) == VK_DRIVER_ID_IMAGINATION_PROPRIETARY &&
++       !getenv("POCKETFOUNDRY_REAL_OCCLUSION_QUERIES"))
++      screen->driver_workarounds.fake_occlusion_queries = true;
++
+    /* these drivers don't use VK_PIPELINE_CREATE_COLOR_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT, so it can always be set */
+    switch (zink_driverid(screen)) {
+    case VK_DRIVER_ID_MESA_RADV:
+--- a/src/gallium/drivers/zink/zink_query.c
++++ b/src/gallium/drivers/zink/zink_query.c
+@@ -92,6 +92,7 @@
+ 
+    struct zink_resource *predicate;
+    bool predicate_dirty;
++   bool fake_visible; /* Pocket Foundry: fake_occlusion_queries, never reaches the driver */
+ };
+ 
+ static const struct pipe_driver_query_info zink_specific_queries[] = {
+@@ -538,6 +539,12 @@
+ 
+    if (query->type == PIPE_QUERY_GPU_FINISHED || query->type == PIPE_QUERY_TIMESTAMP_DISJOINT)
+       return (struct pipe_query *)query;
++   if (screen->driver_workarounds.fake_occlusion_queries &&
++       (query_type == PIPE_QUERY_OCCLUSION_COUNTER || query_type == PIPE_QUERY_OCCLUSION_PREDICATE ||
++        query_type == PIPE_QUERY_OCCLUSION_PREDICATE_CONSERVATIVE)) {
++      query->fake_visible = true;
++      return (struct pipe_query *)query;
++   }
+    query->vkqtype = convert_query_type(screen, query_type, &query->precise);
+    if (query->vkqtype == -1)
+       return NULL;
+@@ -1011,6 +1018,9 @@
+    struct zink_query *query = (struct zink_query *)q;
+    struct zink_context *ctx = zink_context(pctx);
+ 
++   if (query->fake_visible)
++      return true;
++
+    /* drop all past results */
+    reset_qbo(query);
+ 
+@@ -1102,6 +1112,9 @@
+    struct zink_context *ctx = zink_context(pctx);
+    struct zink_query *query = (struct zink_query *)q;
+ 
++   if (query->fake_visible)
++      return true;
++
+    if (query->suspended) {
+       list_delinit(&query->active_list);
+       query->suspended = false;
+@@ -1163,6 +1176,14 @@
+    struct zink_context *ctx = zink_context(pctx);
+    struct zink_screen *screen = zink_screen(pctx->screen);
+ 
++   if (query->fake_visible) {
++      if (query->type == PIPE_QUERY_OCCLUSION_COUNTER)
++         result->u64 = 1;
++      else
++         result->b = true;
++      return true;
++   }
++
+    if (query->type == PIPE_QUERY_TIMESTAMP_DISJOINT) {
+       result->timestamp_disjoint.frequency = screen->info.props.limits.timestampPeriod * 1000000.0;
+       result->timestamp_disjoint.disjoint = false;
+@@ -1423,7 +1444,10 @@
+ 
+       flags |= VK_QUERY_RESULT_64_BIT;
+       int num_results = get_num_starts(query);
+-      if (num_results) {
++      if (query->fake_visible) {
++         uint64_t one = 1;
++         tc_buffer_write(pctx, &res->base.b, 0, sizeof(one), &one);
++      } else if (num_results) {
+          if (!is_emulated_primgen(query) &&
+             !is_so_overflow_query(query) &&
+             num_results == 1) {
+@@ -1463,6 +1487,12 @@
+    VkQueryResultFlagBits size_flags = result_type <= PIPE_QUERY_TYPE_U32 ? 0 : VK_QUERY_RESULT_64_BIT;
+    unsigned num_queries = get_num_starts(query);
+ 
++   if (query->fake_visible) {
++      uint64_t one = 1;
++      tc_buffer_write(pctx, pres, offset, result_size, &one);
++      return;
++   }
++
+    /* it's possible that a query may have no data at all: write out zeroes to the buffer and return */
+    uint64_t u64[4] = {0};
+    unsigned src_offset = result_size * get_num_results(query);

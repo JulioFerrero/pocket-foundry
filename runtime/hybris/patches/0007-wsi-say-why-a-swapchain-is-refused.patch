@@ -1,0 +1,171 @@
+The game's log says why a swapchain was refused: Zink only reports that it could not create one.
+
+From olekkut's Pocket Launcher for Spacebox (GPL-3.0), which runs on this runtime (#112).
+
+--- a/hybris/vulkan/icd/swapchain.c
++++ b/hybris/vulkan/icd/swapchain.c
+@@ -424,19 +424,33 @@
+     return locked;
+ }
+ 
++/* Why a swapchain is refused, in the game's log: each check below otherwise fails silently, and Zink only says it
++ * could not create one. */
++#define REFUSE(r) do { \
++    VkResult refused_ = (r); \
++    fprintf(stderr, "hybris WSI: swapchain refused at swapchain.c:%d: result=%d format=%d usage=0x%x extent=%ux%u" \
++        " images=%u present=%d transform=0x%x alpha=0x%x colorspace=%d flags=0x%x\n", __LINE__, refused_, \
++        info ? (int)info->imageFormat : -1, info ? (unsigned)info->imageUsage : 0u, \
++        info ? info->imageExtent.width : 0u, info ? info->imageExtent.height : 0u, \
++        info ? info->minImageCount : 0u, info ? (int)info->presentMode : -1, \
++        info ? (unsigned)info->preTransform : 0u, info ? (unsigned)info->compositeAlpha : 0u, \
++        info ? (int)info->imageColorSpace : -1, info ? (unsigned)info->flags : 0u); \
++    return refused_; \
++} while (0)
++
+ static VkResult VKAPI_CALL create_swapchain(VkDevice device,
+     const VkSwapchainCreateInfoKHR *info, const VkAllocationCallbacks *allocator,
+     VkSwapchainKHR *swapchain)
+ {
+     struct hybris_icd_device context;
+     if (!info || !swapchain || info->sType != VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR)
+-        return VK_ERROR_INITIALIZATION_FAILED;
++        REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     if (!hybris_icd_lookup_device(device, &context) || !context.swapchain_enabled)
+-        return VK_ERROR_EXTENSION_NOT_PRESENT;
++        REFUSE(VK_ERROR_EXTENSION_NOT_PRESENT);
+     // Retirement occurs on the creation attempt, even if allocation fails.
+     if (info->oldSwapchain) retire_swapchain(info->oldSwapchain);
+     if (!info->imageExtent.width || !info->imageExtent.height)
+-        return VK_ERROR_INITIALIZATION_FAILED;
++        REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     /* Mali's driver draws BGRA but can't back a hardware buffer with it, while X11 windows are BGRA and Zink asks
+      * for their format. Such a swapchain draws into ordinary images and copies each frame into RGBA buffers.
+      * HYBRIS_SWAPCHAIN_BLIT=1 does the same on any driver, to test it. */
+@@ -449,7 +463,7 @@
+     VkImageUsageFlags native_usage = blit
+         ? VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : info->imageUsage;
+     int pixel = hal_format(native_format);
+-    if (!pixel) return VK_ERROR_FORMAT_NOT_SUPPORTED;
++    if (!pixel) REFUSE(VK_ERROR_FORMAT_NOT_SUPPORTED);
+     /* RGBX preserves the Vulkan RGBA image layout while making the native
+      * compositor ignore application alpha, as OPAQUE requires. */
+     if (info->compositeAlpha == VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR &&
+@@ -460,22 +474,22 @@
+     struct hybris_icd_window *window =
+         hybris_icd_wsi_surface_window(info->surface, &instance, &generation);
+     if (!window || generation != context.instance_generation)
+-        return VK_ERROR_SURFACE_LOST_KHR;
++        REFUSE(VK_ERROR_SURFACE_LOST_KHR);
+     int in_use = 0;
+     pthread_mutex_lock(&swapchain_guard);
+     for (struct swapchain_state *active = swapchains; active; active = active->next)
+         if (active->surface == info->surface && !active->retired) in_use = 1;
+     pthread_mutex_unlock(&swapchain_guard);
+-    if (in_use) return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
++    if (in_use) REFUSE(VK_ERROR_NATIVE_WINDOW_IN_USE_KHR);
+     if (info->flags || info->imageArrayLayers != 1 ||
+         (info->presentMode != VK_PRESENT_MODE_FIFO_KHR &&
+          !(hybris_icd_wsi_surface_headless(info->surface) && info->presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR)) ||
+         info->preTransform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ||
+         info->imageColorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+-        return VK_ERROR_INITIALIZATION_FAILED;
++        REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     VkSurfaceCapabilitiesKHR capabilities;
+     VkResult checked = hybris_icd_wsi_capabilities(context.physical, info->surface, &capabilities);
+-    if (checked != VK_SUCCESS) return checked;
++    if (checked != VK_SUCCESS) REFUSE(checked);
+     /* The window can resize after the application's capability query. Like
+      * Mesa's X11 WSI, allocate the requested images rather than rejecting that
+      * valid snapshot against a second live geometry query. Acquisition/present
+@@ -484,34 +498,34 @@
+     VkImageFormatProperties properties;
+     checked = hybris_icd_wsi_image_properties(context.physical, native_format,
+         native_usage, &properties);
+-    if (checked != VK_SUCCESS) return checked;
++    if (checked != VK_SUCCESS) REFUSE(checked);
+     if (info->imageExtent.width > properties.maxExtent.width ||
+         info->imageExtent.height > properties.maxExtent.height ||
+         // A blitting swapchain's application draws into ordinary images: their creation checks its usage.
+         (!blit && (info->imageUsage & ~capabilities.supportedUsageFlags)) ||
+         !(info->compositeAlpha & capabilities.supportedCompositeAlpha))
+-        return VK_ERROR_INITIALIZATION_FAILED;
++        REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     for (const VkBaseInStructure *next = info->pNext; next; next = next->pNext) {
+         if (next->sType == VK_STRUCTURE_TYPE_DEVICE_GROUP_SWAPCHAIN_CREATE_INFO_KHR &&
+             ((const VkDeviceGroupSwapchainCreateInfoKHR *)next)->modes != VK_DEVICE_GROUP_PRESENT_MODE_LOCAL_BIT_KHR)
+-            return VK_ERROR_INITIALIZATION_FAILED;
++            REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     }
+     PFN_vkGetSwapchainGrallocUsage2ANDROID usage2 =
+         (PFN_vkGetSwapchainGrallocUsage2ANDROID)context.resolver(device,
+             "vkGetSwapchainGrallocUsage2ANDROID");
+-    if (!usage2) return VK_ERROR_EXTENSION_NOT_PRESENT;
++    if (!usage2) REFUSE(VK_ERROR_EXTENSION_NOT_PRESENT);
+     uint64_t consumer = 0, producer = 0;
+     VkResult result = usage2(device, native_format, native_usage, 0, &consumer, &producer);
+     if (result != VK_SUCCESS) {
+         fprintf(stderr, "hybris WSI: gralloc usage query failed: result=%d format=%d usage=0x%x\n",
+             result, info->imageFormat, info->imageUsage);
+-        return result;
++        REFUSE(result);
+     }
+     if ((producer | consumer) >> 32) {
+         fprintf(stderr, "hybris WSI: gralloc usage exceeds legacy transport: producer=0x%" PRIx64
+             " consumer=0x%" PRIx64 " format=%d usage=0x%x\n",
+             producer, consumer, info->imageFormat, info->imageUsage);
+-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        REFUSE(VK_ERROR_FORMAT_NOT_SUPPORTED);
+     }
+     int usage = android_convertGralloc1To0Usage(producer, consumer);
+     /* Pocket Foundry: CPU access too where a buffer made the driver's way can't be locked (cpu_lockable).
+@@ -525,12 +539,12 @@
+         usage |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
+     }
+     uint32_t count = info->minImageCount;
+-    if (count < 2 || count > 8) return VK_ERROR_INITIALIZATION_FAILED;
++    if (count < 2 || count > 8) REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     fprintf(stderr, "hybris WSI: %u buffers of %ux%u, Vulkan format %d, gralloc usage 0x%x\n", count,
+         info->imageExtent.width, info->imageExtent.height, native_format, usage);
+     struct swapchain_state *state = object_alloc(allocator, sizeof(*state),
+         VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
+-    if (!state) return VK_ERROR_OUT_OF_HOST_MEMORY;
++    if (!state) REFUSE(VK_ERROR_OUT_OF_HOST_MEMORY);
+     memset(state, 0, sizeof(*state));
+     state->device = device;
+     state->device_generation = context.generation;
+@@ -547,7 +561,7 @@
+         VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
+     if (!state->images) {
+         object_free(allocator, state->custom_allocator, state);
+-        return VK_ERROR_OUT_OF_HOST_MEMORY;
++        REFUSE(VK_ERROR_OUT_OF_HOST_MEMORY);
+     }
+     memset(state->images, 0, count * sizeof(*state->images));
+     state->count = count;
+@@ -560,7 +574,7 @@
+         window->ops->disconnect(window);
+         object_free(allocator, state->custom_allocator, state->images);
+         object_free(allocator, state->custom_allocator, state);
+-        return VK_ERROR_INITIALIZATION_FAILED;
++        REFUSE(VK_ERROR_INITIALIZATION_FAILED);
+     }
+     for (uint32_t i = 0; i < count; ++i) {
+         struct ANativeWindowBuffer *buffer = NULL;
+@@ -591,7 +605,7 @@
+             destroy_images(&context, state);
+             object_free(allocator, state->custom_allocator, state->images);
+             object_free(allocator, state->custom_allocator, state);
+-            return result;
++            REFUSE(result);
+         }
+         PFN_vkCreateSemaphore create_semaphore = (PFN_vkCreateSemaphore)
+             context.resolver(device, "vkCreateSemaphore");
+@@ -603,7 +617,7 @@
+             destroy_images(&context, state);
+             object_free(allocator, state->custom_allocator, state->images);
+             object_free(allocator, state->custom_allocator, state);
+-            return result;
++            REFUSE(result);
+         }
+         state->images[i].state = IMAGE_FREE;
+     }
