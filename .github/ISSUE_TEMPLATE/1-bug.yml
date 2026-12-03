@@ -2,6 +2,11 @@ name: Something doesn't work
 description: A black screen, a crash, controls that misbehave, or anything else that goes wrong.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: >-
+        **From the phone:** in Pocket Foundry, **Logs -> Report -> GitHub** opens this form with the phone and the
+        logs already in it.
   - type: input
     id: phone
     attributes:
@@ -20,5 +25,9 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: In Pocket Foundry, Logs -> Copy, then paste here. Its first lines name the phone, GPU, driver and version.
+      description: >-
+        They name the phone, GPU, driver, version and settings, which a fix starts from. In Pocket Foundry, Logs ->
+        Copy, then paste here. If the app doesn't open, say so here.
       render: text
+    validations:
+      required: true
