@@ -27,6 +27,7 @@ import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.REPOSITORY
 import app.pocketfoundry.core.system.TAG
+import app.pocketfoundry.core.system.appVersion
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.mainHandler
 import app.pocketfoundry.ui.kit.DialogHost
@@ -162,6 +163,7 @@ class LogActivity : FullScreenActivity() {
             .appendQueryParameter("template", "1-bug.yml")
             .appendQueryParameter("title", listOfNotNull("$model, ${Gpu.name ?: "GPU unknown"}", what).joinToString(": "))
             .appendQueryParameter("phone", model)
+            .appendQueryParameter("version", appVersion())
             .apply { if (what != null) appendQueryParameter("what", what) }
         val room = ISSUE_LINK - form.build().toString().length - "&logs=".length
         val url = form.appendQueryParameter("logs", Reports.forIssue(logs, room)).build()
