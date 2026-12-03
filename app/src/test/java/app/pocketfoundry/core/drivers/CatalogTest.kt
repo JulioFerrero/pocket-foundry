@@ -159,4 +159,39 @@ class CatalogTest {
         assertEquals(Catalog.Kind.GLES, entry.kind)
         assertTrue(entry.testing)
     }
+
+    @Test fun `a driver's beta takes its id, and what it doesn't give from the driver`() {
+        val entry = Catalog.Entry(JSONObject("""
+            {"id": "radv-xclipse", "name": "RADV for Xclipse", "kind": "vulkan", "version": "1.9.0 RC1",
+             "gpus": ["*Samsung Xclipse 940*"], "env": {"MESA_VK_WSI_DEBUG": "sw"},
+             "file": {"url": "https://example.com/rc1.tar.xz", "sha256": "aa", "size": 9},
+             "beta": {"name": "RADV for Xclipse", "kind": "vulkan", "version": "1.9.0", "updated": "2026-12-03",
+                      "file": {"url": "https://example.com/final.tar.xz", "sha256": "bb", "size": 10}}}"""))
+        val beta = entry.beta!!
+        assertFalse(entry.isBeta)
+        assertTrue(beta.isBeta)
+        assertEquals("radv-xclipse", beta.id)
+        assertEquals("1.9.0", beta.version)
+        assertEquals("bb", beta.sha256)
+        assertEquals("https://example.com/final.tar.xz", beta.url)
+        assertEquals(mapOf("MESA_VK_WSI_DEBUG" to "sw"), beta.env)
+        assertEquals(null, beta.beta)
+    }
+
+    @Test fun `a beta the app can't read leaves its driver as it was`() {
+        val entry = Catalog.Entry(JSONObject("""
+            {"id": "turnip", "name": "Zink + Turnip", "kind": "vulkan",
+             "file": {"url": "https://example.com/turnip.tar.xz", "sha256": "aa", "size": 9},
+             "beta": {"kind": "metal"}}"""))
+        assertEquals(null, entry.beta)
+        assertEquals(null, turnip.beta)
+    }
+
+    @Test fun `a beta, installed, is still known as one`() {
+        val entry = Catalog.Entry(JSONObject("""
+            {"id": "turnip", "name": "Zink + Turnip", "kind": "vulkan",
+             "file": {"url": "https://example.com/turnip.tar.xz", "sha256": "aa", "size": 9},
+             "beta": {"file": {"url": "https://example.com/beta.tar.xz", "sha256": "bb", "size": 9}}}"""))
+        assertTrue(Catalog.Entry(JSONObject(entry.beta!!.json.toString())).isBeta)
+    }
 }

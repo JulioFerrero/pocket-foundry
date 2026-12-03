@@ -180,6 +180,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
                 checkBox(launcher, settings.keepCoresAwake) { settings.keepCoresAwake = it }, controlHeight = SMALL_HEIGHT),
         checkSetting("Detailed logs", settings.detailedLogs) { settings.detailedLogs = it },
         setting(driverDownloadsLabel, driverDownloads, controlHeight = SMALL_HEIGHT),
+        setting(label(launcher, "", 15f).apply { text = withNote("Beta drivers", "newer versions, first", Factorio.FAINT) },
+                checkBox(launcher, settings.betaDrivers) { settings.betaDrivers = it }, controlHeight = SMALL_HEIGHT),
         setting(shareResultsLabel, shareResults, controlHeight = SMALL_HEIGHT),
         setting("Privacy", link(launcher, "What's sent and kept", Reports.PRIVACY, 15f).apply {
             gravity = Gravity.CENTER_VERTICAL

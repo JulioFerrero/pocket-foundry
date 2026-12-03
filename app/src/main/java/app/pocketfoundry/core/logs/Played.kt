@@ -31,6 +31,7 @@ internal class Played(
     val controls: Controls,
     val layout: JSONObject?,
     val used: JSONObject?,
+    val beta: Boolean = false,
 ) {
     private val sorted = drawn.sorted()
     val fps = percentile(sorted, 0.5)
@@ -45,6 +46,7 @@ internal class Played(
         .put("ending", ending.orEmpty())
         .put("driver", driver)
         .put("driverVersion", driverVersion)
+        .put("beta", beta)
         .put("chosenBy", choice?.chosenBy.orEmpty())
         .put("chosenWhy", choice?.words.orEmpty())
         .put("drivers", JSONArray(drivers.map { it.toJson() }))

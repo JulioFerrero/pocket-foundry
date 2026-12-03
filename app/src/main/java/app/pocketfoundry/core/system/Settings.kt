@@ -41,6 +41,7 @@ class Settings(private val prefs: SharedPreferences) {
      */
     var keepCoresAwake by prefs.bool("keepCoresAwake", false)
     var testDrivers by prefs.bool("testDrivers", false)
+    var betaDrivers by prefs.bool("betaDrivers", false)
     var lightGraphics by prefs.bool(LIGHT_GRAPHICS, false)
     var graphicsChosen by prefs.bool(GRAPHICS_CHOSEN, false)
     var graphicsDriver by prefs.string("graphicsDriver", "")

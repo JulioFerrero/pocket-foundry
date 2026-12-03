@@ -30,7 +30,7 @@ class PlayedTest {
     @Test fun `a played game's results keep the keys Grafana reads`() {
         val json = played(drawn = sixtyFps, choice = DriverChoice("vulkan", false, "it passed its check"),
                           controls = Controls.of(Input.PAD, Touch.BOX, JSONArray(listOf(gamepad)))).toJson()
-        assertEquals(setOf("outcome", "ending", "driver", "driverVersion", "chosenBy", "chosenWhy", "drivers", "gpu",
+        assertEquals(setOf("outcome", "ending", "driver", "driverVersion", "beta", "chosenBy", "chosenWhy", "drivers", "gpu",
                            "factorio", "resolution", "frameRate", "sprites", "graphics", "fastCpu", "fps", "fpsLow",
                            "minutesDrawn", "android", "controls", "touch", "layout", "connected", "used"),
                      json.keys().asSequence().toSet())

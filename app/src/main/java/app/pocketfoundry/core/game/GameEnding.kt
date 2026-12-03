@@ -120,6 +120,8 @@ object GameEnding {
         if (!advise) return described
         val next = Drivers.chosen(context)
         val nextName = next.takeIf { it != ending.driver }?.let { Drivers.name(context, it) }
+            ?: if (Drivers.droppedBeta(context, next)) "${Drivers.name(context, next)}'s tested version, not its beta"
+               else null
         val alternative = {
             Drivers.all(context).firstOrNull { it.entry?.kind == Catalog.Kind.GLES && it.id != next }?.name
         }

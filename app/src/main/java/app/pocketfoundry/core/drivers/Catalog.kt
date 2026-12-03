@@ -67,6 +67,20 @@ object Catalog {
         val url: String = json.getJSONObject("file").getString("url")
         val sha256: String = json.getJSONObject("file").getString("sha256")
         val size = json.getJSONObject("file").optLong("size")
+        /** A newer build for the players who turned on Beta drivers, until it's given to everyone. */
+        val beta: Entry? = json.optJSONObject(BETA)?.let { runCatching { Entry(betaOf(json, it)) }.getOrNull() }
+        val isBeta = json.optBoolean(IS_BETA)
+    }
+
+    private const val BETA = "beta"
+    private const val IS_BETA = "isBeta"
+
+    /** A beta has no id of its own: it's released under its driver's, whose place it takes once promoted. */
+    internal fun betaOf(driver: JSONObject, beta: JSONObject): JSONObject = JSONObject(driver.toString()).apply {
+        remove(BETA)
+        for (key in beta.keys()) put(key, beta.get(key))
+        put("id", driver.getString("id"))
+        put(IS_BETA, true)
     }
 
     class Fix(val id: String, val name: String, val drivers: List<String>, val gpus: List<String>, val androidMin: Int,

@@ -192,6 +192,7 @@ object GameResults {
             controls = controls,
             layout = controls.input?.let { SavedLayout.snapshot(context, it) },
             used = used,
+            beta = Drivers.playingBeta(context, driverId) != null,
         )
     }
 

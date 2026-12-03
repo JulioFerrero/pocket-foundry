@@ -2,6 +2,7 @@ package app.pocketfoundry.core.drivers
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.Paths
@@ -22,6 +23,7 @@ object Drivers {
 
     const val PHONE = "phone"
     const val CPU = "cpu"
+    private const val BETA_FAILED = "betaFailed."
 
     /** The app's Turnip until 0.8.18. */
     private const val OLD_TURNIP = "zink"
@@ -33,7 +35,7 @@ object Drivers {
     }
 
     internal fun listed(context: Context): List<Catalog.Entry> {
-        val catalog = Catalog.get(context).drivers
+        val catalog = Catalog.get(context).drivers.map { channel(context, it) }
         val rest = DriverImport.downloaded(Paths(context)) + DriverImport.bundled(context)
         return catalog + rest.filter { entry -> catalog.none { it.id == entry.id } }.distinctBy { it.id }
     }
@@ -56,7 +58,7 @@ object Drivers {
             Origin.APP -> Gpu.driverVersion?.let(::makersVersion) ?: "Android's own"
             Origin.IMPORTED -> driver.file
             Origin.CATALOG -> (DriverImport.downloaded(Paths(context), driver.id) ?: driver.entry)
-                ?.let { buildVersion(it.version, it.mesa, it.updated, LocalDate.now()) }.orEmpty()
+                ?.let { catalogVersion(it, LocalDate.now()) }.orEmpty()
         }
         return withEngine(Route.of(driver).engine, build)
     }
@@ -67,6 +69,9 @@ object Drivers {
         build.first().isDigit() -> "$engine $build"
         else -> "$engine · $build"
     }
+
+    internal fun catalogVersion(entry: Catalog.Entry, today: LocalDate) =
+        buildVersion(entry.version, entry.mesa, entry.updated, today) + if (entry.isBeta) " · beta" else ""
 
     internal fun buildVersion(version: String, mesa: String, built: String, today: LocalDate): String {
         val own = if (version.isEmpty() || version == mesa) "Mesa ${mesa.substringBefore('.')}" else version
@@ -109,9 +114,27 @@ object Drivers {
     fun isPhone(id: String) = id == PHONE
 
     fun pending(context: Context, id: String): Catalog.Entry? {
-        val entry = Catalog.get(context).find(id) ?: return null
+        val entry = Catalog.get(context).find(id)?.let { channel(context, it) } ?: return null
         return entry.takeIf { DriverImport.downloaded(Paths(context), id)?.sha256 != it.sha256 }
     }
+
+    fun channel(context: Context, entry: Catalog.Entry) =
+        channel(entry, Settings(context).betaDrivers, Settings.prefs(context).getString(BETA_FAILED + entry.id, null))
+
+    internal fun channel(entry: Catalog.Entry, betas: Boolean, failedBeta: String?): Catalog.Entry {
+        val beta = entry.beta ?: return entry
+        return if (betas && beta.sha256 != failedBeta) beta else entry
+    }
+
+    fun playingBeta(context: Context, id: String): Catalog.Entry? =
+        DriverImport.downloaded(Paths(context), id)?.takeIf { it.isBeta }
+
+    /** Until a newer beta: one that failed a game here would most likely fail the next. */
+    fun dropBeta(context: Context, beta: Catalog.Entry) =
+        Settings.prefs(context).edit { putString(BETA_FAILED + beta.id, beta.sha256) }
+
+    fun droppedBeta(context: Context, id: String) =
+        playingBeta(context, id)?.let { Settings.prefs(context).getString(BETA_FAILED + id, null) == it.sha256 } == true
 
     @Synchronized
     fun prepare(context: Context, onPercent: (name: String, percent: Int) -> Unit) {

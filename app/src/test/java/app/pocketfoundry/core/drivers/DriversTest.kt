@@ -329,4 +329,28 @@ class DriversTest {
         assertEquals("llvmpipe", Drivers.withEngine("llvmpipe", ""))
         assertEquals("Mesa 27 · 10 Nov", Drivers.withEngine(null, "Mesa 27 · 10 Nov"))
     }
+
+    private val withBeta = Catalog.Entry(JSONObject("""
+        {"id": "radv-xclipse", "name": "RADV for Xclipse", "kind": "vulkan", "version": "1.9.0 RC1",
+         "file": {"url": "https://example.com/rc1.tar.xz", "sha256": "aa", "size": 9},
+         "beta": {"version": "1.9.0", "file": {"url": "https://example.com/final.tar.xz", "sha256": "bb", "size": 9}}}"""))
+
+    @Test fun `a driver's beta only with Beta drivers on, and not once it failed a game here`() {
+        assertEquals("aa", Drivers.channel(withBeta, betas = false, failedBeta = null).sha256)
+        assertEquals("bb", Drivers.channel(withBeta, betas = true, failedBeta = null).sha256)
+        assertEquals("aa", Drivers.channel(withBeta, betas = true, failedBeta = "bb").sha256)
+    }
+
+    @Test fun `a newer beta is tried again after an older one failed, and a driver without one stays as it is`() {
+        assertEquals("bb", Drivers.channel(withBeta, betas = true, failedBeta = "older").sha256)
+        val plain = Catalog.Entry(JSONObject(withBeta.json.toString()).apply { remove("beta") })
+        assertEquals("aa", Drivers.channel(plain, betas = true, failedBeta = null).sha256)
+    }
+
+    @Test fun `a beta's version says so, for the results and the logs`() {
+        val today = java.time.LocalDate.of(2026, 12, 3)
+        val beta = Catalog.Entry(JSONObject(withBeta.beta!!.json.toString()).put("updated", "2026-12-03"))
+        assertEquals("1.9.0 · 3 Dec · beta", Drivers.catalogVersion(beta, today))
+        assertEquals("1.9.0 RC1", Drivers.catalogVersion(withBeta, today))
+    }
 }

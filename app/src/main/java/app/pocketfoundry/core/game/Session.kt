@@ -341,11 +341,18 @@ object Session {
         val ending = verdict.ending
         val failure = ending.failure
         val lowered = ending.spritesLoweredTo
+        val beta = Drivers.playingBeta(context, ending.driver)
+            .takeIf { verdict.outcome == Drivers.Outcome.FAILED || verdict.outcome == Drivers.Outcome.DIDNT_START }
         if (lowered != null) {
             ScreenLog.add("the game ${failure?.words} with ${settings.spriteQuality.label} sprites, " +
                           "${ending.stage?.words}: the next game loads ${lowered.label} sprites on the " +
                           "same driver")
             settings.spriteQuality = lowered
+        } else if (beta != null) {
+            Drivers.dropBeta(context, beta)
+            ScreenLog.add("${beta.name}'s beta ${beta.version} ${failure?.words ?: "didn't start"}, " +
+                          "${ending.stage?.words ?: "while starting"}: the next game goes back to its tested version")
+            return
         } else if (failure != null) {
             ScreenLog.add("the driver ${failure.words}, ${ending.stage?.words}: the next game passes it over")
         }
