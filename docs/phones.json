@@ -1495,6 +1495,71 @@
           "date": "2026-12-02"
         }
       ]
+    },
+    {
+      "phone": "Galaxy S26",
+      "brand": "Samsung",
+      "gpu": "Xclipse 960",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 10 Pro Fold",
+      "brand": "Google",
+      "gpu": "PowerVR",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "48–49, High sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A55 5G",
+      "brand": "Samsung",
+      "gpu": "Xclipse 530",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "26–30",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X7",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "realme C71",
+      "brand": "realme",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
     }
   ]
 }
