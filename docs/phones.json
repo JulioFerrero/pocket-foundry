@@ -1560,6 +1560,20 @@
           "date": "2026-12-03"
         }
       ]
+    },
+    {
+      "phone": "Pixel 8 Pro",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "60",
+          "source": "issue",
+          "date": "2026-12-03",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/113"
+        }
+      ]
     }
   ]
 }

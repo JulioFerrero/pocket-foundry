@@ -94,6 +94,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Pixel 6 | Mali-G78 | PanVK-kbase 26.3.1 | 41–49, High sprites |
 |  |  | PanVK-kbase RC3 | [Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/11) |
 | Pixel 8 | Mali-G715 | Phone's Vulkan | [60, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/13) |
+| Pixel 8 Pro | Mali-G715 | PanVK-kbase 26.3.1 | [60](https://github.com/JulioFerrero/pocket-foundry/issues/113) |
 | Pixel 9 Pro | Mali-G715 | Phone's OpenGL ES | 58–60 |
 | Pixel 9 Pro XL | Mali-G715 | Phone's OpenGL ES | 42–60 |
 | Pixel 10 Pro | PowerVR | Phone's Vulkan | 58–60, High sprites |
@@ -326,7 +327,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Mali-G610 | Redmi K50, Redmi K50i, Redmi Note 13 Pro+, Xiaomi 13T |
 | Mali-G615 | Infinix GT 30 Pro, Motorola Edge 60 Pro, Poco X6 Pro, POCO X7, realme 16 Pro, realme P4 5G, Tecno Camon 50 Ultra, Tecno Pova 7 Ultra 5G, Xiaomi 14T |
 | Mali-G710 | OnePlus Nord 3 5G |
-| Mali-G715 | Pixel 8, Pixel 9 Pro, Pixel 9 Pro XL, Pixel 10a |
+| Mali-G715 | Pixel 8, Pixel 8 Pro, Pixel 9 Pro, Pixel 9 Pro XL, Pixel 10a |
 | Mali-G720 | Redmi Turbo 4 |
 | Mali-G925 | iQOO Z10 Turbo+, Redmi K80 Ultra, Xiaomi 15T Pro |
 | PowerVR | Pixel 10 Pro, Pixel 10 Pro Fold, Pixel 10 Pro XL, Pixel 11 |
