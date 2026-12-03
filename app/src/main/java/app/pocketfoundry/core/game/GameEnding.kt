@@ -116,7 +116,9 @@ object GameEnding {
     }
 
     fun describe(context: Context, ending: Ending, advise: Boolean = false): String? {
-        val described = describe(ending, Drivers.name(context, ending.driver)) ?: return null
+        val name = Drivers.name(context, ending.driver)
+        val played = if (Drivers.playingBeta(context, ending.driver) != null) "$name's beta" else name
+        val described = describe(ending, played) ?: return null
         if (!advise) return described
         val next = Drivers.chosen(context)
         val nextName = next.takeIf { it != ending.driver }?.let { Drivers.name(context, it) }
