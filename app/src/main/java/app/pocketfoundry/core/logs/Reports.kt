@@ -20,6 +20,7 @@ import app.pocketfoundry.core.system.WEBSITE
 import app.pocketfoundry.core.system.appVersion
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -146,6 +147,45 @@ object Reports {
         val file = excerpt.log(paths)
         "── ${file.name} ──\n" + Excerpt.whole(file)
     }
+
+    /**
+     * GitHub answers 500 to a new-issue link much past 6,500 characters, and left to the clipboard the logs often
+     * weren't pasted (#104). The phone's lines go whole; the logs share what's left, a short one taking all of it.
+     */
+    fun forIssue(logs: String, budget: Int): String {
+        val sections = mutableListOf<List<String>>()
+        for (line in withoutSaveNames(logs).trimEnd().lines())
+            if (LOG_HEADING.matches(line) || sections.isEmpty()) sections += listOf(line)
+            else sections[sections.lastIndex] = sections.last() + line
+        if (sections.sumOf(::linkSize) <= budget) return sections.joinToString("\n") { it.joinToString("\n") }
+
+        val logs = sections.drop(1)
+        var left = budget - linkSize(CUT) - logs.sumOf { linkSize(it.first()) + linkSize(earlier(it.size)) }
+        val phone = sections.first().fitting(left).also { left -= linkSize(it) }
+        val kept = logs.toMutableList()
+        logs.indices.sortedBy { linkSize(logs[it]) }.forEachIndexed { n, i ->
+            val lines = logs[i].drop(1)
+            val tail = lines.asReversed().fitting(left / (logs.size - n)).asReversed().also { left -= linkSize(it) }
+            if (tail.size < lines.size) kept[i] = listOf(logs[i].first(), earlier(lines.size - tail.size)) + tail
+        }
+        return (listOf(phone) + kept).joinToString("\n") { it.joinToString("\n") } + "\n" + CUT
+    }
+
+    private fun earlier(lines: Int) = "… $lines earlier lines"
+
+    private fun List<String>.fitting(room: Int): List<String> {
+        var free = room
+        return takeWhile { line -> linkSize(line).let { size -> size <= free && run { free -= size; true } } }
+    }
+
+    private fun linkSize(lines: List<String>) = lines.sumOf(::linkSize)
+
+    /** With its line break; Android's Uri leaves a few more characters as they are than URLEncoder does. */
+    private fun linkSize(line: String) = URLEncoder.encode(line, "UTF-8").replace("+", "%20").length + 3
+
+    /** drivercheck.log has its own "── speed test" lines. */
+    private val LOG_HEADING = Regex("""── \S+ ──""")
+    private const val CUT = "(Cut to fit a link. Logs -> Copy has more; Logs -> Report -> Send sends them whole.)"
 
     /** Factorio's first lines say what it runs on, and a log full of errors can push them out. */
     private val LOGS = listOf(Excerpt(Paths::gameLog, last = 340, first = 60), Excerpt(Paths::wmLog, 20),

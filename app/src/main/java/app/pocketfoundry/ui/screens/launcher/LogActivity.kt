@@ -154,21 +154,21 @@ class LogActivity : FullScreenActivity() {
         }
     }
 
-    private fun reportOnGitHub() {
-        load()
-        copy(LOGS_COPIED, shown)
-        val phone = Phone.label
+    private fun reportOnGitHub() = background("report", { phone + Reports.excerpts(paths) }) { result ->
+        val logs = result.getOrNull() ?: shown
+        val model = Phone.label
         val what = lastGame
-        val url = "https://github.com/$REPOSITORY/issues/new".toUri().buildUpon()
+        val form = "https://github.com/$REPOSITORY/issues/new".toUri().buildUpon()
             .appendQueryParameter("template", "1-bug.yml")
-            .appendQueryParameter("title", listOfNotNull("$phone, ${Gpu.name ?: "GPU unknown"}", what).joinToString(": "))
-            .appendQueryParameter("phone", phone)
+            .appendQueryParameter("title", listOfNotNull("$model, ${Gpu.name ?: "GPU unknown"}", what).joinToString(": "))
+            .appendQueryParameter("phone", model)
             .apply { if (what != null) appendQueryParameter("what", what) }
-            .build()
+        val room = ISSUE_LINK - form.build().toString().length - "&logs=".length
+        val url = form.appendQueryParameter("logs", Reports.forIssue(logs, room)).build()
         try {
             startActivity(Intent(Intent.ACTION_VIEW, url))
-            Toast.makeText(this, "The Logs are copied: paste them in the report's Logs box.", Toast.LENGTH_LONG).show()
         } catch (e: ActivityNotFoundException) {
+            copy(LOGS_COPIED, logs)
             Toast.makeText(this, "No browser to open the report in. The Logs are copied.", Toast.LENGTH_LONG).show()
         }
     }
@@ -238,6 +238,8 @@ class LogActivity : FullScreenActivity() {
 
         private const val REPORT = "report"
         private const val LOGS_COPIED = "Pocket Foundry logs"
+        /** GitHub answered 500 from 7,000 characters. */
+        private const val ISSUE_LINK = 6000
         private const val LOGCAT_PIECE = 3000
         private const val LOGCAT_BURST = 100
         private const val LOGCAT_PAUSE_MS = 250L
