@@ -6,7 +6,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 object VirtualPad {
-    enum class Source { SCREEN, GAMEPAD, GESTURES, DEBUG }
+    enum class Source { SCREEN, GAMEPAD, STEAM, GESTURES, DEBUG }
 
     const val AXIS_MAX = 32767
 

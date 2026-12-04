@@ -182,7 +182,7 @@ private fun vibrator(device: InputDevice): Vibrator =
     else @Suppress("DEPRECATION") device.vibrator
 
 fun keyboardConnected(context: Context) = devices(context).any {
-    !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+    !it.isVirtual && it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC && !SteamController.looksLike(it)
 }
 
 enum class Input {
@@ -190,7 +190,7 @@ enum class Input {
 
     companion object {
         fun of(context: Context): Input {
-            val pad = gamepadConnected(context)
+            val pad = gamepadConnected(context) || SteamController.usable(context)
             return when {
                 keyboardConnected(context) && !pad -> KEYBOARD
                 !pad && (Settings(context).controls == ScreenControls.MOUSE_AND_KEYS ||

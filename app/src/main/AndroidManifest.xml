@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The 2026 Steam Controller, through Valve's own Bluetooth service (SteamController.kt). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Termux:X11 asks for it to turn its keyboard service on by itself; that service is removed below. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove"
         tools:ignore="ProtectedPermissions" />

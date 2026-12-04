@@ -37,6 +37,7 @@ import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.isStock
 import app.pocketfoundry.ui.screens.game.GameScreens
 import app.pocketfoundry.ui.screens.launcher.BetaFailedDialog
+import app.pocketfoundry.ui.screens.launcher.SteamControllerDialog
 import app.pocketfoundry.ui.screens.launcher.ChangesDialog
 import app.pocketfoundry.ui.screens.launcher.FirstRunQuestions
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
@@ -107,6 +108,7 @@ class LauncherActivity : FullScreenActivity() {
     private val notificationsAsked = registerForActivityResult(RequestPermission()) {
         afterAsking?.also { afterAsking = null }?.invoke()
     }
+    private val bluetoothAsked = registerForActivityResult(RequestPermission()) {}
 
     private class Showing(val screen: View, val scene: Stage.Scene, val dim: Float = 1f, val saturate: Float = 1f)
 
@@ -205,6 +207,7 @@ class LauncherActivity : FullScreenActivity() {
     private fun showChanges() {
         if (Session.inGame || busy != null || host.isOpen) return
         BetaFailure.pending(this)?.let { return BetaFailedDialog(this, it).show() }
+        if (SteamControllerDialog.wanted(this)) return SteamControllerDialog(this).show()
         AutoChanges.pending(this)?.let { ChangesDialog(this, it).show() }
     }
 
@@ -393,6 +396,10 @@ class LauncherActivity : FullScreenActivity() {
     private fun start(args: List<String>) {
         if (!Runtime.isInstalled(this)) runOnUiThread { busy = "Getting ready…"; refresh() }
         Session.start(this, args, ::progress)
+    }
+
+    fun askForBluetooth() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) bluetoothAsked.launch(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
     private fun askForNotifications(then: () -> Unit): Boolean {

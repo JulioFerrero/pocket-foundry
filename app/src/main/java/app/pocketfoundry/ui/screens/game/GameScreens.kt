@@ -24,6 +24,7 @@ import app.pocketfoundry.ui.controller.ControllerView
 import app.pocketfoundry.core.controller.Gamepads
 import app.pocketfoundry.core.controller.InputBridge
 import app.pocketfoundry.core.controller.InputUse
+import app.pocketfoundry.core.controller.SteamController
 import app.pocketfoundry.core.controller.keyboardConnected
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.game.CpuBoost
@@ -106,6 +107,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         Session.keepAlive(activity)
         CpuBoost.start(activity)
         val screen = screens[activity]
+        screen?.resume()
         if (InputBridge.textInputOn) screen?.keyboardOnFocus(activity)
         screen?.border?.apply()
         screen?.showOverlay(activity)
@@ -149,6 +151,7 @@ private class GameScreen(activity: MainActivity) {
     }
     private val launcher = { toLauncher(activity) }
     private val pads = Gamepads(activity, launcher) { view.padInHand = it }
+    private val steam = SteamController(activity, launcher) { view.padInHand = true }
     val border = GameBorder(activity)
 
     init {
@@ -184,10 +187,14 @@ private class GameScreen(activity: MainActivity) {
 
     fun showOverlay(activity: MainActivity) = overlay.show(settings, activity.dpi(settings.border))
 
+    fun resume() = steam.start()
+
+    // Lizard mode back on outside the game: the controller is the mouse and keyboard there.
     fun pause() {
         view.releaseAll()
         gestures.cancel()
         pads.release()
+        steam.stop()
     }
 
     // A tap that takes the focus off the box turns text input off a frame or two later: shown at once, the keyboard
@@ -220,6 +227,7 @@ private class GameScreen(activity: MainActivity) {
         InputBridge.onTextInput = null
         mainHandler.removeCallbacks(keyboardBack)
         pads.close()
+        steam.stop()
     }
 
     /**

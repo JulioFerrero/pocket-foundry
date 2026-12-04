@@ -1,8 +1,11 @@
 package app.pocketfoundry.ui.screens.launcher
 
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.DocumentsContract
 import app.pocketfoundry.LauncherActivity
+import app.pocketfoundry.core.controller.SteamController
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.game.AutoChanges
@@ -203,5 +206,25 @@ class ChangesDialog(private val launcher: LauncherActivity, private val change: 
     private companion object {
         const val DIALOG_DP = 560
         const val NAME_DP = 130
+    }
+}
+
+class SteamControllerDialog(private val launcher: LauncherActivity) {
+    fun show() {
+        Settings(launcher).askedBluetooth = true
+        val allow = button(launcher, "Allow", Tone.GREEN) {
+            launcher.host.close()
+            launcher.askForBluetooth()
+        }
+        launcher.host.show("Steam Controller", 520, "Not now", allow) {
+            message("Android connects the Steam Controller as a mouse and a keyboard, so games can't see it as a controller.",
+                    "Pocket Foundry can talk to it over Bluetooth instead, with Android's permission to connect to nearby " +
+                    "devices. Outside the game it stays a mouse and a keyboard.")
+        }
+    }
+
+    companion object {
+        fun wanted(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !Settings(context).askedBluetooth &&
+            !SteamController.permitted(context) && SteamController.seen(context)
     }
 }

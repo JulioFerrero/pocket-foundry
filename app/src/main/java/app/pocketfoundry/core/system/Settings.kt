@@ -47,6 +47,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var graphicsChosen by prefs.bool(GRAPHICS_CHOSEN, false)
     var graphicsDriver by prefs.string("graphicsDriver", "")
     var askedNotifications by prefs.bool("askedNotifications", false)
+    var askedBluetooth by prefs.bool("askedBluetooth", false)
 
     var frameRate by prefs.int("frameRate", 60)
 
