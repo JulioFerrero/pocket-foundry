@@ -79,8 +79,10 @@ object Session {
     fun checkLastRun(context: Context) {
         val app = context.applicationContext
         thread(name = "pocketfoundry-last-run", isDaemon = true) {
+            val ending = LastRun.check(app)
+            // Kept results go out over the network, and a game started meanwhile writes keys check would take as ours.
             GameResults.sendKept(app)
-            val ending = LastRun.check(app) ?: return@thread
+            ending ?: return@thread
             synchronized(setup) {
                 if (inGame) return@thread
                 lastGame = ending
@@ -369,7 +371,13 @@ object Session {
             else GameEnding.quitLoading(GameEnding.stage(paths.gameLog),
                                         (SystemClock.elapsedRealtime() - game.startedAt) / 1000)
         val result = if (quitLoading != null) GameResults.Outcome.QUIT_LOADING
-                     else verdict.outcome?.let(GameResults.Outcome::of) ?: return
+                     else verdict.outcome?.let(GameResults.Outcome::of)
+        if (result == null) {
+            // Too soon to say anything of the driver, but the game's pings and frame sampler would run on.
+            val word = if (quit) GameResults.Outcome.QUIT_LOADING else GameResults.Outcome.STOPPED
+            if (!game.testing) GameResults.end(context, word)
+            return
+        }
         GameResults.finish(context, paths, game.driver, result,
                            quitLoading ?: GameEnding.describe(verdict.ending, driverName))
     }

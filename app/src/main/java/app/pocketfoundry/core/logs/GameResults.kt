@@ -92,6 +92,11 @@ object GameResults {
     @Synchronized
     private fun rates(): List<Float> = sampler?.rates().orEmpty()
 
+    fun end(context: Context, outcome: Outcome) {
+        stopSampler()
+        GamePings.end(context, outcome.words) { id(context) }
+    }
+
     fun finish(context: Context, paths: Paths, driverId: String, outcome: Outcome, ending: String?) {
         val drawn = stopSampler()?.rates().orEmpty()
         GamePings.end(context, outcome(outcome, drawn).words) { id(context) }
