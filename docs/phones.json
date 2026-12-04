@@ -1574,6 +1574,124 @@
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/113"
         }
       ]
+    },
+    {
+      "phone": "Galaxy S24",
+      "brand": "Samsung",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "moto g54 5G",
+      "brand": "Motorola",
+      "gpu": "PowerVR BXM-8-256",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "issue",
+          "date": "2026-12-03",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/112"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X7 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G720",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Xperia 5 IV",
+      "brand": "Sony",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A14 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "20–60",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix HOT 50 Pro",
+      "brand": "Infinix",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "36–60",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 12 Pro 5G",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59, Low sprites",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR 90",
+      "brand": "Honor",
+      "gpu": "Adreno 644",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "realme 11",
+      "brand": "realme",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
     }
   ]
 }
