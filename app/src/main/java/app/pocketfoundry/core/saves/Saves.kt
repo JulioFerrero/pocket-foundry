@@ -72,7 +72,9 @@ object Saves {
 
     /** A document provider can name a file anything, "../x.zip" too. */
     internal fun freeName(dir: File, name: String?, incoming: File): File? {
-        val base = name?.takeIf(GameFilesProvider::isPlainName)?.removeSuffix(".zip") ?: "imported"
+        // "x.tmp.zip" is how Factorio names an autosave in progress: all() hides it and deleteInterrupted deletes it.
+        val base = name?.takeIf(GameFilesProvider::isPlainName)?.removeSuffix(".zip")?.removeSuffix(".tmp")
+            ?.takeIf { it.isNotEmpty() } ?: "imported"
         var target = File(dir, "$base.zip")
         var n = 2
         while (target.exists()) {

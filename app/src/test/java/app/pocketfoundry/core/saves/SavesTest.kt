@@ -47,6 +47,12 @@ class SavesTest {
         assertEquals("base.zip", Saves.freeName(dir, "base", file(temp.root, "in", "new"))?.name)
     }
 
+    @Test fun `an imported save isn't named like an autosave in progress`() {
+        val dir = temp.newFolder()
+        assertEquals("base.zip", Saves.freeName(dir, "base.tmp.zip", file(temp.root, "in", "new"))?.name)
+        assertEquals("imported.zip", Saves.freeName(dir, ".tmp.zip", file(temp.root, "in", "new"))?.name)
+    }
+
     @Test fun `a name that isn't a plain file name can't put the save outside the saves`() {
         val dir = temp.newFolder()
         for (name in listOf("../base.zip", "/data/base.zip", "..", null)) {
