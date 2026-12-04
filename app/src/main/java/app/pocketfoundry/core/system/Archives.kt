@@ -19,6 +19,7 @@ fun untarXz(input: InputStream, dest: File, strip: Int = 0) {
             when {
                 entry.isDirectory -> target.mkdirs()
                 entry.isSymbolicLink -> {
+                    linkTarget(root, target, entry.linkName, entry.name)
                     target.parentFile?.mkdirs()
                     target.delete()
                     Os.symlink(entry.linkName, target.path)
@@ -42,13 +43,19 @@ fun untarXz(input: InputStream, dest: File, strip: Int = 0) {
 internal fun entryTarget(root: File, name: String, strip: Int): File? {
     val parts = name.split('/').filter { it.isNotEmpty() && it != "." }
     if (parts.size <= strip) return null
-    val target = File(root, parts.drop(strip).joinToString("/"))
+    return File(root, parts.drop(strip).joinToString("/")).also { inside(root, it, name) }
+}
+
+/** deleteRecursively follows links into folders, so a link out would let a failed import empty the folder it names. */
+internal fun linkTarget(root: File, link: File, target: String, name: String) =
+    inside(root, File(target).takeIf { it.isAbsolute } ?: File(link.parentFile, target), name)
+
+private fun inside(root: File, file: File, name: String) {
     // The archive comes from the user.
-    val path = target.canonicalPath
+    val path = file.canonicalPath
     if (path != root.path && !path.startsWith(root.path + File.separator)) {
         throw IOException("Archive entry escapes its folder: $name")
     }
-    return target
 }
 
 internal class PrefetchInputStream(private val source: InputStream) : InputStream() {

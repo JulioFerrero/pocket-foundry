@@ -70,6 +70,19 @@ class ArchivesTest {
         assertEscapes("link/passwd")
     }
 
+    @Test fun `a link that points out of root throws`() {
+        val link = File(root, "factorio/s")
+        assertThrows(IOException::class.java) { linkTarget(root, link, "../../saves", "factorio/s") }
+        assertThrows(IOException::class.java) { linkTarget(root, link, temp.root.path, "factorio/s") }
+    }
+
+    @Test fun `a link that stays inside root is allowed`() {
+        val link = File(root, "lib/libGL.so.1")
+        linkTarget(root, link, "libGL.so.1.7.0", "lib/libGL.so.1")
+        linkTarget(root, link, "../share/x", "lib/libGL.so.1")
+        linkTarget(root, link, File(root, "lib/x").path, "lib/libGL.so.1")
+    }
+
     @Test fun `a root that isn't canonical refuses every entry`() {
         val link = File(temp.root, "via-link").apply { Files.createSymbolicLink(toPath(), root.toPath()) }
         assertThrows(IOException::class.java) { entryTarget(link, "a", 0) }
