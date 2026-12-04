@@ -941,6 +941,12 @@
           "source": "issue",
           "date": "2026-11-02",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/51"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "22–39, Low sprites",
+          "source": "shared",
+          "date": "2026-12-04"
         }
       ]
     },
@@ -1688,6 +1694,58 @@
         {
           "driver": "Phone's OpenGL ES",
           "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi Pad 7",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 732",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "Retroid Pocket Duo",
+      "brand": "Retroid",
+      "gpu": "Adreno 722",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "58–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "XREAL Android XR Puck",
+      "brand": "XREAL",
+      "gpu": "Adreno 831",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "phone": "iQOO Neo10 Pro",
+      "brand": "vivo",
+      "gpu": "Mali-G925",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "51–55, Medium sprites",
           "source": "shared",
           "date": "2026-12-04"
         }

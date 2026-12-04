@@ -178,6 +178,7 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
+| Retroid Pocket Duo | Adreno 722 | Phone's Vulkan | 58–60, High sprites |
 | Retroid Pocket Flip 2 | Adreno 650 | Turnip |  |
 
 #### Samsung
@@ -242,6 +243,7 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
+| iQOO Neo10 Pro | Mali-G925 | Phone's Vulkan | 51–55, Medium sprites |
 | iQOO Neo11 | Adreno 830 | Turnip | 60, High sprites |
 | iQOO Z10 5G | Adreno 810 | Turnip | 55–58 |
 | iQOO Z10 Turbo+ | Mali-G925 | Phone's OpenGL ES | 57–60 |
@@ -264,7 +266,8 @@ From players' reports, the game results players share, and tests on the vivo and
 | POCO F5 Pro | Adreno 730 | Turnip | [60](https://github.com/JulioFerrero/pocket-foundry/issues/20) |
 | Poco F7 Pro | Adreno 750 | Turnip | 60, High sprites |
 | POCO F9 Ultra | Adreno 840 | Phone's OpenGL ES | 60 |
-| Poco M6 Pro 4G | Mali-G57 | Phone's Vulkan | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/51) |
+| Poco M6 Pro 4G | Mali-G57 | Phone's OpenGL ES | 22–39, Low sprites |
+|  |  | Phone's Vulkan | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/51) |
 | POCO M8 5G | Adreno 710 | Turnip | 34–60 |
 | POCO X5 5G | Adreno 619 | Turnip | 30, its 30 FPS setting |
 | POCO X5 Pro 5G | Adreno 642L | Freedreno | [Plays](https://github.com/JulioFerrero/pocket-foundry/issues/36) |
@@ -308,6 +311,13 @@ From players' reports, the game results players share, and tests on the vivo and
 |  |  | Phone's Vulkan | [60, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/2) |
 | Xiaomi Pad 6 | Adreno 650 | Phone's OpenGL ES | 60 |
 |  |  | Turnip | 60 |
+| Xiaomi Pad 7 | Adreno 732 | Turnip | 60, High sprites |
+
+#### XREAL
+
+| Phone | GPU | Driver | FPS |
+|---|---|---|---|
+| XREAL Android XR Puck | Adreno 831 | Turnip | 60, High sprites |
 
 ### By GPU
 
@@ -323,13 +333,16 @@ From players' reports, the game results players share, and tests on the vivo and
 | Adreno 660 | Galaxy S21 FE |
 | Adreno 710 | POCO M8 5G, POCO X6 |
 | Adreno 720 | HONOR 400 |
+| Adreno 722 | Retroid Pocket Duo |
 | Adreno 725 | POCO F5, Redmi Note 12 Turbo |
 | Adreno 730 | Galaxy S22, POCO F5 Pro, realme GT 2 Pro, Xperia 5 IV |
+| Adreno 732 | Xiaomi Pad 7 |
 | Adreno 740 | AYN Thor, Galaxy S23, Galaxy S23 Ultra, Galaxy Tab S9, Xiaomi 13 |
 | Adreno 750 | Galaxy S24, Galaxy S24 Ultra, OnePlus Ace 3 Pro, Poco F7 Pro, REDMAGIC 9 Pro, Redmi K80 |
 | Adreno 810 | iQOO Z10 5G |
 | Adreno 825 | OPPO K13 Turbo Pro |
 | Adreno 830 | Galaxy S25, Galaxy S25 Ultra, iQOO Neo11, vivo X200 Ultra, Xiaomi 15 |
+| Adreno 831 | XREAL Android XR Puck |
 | Adreno 840 | Galaxy Z Fold8 Ultra, Galaxy Z Fold (SM-F971U1), OnePlus 15, POCO 26077PC53G, POCO F9 Ultra |
 | Adreno 850 | REDMAGIC 12 Pro |
 | Mali-G52 | Galaxy A14, Infinix Hot 60i, Redmi 9, Redmi 9 Prime, Redmi 12, Redmi 12C, Redmi 13C, Redmi Note 9, Tecno Spark 30, vivo Y33s |
@@ -344,7 +357,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Mali-G710 | OnePlus Nord 3 5G |
 | Mali-G715 | Pixel 8, Pixel 8 Pro, Pixel 9 Pro, Pixel 9 Pro XL, Pixel 10a |
 | Mali-G720 | POCO X7 Pro, Redmi Turbo 4 |
-| Mali-G925 | iQOO Z10 Turbo+, Redmi K80 Ultra, Xiaomi 15T Pro |
+| Mali-G925 | iQOO Neo10 Pro, iQOO Z10 Turbo+, Redmi K80 Ultra, Xiaomi 15T Pro |
 | PowerVR | Pixel 10 Pro, Pixel 10 Pro Fold, Pixel 10 Pro XL, Pixel 11 |
 | PowerVR BXM-8-256 | moto g54 5G |
 | Xclipse 530 | Galaxy A55 5G |
