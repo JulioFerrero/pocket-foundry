@@ -11,6 +11,10 @@ code=$(prop gradle.properties versionCode)
 # fdroid build clones this checkout as F-Droid's vagrant user.
 git config --system --add safe.directory '*'
 git submodule update -q --init third_party/termux-x11
+# Its clone takes every submodule from copies of their commits alone.
+tools/source-copies.sh "$home_vagrant/sources" "$home_vagrant/.gitconfig"
+# runtime/build.sh keeps and reuses pieces there.
+[ -z "${RUNTIME_CACHE:-}" ] || { mkdir -p "$RUNTIME_CACHE" && chown -R vagrant "$RUNTIME_CACHE"; }
 mkdir -p "$home_vagrant/metadata" "$home_vagrant/tmp" "$home_vagrant/.android"
 # With Binaries and AllowedAPKSigningKeys, fdroid build compares its APK with our release, not out yet.
 tools/fdroid-recipe.sh HEAD "$SRC" | grep -v -e '^Binaries:' -e '^AllowedAPKSigningKeys:' \

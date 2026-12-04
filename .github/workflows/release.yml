@@ -5,6 +5,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # A build of a branch, as a beta's, published nowhere: to try the workflow itself.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The unit tests, on their own: F-Droid's build below runs none.
+  # The unit tests, on their own: F-Droid's build below runs none. Publish waits for them; the build doesn't.
   test:
     runs-on: ubuntu-24.04
     steps:
@@ -34,21 +36,30 @@ jobs:
           yes | $sdkmanager --licenses > /dev/null
           ndk=$(ndk_version)
           $sdkmanager 'platforms;android-36' 'build-tools;36.0.0' "ndk;$ndk" 'cmake;3.22.1' > /dev/null
+      # Maven Central sometimes answers GitHub's runners 429 Too Many Requests.
       - name: Test
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        shell: bash   # with pipefail, for tee
+        run: |
+          for wait in 30 60 0; do
+              ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/test.log" && exit 0
+              grep -q 'status code 429' "$RUNNER_TEMP/test.log" && [ $wait -gt 0 ] || exit 1
+              sleep $wait
+          done
 
   # The APK, built as F-Droid's build server builds it (tools/fdroid-build.sh: its image, its tools, the recipe from
   # tools/fdroid-recipe.sh, runtime and all), then signed with Pocket Foundry's key. F-Droid builds each release the
   # same way and ships this APK, ours, only when its own comes out the same.
   apk:
-    needs: test
     runs-on: ubuntu-24.04
     # By digest, so a new image comes in only when this line changes: docker buildx imagetools inspect on the tag.
     container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie@sha256:dee12d536b891127ee984a699ce6542486f652b740f9f8ed56a9fa5b9c8a2bf2
     permissions:
-      contents: write       # the GitHub release
-      id-token: write       # the build attestation
-      attestations: write
+      contents: read
+      actions: read         # the runtime pieces earlier builds kept
+    env:
+      # runtime/build.sh keeps each piece it builds here, under a key of its sources and this image.
+      RUNTIME_CACHE: /tmp/runtime-cache
+      RUNTIME_CACHE_SALT: fdroidserver:buildserver-trixie@sha256:dee12d536b891127ee984a699ce6542486f652b740f9f8ed56a9fa5b9c8a2bf2
     steps:
       - name: Git, for the checkout; GitHub's CLI, for the release
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git gh > /dev/null
@@ -57,8 +68,54 @@ jobs:
           fetch-depth: 0    # the notes list the commits since the last tag
           # The build runs fdroidserver's master and Gradle's plugins; Publish has its own token.
           persist-credentials: false
+      # F-Droid builds only releases, each from scratch, and ships ours only when its own comes out the same: a release
+      # here builds from scratch too. A beta reuses the pieces whose sources haven't changed, the same bytes.
+      - name: Runtime pieces an earlier build kept
+        if: github.ref_type != 'tag' || contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/runtime-cache.sh restore
       - name: Build as F-Droid does
         run: tools/fdroid-build.sh
+      - name: Runtime pieces this build adds
+        id: kept
+        run: tools/runtime-cache.sh kept >> "$GITHUB_OUTPUT"
+      - if: steps.kept.outputs.glibc-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-glibc-${{ steps.kept.outputs.glibc }}
+          path: ${{ env.RUNTIME_CACHE }}/glibc-${{ steps.kept.outputs.glibc }}.tar
+          retention-days: 90
+      - if: steps.kept.outputs.mesa-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-mesa-${{ steps.kept.outputs.mesa }}
+          path: ${{ env.RUNTIME_CACHE }}/mesa-${{ steps.kept.outputs.mesa }}.tar
+          retention-days: 90
+      - if: steps.kept.outputs.sdl-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-sdl-${{ steps.kept.outputs.sdl }}
+          path: ${{ env.RUNTIME_CACHE }}/sdl-${{ steps.kept.outputs.sdl }}.tar
+          retention-days: 90
+      - if: steps.kept.outputs.programs-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-programs-${{ steps.kept.outputs.programs }}
+          path: ${{ env.RUNTIME_CACHE }}/programs-${{ steps.kept.outputs.programs }}.tar
+          retention-days: 90
+      - if: steps.kept.outputs.hybris-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-hybris-${{ steps.kept.outputs.hybris }}
+          path: ${{ env.RUNTIME_CACHE }}/hybris-${{ steps.kept.outputs.hybris }}.tar
+          retention-days: 90
+      - if: steps.kept.outputs.gles-added == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: runtime-gles-${{ steps.kept.outputs.gles }}
+          path: ${{ env.RUNTIME_CACHE }}/gles-${{ steps.kept.outputs.gles }}.tar
+          retention-days: 90
       # With the apksigner fdroid-build.sh installs, which keeps the build's zip as it is. A newer one (the build
       # downloads them too) pads every stored entry its own way, and F-Droid can't copy that signature onto its build.
       # The key is on disk for this step alone.
@@ -90,7 +147,34 @@ jobs:
               build/fdroid/signed.apk build/fdroid/dev.pocketfoundry_*.apk "$RUNNER_TEMP/copied.apk"
           "/opt/android-sdk/build-tools/$BUILD_TOOLS/apksigner" verify "$RUNNER_TEMP/copied.apk"
       - name: Check the APK
-        run: ANDROID_HOME=/opt/android-sdk tools/release.sh check "${GITHUB_REF_NAME#v}"
+        run: |
+          . tools/props.sh
+          version=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || version=$(prop gradle.properties versionName)
+          ANDROID_HOME=/opt/android-sdk tools/release.sh check "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release
+          path: build/release/
+          retention-days: 7
+
+  publish:
+    needs: [test, apk]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write       # the GitHub release
+      id-token: write       # the build attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0    # the notes list the commits since the last tag
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+          path: build/release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: build/release/*.apk
