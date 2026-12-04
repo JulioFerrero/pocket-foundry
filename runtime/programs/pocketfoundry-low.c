@@ -59,9 +59,10 @@ static void* gl_library;
 static void* egl_library;
 static void* (*real_glXGetProcAddressARB)(const char*);
 static void* (*real_eglGetProcAddress)(const char*);
+static void* (*real_eglCreateContext)(void*, void*, void*, const int*);
 static int through_egl;
 
-#define EGL_FORWARDS(X) X(eglChooseConfig) X(eglCopyBuffers) X(eglCreateContext) X(eglCreatePbufferSurface) \
+#define EGL_FORWARDS(X) X(eglChooseConfig) X(eglCopyBuffers) X(eglCreatePbufferSurface) \
     X(eglCreatePixmapSurface) X(eglCreateWindowSurface) X(eglDestroyContext) X(eglDestroySurface) \
     X(eglGetConfigAttrib) X(eglGetConfigs) X(eglGetCurrentDisplay) X(eglGetCurrentSurface) X(eglGetDisplay) \
     X(eglGetError) X(eglInitialize) X(eglMakeCurrent) X(eglQueryContext) X(eglQueryString) X(eglQuerySurface) \
@@ -120,6 +121,9 @@ __attribute__((constructor)) static void open_real(void) {
 #define RESOLVE_GLX(name) forward_##name = gl_library ? dlsym(gl_library, #name) : NULL; \
     if (!forward_##name && real_glXGetProcAddressARB) forward_##name = real_glXGetProcAddressARB(#name);
     EGL_FORWARDS(RESOLVE_EGL)
+    real_eglCreateContext = egl_library ? dlsym(egl_library, "eglCreateContext") : NULL;
+    if (!real_eglCreateContext && real_eglGetProcAddress)
+        real_eglCreateContext = (__typeof__(real_eglCreateContext))real_eglGetProcAddress("eglCreateContext");
     GLX_FORWARDS(RESOLVE_GLX)
     const char* half = getenv("POCKETFOUNDRY_LOW_HALF");
     halving = half && !strcmp(half, "1");
@@ -1401,13 +1405,63 @@ static void* lookup(const char* name) {
     return *hook->real ? hook->hook : NULL;
 }
 
+// Factorio's demo asks for OpenGL 4.1 and loads nothing past 3.3. Zink on a phone's Vulkan has 3.3 at most, so Mesa
+// refuses the context (GLXBadFBConfig, #112), and so did MobileGlues at 4.0; asked for 3.3, a driver still gives the
+// newest version it has.
+#define GLX_CONTEXT_MAJOR_VERSION_ARB 0x2091
+#define GLX_CONTEXT_MINOR_VERSION_ARB 0x2092
+#define GLX_NONE 0
+#define EGL_CONTEXT_MAJOR_VERSION 0x3098
+#define EGL_CONTEXT_MINOR_VERSION 0x30FB
+#define EGL_NONE 0x3038
+#define MAX_CONTEXT_ATTRIBUTES 32
+
+static const int* at_most_33(const int* asked, int major_key, int minor_key, int end, int* attributes) {
+    int count = 0, major = 0, minor = 0;
+    for (; asked && asked[count * 2] != end && count < MAX_CONTEXT_ATTRIBUTES; count++) {
+        if (asked[count * 2] == major_key) major = asked[count * 2 + 1];
+        if (asked[count * 2] == minor_key) minor = asked[count * 2 + 1];
+    }
+    if (major * 10 + minor <= 33 || asked[count * 2] != end) return asked;
+    for (int i = 0; i < count * 2; i += 2) {
+        attributes[i] = asked[i];
+        attributes[i + 1] = asked[i] == major_key || asked[i] == minor_key ? 3 : asked[i + 1];
+    }
+    attributes[count * 2] = end;
+    static int told;
+    if (!told++) say_layer("the game asks for OpenGL %d.%d, the driver for 3.3", major, minor);
+    return attributes;
+}
+
+static void* (*real_glXCreateContextAttribsARB)(void*, void*, void*, int, const int*);
+
+static void* hook_glXCreateContextAttribsARB(void* display, void* config, void* share, int direct, const int* asked) {
+    int attributes[MAX_CONTEXT_ATTRIBUTES * 2 + 1];
+    return real_glXCreateContextAttribsARB(display, config, share, direct,
+        at_most_33(asked, GLX_CONTEXT_MAJOR_VERSION_ARB, GLX_CONTEXT_MINOR_VERSION_ARB, GLX_NONE, attributes));
+}
+
+void* eglCreateContext(void* display, void* config, void* share, const int* asked) {
+    if (!real_eglCreateContext) return NULL;
+    int attributes[MAX_CONTEXT_ATTRIBUTES * 2 + 1];
+    return real_eglCreateContext(display, config, share,
+        at_most_33(asked, EGL_CONTEXT_MAJOR_VERSION, EGL_CONTEXT_MINOR_VERSION, EGL_NONE, attributes));
+}
+
 void* eglGetProcAddress(const char* name) {
     through_egl = 1;
+    if (name && !strcmp(name, "eglCreateContext")) return real_eglCreateContext ? (void*)eglCreateContext : NULL;
     if (name && !strncmp(name, "egl", 3)) return real_eglGetProcAddress ? real_eglGetProcAddress(name) : NULL;
     return lookup(name);
 }
 
 void* glXGetProcAddressARB(const char* name) {
+    if (name && !strcmp(name, "glXCreateContextAttribsARB")) {
+        if (!real_glXCreateContextAttribsARB && real_glXGetProcAddressARB)
+            real_glXCreateContextAttribsARB =
+                (__typeof__(real_glXCreateContextAttribsARB))real_glXGetProcAddressARB(name);
+        return real_glXCreateContextAttribsARB ? (void*)hook_glXCreateContextAttribsARB : NULL;
+    }
     if (name && !strncmp(name, "glX", 3))
         return real_glXGetProcAddressARB ? real_glXGetProcAddressARB(name) : dlsym(gl_library, name);
     return lookup(name);
