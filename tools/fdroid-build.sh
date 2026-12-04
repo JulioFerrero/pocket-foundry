@@ -26,6 +26,7 @@ update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
 sdkmanager "platform-tools" "build-tools;$BUILD_TOOLS" > /dev/null
 [ -d "$fdroidserver" ] || git clone -q --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$fdroidserver"
 git -C "$home_vagrant/gradlew-fdroid" pull -q
+mkdir -p "$home_vagrant/.gradle/init.d" && cp tools/central-mirror.gradle "$home_vagrant/.gradle/init.d/"
 chown -R vagrant "$home_vagrant"
 
 cd "$home_vagrant"

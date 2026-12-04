@@ -1,0 +1,19 @@
+// For the release workflow's Gradle only, never the project's: Maven Central answers GitHub's runners
+// 429 Too Many Requests, and Google's mirror of it serves the same files. F-Droid's build server doesn't load this.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def central = ['repo.maven.apache.org', 'repo1.maven.org']
+def reroute = { RepositoryHandler repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url.host in central) repository.url = mirror
+    }
+}
+
+settingsEvaluated { settings ->
+    reroute(settings.pluginManagement.repositories)
+    reroute(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects {
+    reroute(buildscript.repositories)
+    reroute(repositories)
+}

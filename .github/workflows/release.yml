@@ -36,12 +36,13 @@ jobs:
           yes | $sdkmanager --licenses > /dev/null
           ndk=$(ndk_version)
           $sdkmanager 'platforms;android-36' 'build-tools;36.0.0' "ndk;$ndk" 'cmake;3.22.1' > /dev/null
-      # Maven Central sometimes answers GitHub's runners 429 Too Many Requests.
+      # Google's Maven repository can answer GitHub's runners 429 Too Many Requests too.
       - name: Test
         shell: bash   # with pipefail, for tee
         run: |
           for wait in 30 60 0; do
-              ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/test.log" && exit 0
+              ./gradlew --no-daemon --init-script tools/central-mirror.gradle :app:testDebugUnitTest 2>&1 |
+                  tee "$RUNNER_TEMP/test.log" && exit 0
               grep -q 'status code 429' "$RUNNER_TEMP/test.log" && [ $wait -gt 0 ] || exit 1
               sleep $wait
           done
