@@ -34,8 +34,12 @@ named() {
 }
 
 # RUNTIME_CACHE (CI's betas): a piece built before from the same sources, in the same build image
-# (RUNTIME_CACHE_SALT), on the same machine, is the same bytes, kept as <piece>-<key>.tar.
-key() { { sources $1; echo "${RUNTIME_CACHE_SALT:-}"; uname -m; } | shasum -a 256 | cut -c1-16; }
+# (RUNTIME_CACHE_SALT), on the same machine, is the same bytes, kept as <piece>-<key>.tar. MobileGlues writes the
+# commit's date into itself, so it's the same bytes only at the same commit.
+key() {
+    { sources $1; echo "${RUNTIME_CACHE_SALT:-}"; uname -m; [ $1 != gles ] || git log -1 --format=%ct; } |
+        shasum -a 256 | cut -c1-16
+}
 
 version() {
     { for piece in $PIECES; do cat "out/$piece.stamp"; done; sources assemble; } | shasum -a 256 | cut -c1-16
