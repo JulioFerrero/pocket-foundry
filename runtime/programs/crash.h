@@ -153,7 +153,7 @@ static void last_call(const mcontext_t *state)
     uint32_t call = *(const uint32_t *)(back - 4);
     uintptr_t target;
     if ((call & 0xFC000000) == 0x94000000) target = back - 4 + (uintptr_t)((int64_t)((int32_t)(call << 6) >> 6) * 4);
-    else if ((call & 0xFFFFFC1F) == 0xD63F0000) target = state->regs[(call >> 5) & 31];
+    else if ((call & 0xFFFFFC1F) == 0xD63F0000 && ((call >> 5) & 31) < 31) target = state->regs[(call >> 5) & 31];
     else return;
     where("which called", target);
     name("which is", target);
@@ -188,6 +188,10 @@ static void registers_and_code(const mcontext_t *state)
 
 static void crashed(int signal, siginfo_t *info, void *context)
 {
+    // A driver's threads can crash at once: the later ones wait here, where a reset handler would end the program
+    // before the first one's report.
+    static int reporting;
+    if (__atomic_exchange_n(&reporting, 1, __ATOMIC_ACQ_REL)) for (;;) pause();
     // dladdr and backtrace take the loader's lock, which the crashed thread may hold.
     struct sigaction ending = { .sa_handler = SIG_DFL };
     sigaction(SIGALRM, &ending, NULL);
@@ -225,7 +229,7 @@ static void on_crash(const char *program)
     stack_t stack = { .ss_sp = crash_stack, .ss_size = sizeof(crash_stack) };
     sigaltstack(&stack, NULL);
     static const int fatal[] = { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE };
-    struct sigaction handler = { .sa_sigaction = crashed, .sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK };
+    struct sigaction handler = { .sa_sigaction = crashed, .sa_flags = SA_SIGINFO | SA_ONSTACK };
     sigfillset(&handler.sa_mask);
     for (size_t i = 0; i < sizeof(fatal) / sizeof(fatal[0]); i++) sigaction(fatal[i], &handler, NULL);
 }

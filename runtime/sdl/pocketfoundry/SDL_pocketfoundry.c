@@ -229,14 +229,18 @@ static bool SDLCALL POCKETFOUNDRY_Rumble(void *userdata, Uint16 low_frequency_ru
 
 void SDL_POCKETFOUNDRY_TextInput(bool on)
 {
-    const int fd = SDL_GetAtomicInt(&input_fd);
     Uint8 message[POCKETFOUNDRY_MESSAGE_SIZE];
+    int fd;
 
     POCKETFOUNDRY_Message(message, POCKETFOUNDRY_TEXT_INPUT, on ? 1 : 0, 0);
     POCKETFOUNDRY_Log("text input %s", on ? "on" : "off");
+    // The input thread closes the socket after clearing input_fd under this lock, and its number can be reused.
+    SDL_LockJoysticks();
+    fd = SDL_GetAtomicInt(&input_fd);
     if (fd >= 0) {
         send(fd, message, sizeof(message), MSG_NOSIGNAL | MSG_DONTWAIT);
     }
+    SDL_UnlockJoysticks();
 }
 
 static bool POCKETFOUNDRY_RunGamepad(int fd)

@@ -59,8 +59,11 @@ static int has_extension(const char *name)
 {
     GLint count = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-    for (GLint i = 0; i < count; i++)
-        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), name)) return 1;
+    for (GLint i = 0; i < count; i++) {
+        // The drivers this checks can answer NULL.
+        const GLubyte *extension = glGetStringi(GL_EXTENSIONS, (GLuint)i);
+        if (extension && !strcmp((const char *)extension, name)) return 1;
+    }
     return 0;
 }
 

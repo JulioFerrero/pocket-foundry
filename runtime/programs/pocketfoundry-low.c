@@ -499,10 +499,12 @@ static void count_sized(int64_t** sizes, size_t* room, struct tally* tally, GLui
     counted_now();
 }
 
-static void uncount_sized(int64_t* sizes, size_t room, struct tally* tally, GLsizei count, const GLuint* list) {
+// Read under the lock: another thread's count_sized can move the table.
+static void uncount_sized(int64_t** table, const size_t* room, struct tally* tally, GLsizei count, const GLuint* list) {
     pthread_mutex_lock(&count_lock);
+    int64_t* sizes = *table;
     for (GLsizei i = 0; i < count; i++)
-        if (list[i] < room && sizes[list[i]]) {
+        if (list[i] < *room && sizes[list[i]]) {
             retally(tally, sizes[list[i]], 0);
             sizes[list[i]] = 0;
         }
@@ -1078,7 +1080,7 @@ static void count_glNamedBufferStorage(GLuint buffer, GLsizeiptr size, const voi
 }
 
 static void count_glDeleteBuffers(GLsizei count, const GLuint* list) {
-    uncount_sized(buffer_sizes, buffer_room, &buffer_tally, count, list);
+    uncount_sized(&buffer_sizes, &buffer_room, &buffer_tally, count, list);
     for (GLsizei i = 0; i < count; i++)
         for (int slot = 0; slot < BUFFER_TARGETS; slot++)
             if (list[i] && bound_buffers[slot] == list[i]) bound_buffers[slot] = 0;
@@ -1108,7 +1110,7 @@ static void count_glNamedRenderbufferStorageMultisample(GLuint id, GLsizei sampl
 }
 
 static void count_glDeleteRenderbuffers(GLsizei count, const GLuint* list) {
-    uncount_sized(renderbuffer_sizes, renderbuffer_room, &renderbuffer_tally, count, list);
+    uncount_sized(&renderbuffer_sizes, &renderbuffer_room, &renderbuffer_tally, count, list);
     real_glDeleteRenderbuffers(count, list);
 }
 
@@ -1185,7 +1187,7 @@ static void hook_glCopyImageSubData(GLuint src, GLenum src_target, GLint src_lev
 // Factorio's fast start keeps the atlases on disk.
 static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     const struct texture t = texture_copy(id);
-    if (!t.half) return 0;
+    if (!t.half || level < 0 || t.levels < 1) return 0;
     load_own();
     const int size = block_bytes(t.codec);
     const int game_w = blocks(level_size(t.width, level)), game_h = blocks(level_size(t.height, level));
@@ -1195,7 +1197,8 @@ static int read_back(GLuint id, GLint level, void* out, GLsizei room) {
     if (room >= 0 && (size_t)room < want) return 1;
     GLint pack = 0;
     real_glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
-    uint8_t* half = malloc((size_t)half_w * half_h * size);
+    // The driver's read fails without a word, and the game would keep what was in the buffer as its atlas.
+    uint8_t* half = calloc((size_t)half_w * half_h, size);
     uint8_t* full = pack && half ? malloc(want) : out;
     if (!half || (pack && !full)) {
         free(half);
@@ -1235,7 +1238,7 @@ static void hook_glGetCompressedTexImage(GLenum target, GLint level, void* out) 
 }
 
 static void hook_glGetCompressedTextureImage(GLuint id, GLint level, GLsizei size, void* out) {
-    if (read_back(id, level, out, size)) return;
+    if (size >= 0 && read_back(id, level, out, size)) return;
     real_glGetCompressedTextureImage(id, level, size, out);
 }
 
@@ -1462,8 +1465,10 @@ void* glXGetProcAddressARB(const char* name) {
                 (__typeof__(real_glXCreateContextAttribsARB))real_glXGetProcAddressARB(name);
         return real_glXCreateContextAttribsARB ? (void*)hook_glXCreateContextAttribsARB : NULL;
     }
-    if (name && !strncmp(name, "glX", 3))
-        return real_glXGetProcAddressARB ? real_glXGetProcAddressARB(name) : dlsym(gl_library, name);
+    if (name && !strncmp(name, "glX", 3)) {
+        if (real_glXGetProcAddressARB) return real_glXGetProcAddressARB(name);
+        return gl_library ? dlsym(gl_library, name) : NULL;
+    }
     return lookup(name);
 }
 
