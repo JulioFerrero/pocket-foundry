@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
 import app.pocketfoundry.core.controller.gamepads
+import app.pocketfoundry.core.controller.otherInputs
 import app.pocketfoundry.core.drivers.Catalog
 import app.pocketfoundry.core.drivers.DriverCheck
 import app.pocketfoundry.core.drivers.DriverRecords
@@ -104,6 +105,7 @@ object Reports {
                                   Gpu.renderer ?: "GPU unknown", driver, "Pocket Foundry ${context.appVersion()}")
         val lastGame = Session.lastGame?.let { GameEnding.describe(context, it) }
         val pads = gamepads(context).joinToString(", ") { it.name + if (it.isExternal) "" else " (built in)" }
+        val others = otherInputs(context).joinToString(", ")
         val options = DriverRecords(context).options(played)
         val checks = Drivers.all(context).sortedBy { it.id != played }.mapNotNull { driver ->
             DriverCheck.kept(context, driver.id)?.let { "Driver check, ${driver.name}: ${it.summary}\n" }
@@ -126,6 +128,7 @@ object Reports {
             (lastGame?.let { "Last game: $it\n" } ?: "") +
             "Settings: ${chosen.joinToString(" · ")}\n" +
             (if (pads.isNotEmpty()) "Controllers: $pads\n" else "") +
+            (if (others.isNotEmpty()) "Other input devices: $others\n" else "") +
             (if (options.isNotEmpty()) "Driver options: $options\n" else "") +
             "GPU's compressed textures: $formats\n" +
             (Runtime.misplaced(context)?.let { "Runtime: $it\n" } ?: "") +

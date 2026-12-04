@@ -160,6 +160,21 @@ fun gamepads(context: Context) = devices(context).filter(::isGamepad)
 
 fun gamepadConnected(context: Context) = gamepads(context).any()
 
+// Android can list a controller in its settings without calling it a gamepad (#114).
+fun otherInputs(context: Context) = devices(context)
+    .filter { !it.isVirtual && !isGamepad(it) && (it.isExternal || it.supportsSource(InputDevice.SOURCE_JOYSTICK)) }
+    .map { device ->
+        val kinds = KINDS.filter { (source, _) -> device.supportsSource(source) }.joinToString { it.second }
+        "${device.name} ${hex(device.vendorId)}:${hex(device.productId)} (${kinds.ifEmpty { "no input" }})"
+    }.toList()
+
+private fun hex(id: Int) = id.toString(16).padStart(4, '0')
+
+private val KINDS = listOf(InputDevice.SOURCE_GAMEPAD to "gamepad buttons", InputDevice.SOURCE_JOYSTICK to "sticks",
+                           InputDevice.SOURCE_DPAD to "d-pad", InputDevice.SOURCE_KEYBOARD to "keys",
+                           InputDevice.SOURCE_MOUSE to "mouse", InputDevice.SOURCE_MOUSE_RELATIVE to "relative mouse",
+                           InputDevice.SOURCE_TOUCHPAD to "touchpad")
+
 fun gamepadVibrator(context: Context): Vibrator? = gamepads(context).map(::vibrator).firstOrNull { it.hasVibrator() }
 
 private fun vibrator(device: InputDevice): Vibrator =
