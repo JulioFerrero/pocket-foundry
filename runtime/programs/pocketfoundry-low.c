@@ -1399,9 +1399,54 @@ static struct hook* hook_named(struct hook* hooks, size_t count, const char* nam
     return NULL;
 }
 
+// at_most_33 asks for less than the game did, and the demo reads the version back and stops below 4.1 (#112). A game
+// that asked for no more than the driver has, as the full game does with 3.3, sees the driver's own.
+static int game_asked;
+
+static void told_version(int major, int minor) {
+    static int told;
+    if (!__atomic_fetch_add(&told, 1, __ATOMIC_RELAXED))
+        say_layer("the game reads OpenGL %d.%d back, as it asked; the driver has %d.%d", game_asked / 10,
+                  game_asked % 10, major, minor);
+}
+
+static void hook_glGetIntegerv(GLenum name, GLint* out) {
+    real_glGetIntegerv(name, out);
+    const int game = __atomic_load_n(&game_asked, __ATOMIC_RELAXED);
+    if (!game || (name != GL_MAJOR_VERSION && name != GL_MINOR_VERSION)) return;
+    GLint major = 0, minor = 0;
+    real_glGetIntegerv(GL_MAJOR_VERSION, &major);
+    real_glGetIntegerv(GL_MINOR_VERSION, &minor);
+    if (major * 10 + minor >= game) return;
+    *out = name == GL_MAJOR_VERSION ? game / 10 : game % 10;
+    told_version(major, minor);
+}
+
+static __typeof__(glGetString)* real_glGetString;
+
+static const GLubyte* hook_glGetString(GLenum name) {
+    const GLubyte* driver = real_glGetString(name);
+    const int game = __atomic_load_n(&game_asked, __ATOMIC_RELAXED);
+    int major, minor, length = 0;
+    if (!game || name != GL_VERSION || !driver ||
+        sscanf((const char*)driver, "%d.%d%n", &major, &minor, &length) != 2 || major * 10 + minor >= game)
+        return driver;
+    static pthread_mutex_t writing = PTHREAD_MUTEX_INITIALIZER;
+    static char version[256];
+    pthread_mutex_lock(&writing);
+    if (!version[0]) snprintf(version, sizeof version, "%d.%d%s", game / 10, game % 10, (const char*)driver + length);
+    pthread_mutex_unlock(&writing);
+    told_version(major, minor);
+    return (const GLubyte*)version;
+}
+
+static struct hook version_hooks[] = {{"glGetString", (void*)hook_glGetString, (void**)&real_glGetString},
+                                      {"glGetIntegerv", (void*)hook_glGetIntegerv, (void**)&real_glGetIntegerv}};
+
 static void* lookup(const char* name) {
     if (!name) return NULL;
-    struct hook* hook = halving ? hook_named(halving_hooks, sizeof halving_hooks / sizeof *halving_hooks, name) : NULL;
+    struct hook* hook = hook_named(version_hooks, sizeof version_hooks / sizeof *version_hooks, name);
+    if (!hook && halving) hook = hook_named(halving_hooks, sizeof halving_hooks / sizeof *halving_hooks, name);
     if (!hook) hook = hook_named(counting_hooks, sizeof counting_hooks / sizeof *counting_hooks, name);
     if (!hook) return real_gl(name);
     if (!*hook->real) *hook->real = real_gl(name);
@@ -1426,6 +1471,8 @@ static const int* at_most_33(const int* asked, int major_key, int minor_key, int
         if (asked[count * 2] == minor_key) minor = asked[count * 2 + 1];
     }
     if (major * 10 + minor <= 33 || asked[count * 2] != end) return asked;
+    if (major * 10 + minor > __atomic_load_n(&game_asked, __ATOMIC_RELAXED))
+        __atomic_store_n(&game_asked, major * 10 + minor, __ATOMIC_RELAXED);
     for (int i = 0; i < count * 2; i += 2) {
         attributes[i] = asked[i];
         attributes[i + 1] = asked[i] == major_key || asked[i] == minor_key ? 3 : asked[i + 1];
