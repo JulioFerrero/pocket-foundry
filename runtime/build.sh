@@ -33,12 +33,19 @@ named() {
     done
 }
 
+# RUNTIME_CACHE (CI's betas): a piece built before from the same sources, in the same build image
+# (RUNTIME_CACHE_SALT), on the same machine, is the same bytes, kept as <piece>-<key>.tar.
+key() { { sources $1; echo "${RUNTIME_CACHE_SALT:-}"; uname -m; } | shasum -a 256 | cut -c1-16; }
+
 version() {
     { for piece in $PIECES; do cat "out/$piece.stamp"; done; sources assemble; } | shasum -a 256 | cut -c1-16
 }
 
-[ $# -gt 0 ] || { echo "usage: $0 all | --stale | $PIECES ..."; exit 1; }
+[ $# -gt 0 ] || { echo "usage: $0 all | --stale | --keys | $PIECES ..."; exit 1; }
 case "$1" in
+    --keys)
+        for piece in $PIECES; do echo "$piece $(key $piece)"; done
+        exit ;;
     --stale)
         pieces=$(stale)
         [ -z "$pieces" ] && [ "$(cat out/assemble.stamp 2>/dev/null)" = "$(version)" ] || pieces="$pieces assemble"
@@ -69,9 +76,23 @@ else
     }
 fi
 for piece in $pieces; do
-    run $piece
+    kept=${RUNTIME_CACHE:+$RUNTIME_CACHE/$piece-$(key $piece).tar}
+    if [ -n "$kept" ] && [ -f "$kept" ]; then
+        # As built: a mode the umask would change packs other bytes.
+        rm -rf "out/$piece" && tar -xpf "$kept" -C out
+        echo "$piece: from $kept"
+    else
+        run $piece
+    fi
     sources $piece > "out/$piece.stamp"
 done
+if [ -n "${RUNTIME_CACHE:-}" ]; then
+    for piece in $PIECES; do
+        kept=$RUNTIME_CACHE/$piece-$(key $piece).tar
+        [ -f "$kept" ] || [ "$(cat "out/$piece.stamp" 2>/dev/null)" != "$(sources $piece)" ] ||
+            { tar -cf "$kept.part" -C out "$piece" && mv "$kept.part" "$kept"; }
+    done
+fi
 version=$(version)
 if [ "$(cat out/assemble.stamp 2>/dev/null)" != "$version" ]; then
     # The container writes out/ as root on Linux, so assemble writes the version into the APK's assets itself.
