@@ -6,6 +6,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.pocketfoundry.core.controller.SteamController
 import app.pocketfoundry.core.controller.gamepads
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.game.Session
@@ -270,7 +271,12 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         showShareResults()
         val pad = gamepads(launcher).any()
         controllerButtons.isEnabled = pad
-        controllerButtons.text = if (pad) "Change" else "None connected"
+        // It plays over Bluetooth, not as a gamepad Android lists, and its buttons are bound in the game.
+        controllerButtons.text = when {
+            pad -> "Change"
+            SteamController.usable(launcher) -> "Steam Controller"
+            else -> "None connected"
+        }
         driver.text = launcher.fetching?.let { "$it…" } ?: Drivers.find(launcher, Drivers.chosen(launcher))?.name
             ?: "None can play"
     }

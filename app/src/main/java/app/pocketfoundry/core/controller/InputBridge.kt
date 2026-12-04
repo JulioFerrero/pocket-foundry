@@ -15,7 +15,8 @@ import java.io.IOException
 /** SDL_GamepadButton's order; the pad of SDL_pocketfoundry.c has none past these. */
 enum class PadButton {
     SOUTH, EAST, WEST, NORTH, BACK, GUIDE, START, LEFT_STICK, RIGHT_STICK,
-    LEFT_SHOULDER, RIGHT_SHOULDER, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT
+    LEFT_SHOULDER, RIGHT_SHOULDER, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT,
+    MISC1, RIGHT_PADDLE1, LEFT_PADDLE1, RIGHT_PADDLE2, LEFT_PADDLE2, TOUCHPAD, MISC2
 }
 
 /** SDL_GamepadAxis's order. */

@@ -255,7 +255,7 @@ static bool POCKETFOUNDRY_RunGamepad(int fd)
     desc.vendor_id = 0x045e;  // games show Xbox button glyphs for an Xbox Series controller
     desc.product_id = 0x0b12;
     desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-    desc.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_MISC2 + 1;
     desc.axis_mask = (1u << desc.naxes) - 1;
     desc.button_mask = (1u << desc.nbuttons) - 1;
     desc.name = "Pocket Foundry controller";
