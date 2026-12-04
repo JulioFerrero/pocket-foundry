@@ -1,5 +1,6 @@
 package app.pocketfoundry.core.game
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -19,7 +20,9 @@ object DebugPad : BroadcastReceiver() {
 
     fun registerIfDebuggable(context: Context) {
         if (!context.isDebuggable) return
-        ContextCompat.registerReceiver(context, this, IntentFilter(ACTION), ContextCompat.RECEIVER_EXPORTED)
+        // adb's shell holds DUMP and other apps don't: it can start programs in the runtime.
+        ContextCompat.registerReceiver(context, this, IntentFilter(ACTION), Manifest.permission.DUMP, null,
+                                       ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
