@@ -30,7 +30,7 @@ import kotlin.math.abs
  * Nightjar's SteamControllerBleDriver (GPL-3.0), after Linux's hid-steam and SDL's driver for this controller.
  */
 @SuppressLint("MissingPermission")
-class SteamController(context: Context, private val onHome: () -> Unit, private val onUsed: () -> Unit) {
+class SteamController(context: Context, private val onHome: () -> Unit, private val onInHand: (Boolean) -> Unit) {
     private val context = context.applicationContext
     private var thread: HandlerThread? = null
     private var links = emptyList<Link>()
@@ -95,12 +95,15 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
                                    handler)
             } catch (e: SecurityException) {
                 ScreenLog.add("Steam Controller: no permission to connect to $name")
-                null
+                return
             }
+            // With Bluetooth off there's no connection to wait on, and nothing says when it's back on.
+            if (gatt == null) handler.postDelayed({ connect(auto = true) }, RECONNECT_MS)
         }
 
         fun stop() {
             stopping = true
+            inHand(false)
             handler.removeCallbacks(keepAlive)
             if (!ready) return close()
             writes.clear()
@@ -135,6 +138,7 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g != gatt) return
+            if (status != BluetoothGatt.GATT_SUCCESS) return lost(g, "couldn't read $name's services (status $status)")
             val service = g.getService(SERVICE) ?: return fail(g, "$name has no Valve service (status $status)")
             val all = service.characteristics
             val ids = all.associateWith { valveId(it.uuid) }
@@ -217,10 +221,13 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
             VirtualPad.axis(STEAM, PadAxis.RIGHT_TRIGGER, pad.rightTrigger)
             if (held and STEAM_BUTTON != 0 && pad.buttons and STEAM_BUTTON == 0) mainHandler.post(onHome)
             held = pad.buttons
-            if (!used && pad.active) {
-                used = true
-                mainHandler.post(onUsed)
-            }
+            if (pad.active) inHand(true)
+        }
+
+        private fun inHand(now: Boolean) {
+            if (used == now) return
+            used = now
+            mainHandler.post { onInHand(now) }
         }
 
         private fun lost(g: BluetoothGatt, why: String) {
@@ -246,6 +253,7 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
             handler.removeCallbacks(retry)
             held = 0
             VirtualPad.release(STEAM)
+            inHand(false)
         }
     }
 
@@ -285,7 +293,8 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
         private val NOTIFYING = 0x100f6c75L..0x100f6c7cL
         private val OUTPUTS = 0x100f6cb5L..0x100f6cbeL
 
-        private const val MTU = 100
+        // SDL's driver: some Android builds turn on the longer packets this controller needs only when asked for 517.
+        private const val MTU = 517
         private const val MTU_NEEDED = 48
         private const val STATE_BYTES = 45
         private const val KEEP_ALIVE_MS = 1000L
@@ -309,7 +318,8 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
             0x0000_0004 to PadButton.WEST, 0x0000_0008 to PadButton.NORTH,
             0x0008_0000 to PadButton.LEFT_SHOULDER, 0x0000_0200 to PadButton.RIGHT_SHOULDER,
             0x0000_8000 to PadButton.LEFT_STICK, 0x0000_0020 to PadButton.RIGHT_STICK,
-            0x0000_0040 to PadButton.BACK, 0x0000_4000 to PadButton.START,
+            // SDL's driver for this controller reads Valve's VIEW and MENU bits the other way round.
+            0x0000_4000 to PadButton.BACK, 0x0000_0040 to PadButton.START,
             0x0000_2000 to PadButton.DPAD_UP, 0x0000_0400 to PadButton.DPAD_DOWN,
             0x0000_1000 to PadButton.DPAD_LEFT, 0x0000_0800 to PadButton.DPAD_RIGHT,
         )

@@ -225,7 +225,7 @@ class ControllerView(activity: Activity, private val input: Input, private val c
         editor.active -> if (input == Input.KEYS) Toolbar.EDITING_KEYS else Toolbar.EDITING
         input == Input.KEYBOARD -> Toolbar.NONE
         // A real controller still needs the phone's keyboard, for typing names.
-        padInHand -> Toolbar.PAD_IN_HAND
+        padInHand && (input == Input.PAD || !layout.hidden) -> Toolbar.PAD_IN_HAND
         layout.hidden -> Toolbar.HIDDEN
         else -> Toolbar.NONE
     }

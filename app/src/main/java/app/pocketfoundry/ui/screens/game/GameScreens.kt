@@ -150,8 +150,10 @@ private class GameScreen(activity: MainActivity) {
         if (settings.vibration) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
     private val launcher = { toLauncher(activity) }
-    private val pads = Gamepads(activity, launcher) { view.padInHand = it }
-    private val steam = SteamController(activity, launcher) { view.padInHand = true }
+    private var padsInHand = false
+    private var steamInHand = false
+    private val pads = Gamepads(activity, launcher) { padsInHand = it; inHand() }
+    private val steam = SteamController(activity, launcher) { steamInHand = it; inHand() }
     val border = GameBorder(activity)
 
     init {
@@ -188,6 +190,10 @@ private class GameScreen(activity: MainActivity) {
     fun showOverlay(activity: MainActivity) = overlay.show(settings, activity.dpi(settings.border))
 
     fun resume() = steam.start()
+
+    private fun inHand() {
+        view.padInHand = padsInHand || steamInHand
+    }
 
     // Lizard mode back on outside the game: the controller is the mouse and keyboard there.
     fun pause() {
