@@ -45,6 +45,8 @@ class DriverDialog(private val launcher: LauncherActivity) {
     private val list = SelectableList<String>(launcher, ROW_PAD, ::view)
     private val details = DriverDetails(launcher)
     private var viewing = ""
+    // Each job chooses its driver when it ends: two at once could choose the one tapped first.
+    private var busy = false
 
     private val useButton = button(launcher, "Use", Tone.GREEN) { use(viewing) }
     private val removeButton = button(launcher, "Remove") { remove(viewing) }
@@ -126,11 +128,12 @@ class DriverDialog(private val launcher: LauncherActivity) {
             !downloaded -> "Download"
             else -> "Use"
         }
-        useButton.isEnabled = !inUse && Drivers.fits(driver)
+        useButton.isEnabled = !busy && !inUse && Drivers.fits(driver)
         removeButton.shown = driver.origin != Drivers.Origin.APP && downloaded
+        removeButton.isEnabled = !busy
         // The check's program has nothing to try on MobileGlues, only to time.
         checkButton.shown = downloaded && Route.of(paths, id).let { it.checked || it == Route.MOBILEGLUES }
-        checkButton.isEnabled = !Session.inGame
+        checkButton.isEnabled = !busy && !Session.inGame
     }
 
     private fun use(id: String) {
@@ -147,6 +150,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
             }
             DriverCheck.kept(launcher, id)?.passed != false
         }) { result ->
+            busy = false
             downloading.view.shown = false
             checkButton.isEnabled = !Session.inGame
             result.onSuccess { plays ->
@@ -168,6 +172,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
     private fun checkDriver(id: String) {
         working("Checking ${Drivers.name(launcher, id)}")
         background("driver-check", { Session.checkDriver(launcher, id, ::step) }) { result ->
+            busy = false
             downloading.view.shown = false
             status.say(result.fold({ "${it.brief}. Logs has the details." },
                                    { it.message ?: "The check didn't run. See Logs." }),
@@ -178,8 +183,10 @@ class DriverDialog(private val launcher: LauncherActivity) {
     }
 
     private fun working(text: String) {
+        busy = true
         useButton.isEnabled = false
         checkButton.isEnabled = false
+        removeButton.isEnabled = false
         status.shown = false
         downloading.show(text, 0f)
         downloading.view.shown = true
@@ -206,12 +213,13 @@ class DriverDialog(private val launcher: LauncherActivity) {
     }
 
     private fun import(uri: Uri) {
+        busy = true
         removeButton.isEnabled = false
         importButton.isEnabled = false
         status.say("Checking the driver…")
         background("driver", { DriverImport.import(launcher, uri) }) { result ->
             importButton.isEnabled = true
-            removeButton.isEnabled = true
+            busy = false
             status.say(result.fold({ "Added ${it.name}." }, { it.message ?: "That didn't work. See Logs." }),
                        error = result.isFailure)
             result.onSuccess { viewing = it.id; choose(it.id) }.onFailure { listDrivers() }

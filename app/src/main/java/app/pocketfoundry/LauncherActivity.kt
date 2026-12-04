@@ -1,6 +1,5 @@
 package app.pocketfoundry
 
-import androidx.core.net.toUri
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -61,6 +60,7 @@ import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.onBack
+import app.pocketfoundry.ui.kit.openLink
 import app.pocketfoundry.ui.kit.padForCutout
 import app.pocketfoundry.ui.kit.panel
 import app.pocketfoundry.ui.kit.shown
@@ -136,7 +136,7 @@ class LauncherActivity : FullScreenActivity() {
     private fun checkBuild() {
         checked = true
         if (isStock) return
-        val github = button(this, "GitHub", Tone.GREEN, Arrow.RIGHT) { startActivity(Intent(Intent.ACTION_VIEW, GITHUB.toUri())) }
+        val github = button(this, "GitHub", Tone.GREEN, Arrow.RIGHT) { openLink(GITHUB) }
         host.show("Modified copy", 460, "Continue", github) {
             message("This isn't the official Pocket Foundry", "Someone changed it, and their code runs with your saves and " +
                     "factorio.com login. The real one is free on GitHub.")

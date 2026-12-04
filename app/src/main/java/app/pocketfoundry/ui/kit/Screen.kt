@@ -1,17 +1,21 @@
 package app.pocketfoundry.ui.kit
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.core.net.toUri
 import kotlin.math.roundToInt
 
 // At the game's scale the screens were too big for a phone, with room for little text.
@@ -78,6 +82,16 @@ fun View.padForCutout() = setOnApplyWindowInsetsListener { view, insets ->
 
 fun Context.copy(label: String, text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+
+/** Some handhelds and TVs have no browser, and the crash would take a running game's display with it. */
+fun Context.openLink(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    } catch (e: ActivityNotFoundException) {
+        copy(url, url)
+        Toast.makeText(this, "No browser to open it in. The link is copied.", Toast.LENGTH_LONG).show()
+    }
+}
 
 fun ComponentActivity.onBack(handled: () -> Boolean) {
     onBackPressedDispatcher.addCallback(this) {

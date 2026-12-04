@@ -1,10 +1,8 @@
 package app.pocketfoundry.ui.kit
 
-import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toDrawable
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.ColorFilter
@@ -290,7 +288,7 @@ fun TextView.say(text: CharSequence, error: Boolean = false) {
 fun link(context: Context, text: CharSequence, url: String, size: Float = 14f) = label(context, text, size, Factorio.LINK).apply {
     paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
     setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(Tone.GREY.glow, Factorio.LINK)))
-    setOnClickListener { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    setOnClickListener { context.openLink(url) }
 }
 
 fun withNote(text: CharSequence, note: CharSequence, color: Int = Factorio.NOTE_ON_GREY, sizeSp: Int = 13, gap: String = "  "): CharSequence =
