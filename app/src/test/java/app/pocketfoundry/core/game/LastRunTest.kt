@@ -94,10 +94,14 @@ class LastRunTest {
         assertEquals(emptyList<String>(), LastRun.anrThreads("no threads here".lineSequence()))
     }
 
-    @Test fun `the threads go under the screen log's line, only for a stop in answering`() {
+    @Test fun `the threads go under the screen log's line, for a stop in answering or a native crash`() {
         val traced = Exit(REASON_ANR, 0, null, 0, 100, 0L, true, listOf("\"main\" prio=5 tid=1 Native", "at a.B.c(B.java:1)"))
         assertEquals("\n          the app's threads when it stopped responding:" +
                          "\n          \"main\" prio=5 tid=1 Native\n          at a.B.c(B.java:1)", LastRun.traceLines(traced))
+        val crashed = Exit(REASON_CRASH_NATIVE, 6, null, 0, 125, 0L, true, listOf("signal 6 (SIGABRT)", "#00 pc 1  libc.so"))
+        assertEquals("\n          where the app crashed:\n          signal 6 (SIGABRT)\n          #00 pc 1  libc.so",
+                     LastRun.traceLines(crashed))
+        assertEquals("", LastRun.traceLines(exit(REASON_CRASH_NATIVE, 6)))
         assertEquals("", LastRun.traceLines(exit(REASON_LOW_MEMORY)))
         assertEquals("", LastRun.traceLines(null))
     }

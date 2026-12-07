@@ -21,6 +21,11 @@
     <!-- Pocket Foundry before 0.9, another app: whether it's installed, to bring its saves over (OldApp). -->
     <queries>
         <package android:name="app.pocketfoundry" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <!-- Not a game to Android or the phone makers: their game modes hold a game's CPU down to leave the heat to the GPU,

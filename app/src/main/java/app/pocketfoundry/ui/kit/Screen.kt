@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -82,6 +83,14 @@ fun View.padForCutout() = setOnApplyWindowInsetsListener { view, insets ->
 
 fun Context.copy(label: String, text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+
+/** The phone's browser, for a link another app also claims; null if there is none to ask for. */
+fun Context.browser(): String? {
+    val web = Intent(Intent.ACTION_VIEW, "https://example.com".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    val browsers = packageManager.queryIntentActivities(web, 0).map { it.activityInfo.packageName }
+    val chosen = packageManager.resolveActivity(web, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    return chosen?.takeIf { it in browsers } ?: browsers.firstOrNull()
+}
 
 /** Some handhelds and TVs have no browser, and the crash would take a running game's display with it. */
 fun Context.openLink(url: String) {

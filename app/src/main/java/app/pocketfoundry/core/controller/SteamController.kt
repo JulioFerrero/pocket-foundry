@@ -322,10 +322,10 @@ class SteamController(context: Context, private val onHome: () -> Unit, private 
             0x0000_4000 to PadButton.BACK, 0x0000_0040 to PadButton.START,
             0x0000_2000 to PadButton.DPAD_UP, 0x0000_0400 to PadButton.DPAD_DOWN,
             0x0000_1000 to PadButton.DPAD_LEFT, 0x0000_0800 to PadButton.DPAD_RIGHT,
-            // As SDL's mapping for this controller: QAM, R4, L4, R5, L5, then the left pad's click and the right's.
-            0x0000_0010 to PadButton.MISC1, 0x0000_0080 to PadButton.RIGHT_PADDLE1,
-            0x0002_0000 to PadButton.LEFT_PADDLE1, 0x0000_0100 to PadButton.RIGHT_PADDLE2,
-            0x0004_0000 to PadButton.LEFT_PADDLE2, 0x0400_0000 to PadButton.TOUCHPAD, 0x0040_0000 to PadButton.MISC2,
+            // SDL maps R4 and R5 to the right paddles, but Factorio then showed them as L4 and L5 (#114).
+            0x0000_0010 to PadButton.MISC1, 0x0000_0080 to PadButton.LEFT_PADDLE1,
+            0x0002_0000 to PadButton.RIGHT_PADDLE1, 0x0000_0100 to PadButton.LEFT_PADDLE2,
+            0x0004_0000 to PadButton.RIGHT_PADDLE2, 0x0400_0000 to PadButton.TOUCHPAD, 0x0040_0000 to PadButton.MISC2,
         )
         // Touching a stick or a pad sets a bit too.
         private val PRESSES = BUTTONS.fold(STEAM_BUTTON) { bits, (bit, _) -> bits or bit }

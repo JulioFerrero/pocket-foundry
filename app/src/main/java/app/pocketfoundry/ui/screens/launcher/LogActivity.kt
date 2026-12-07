@@ -38,6 +38,7 @@ import app.pocketfoundry.ui.kit.FullScreenActivity
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.Tone
 import app.pocketfoundry.ui.kit.add
+import app.pocketfoundry.ui.kit.browser
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.buttonBar
 import app.pocketfoundry.ui.kit.copy
@@ -167,10 +168,13 @@ class LogActivity : FullScreenActivity() {
             .apply { if (what != null) appendQueryParameter("what", what) }
         val room = ISSUE_LINK - form.build().toString().length - "&logs=".length
         val url = form.appendQueryParameter("logs", Reports.forIssue(logs, room)).build()
+        copy(LOGS_COPIED, logs)
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, url))
+            // GitHub's app takes github.com links and opens a bare issue, without the form's fields (#115, #117).
+            startActivity(Intent(Intent.ACTION_VIEW, url).apply { browser()?.let(::setPackage) })
+            Toast.makeText(this, "The Logs are copied too, if the report's Logs box is empty.", Toast.LENGTH_LONG)
+                .show()
         } catch (e: ActivityNotFoundException) {
-            copy(LOGS_COPIED, logs)
             Toast.makeText(this, "No browser to open the report in. The Logs are copied.", Toast.LENGTH_LONG).show()
         }
     }

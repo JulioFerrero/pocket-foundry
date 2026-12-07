@@ -86,8 +86,12 @@ object LastRun {
                         val importance: Int, val timestamp: Long, val lowMemoryKillsReported: Boolean,
                         val trace: List<String> = emptyList())
 
-    internal fun traceLines(exit: Exit?) = exit?.trace?.takeIf { it.isNotEmpty() }
-        ?.joinToString("") { "\n          $it" }?.let { "\n          the app's threads when it stopped responding:$it" } ?: ""
+    internal fun traceLines(exit: Exit?): String {
+        if (exit == null || exit.trace.isEmpty()) return ""
+        val what = if (exit.reason == ApplicationExitInfo.REASON_ANR) "the app's threads when it stopped responding"
+                   else "where the app crashed"
+        return "\n          $what:" + exit.trace.joinToString("") { "\n          $it" }
+    }
 
     /** The main thread is the one that didn't answer; another holding the lock it waits on is why. */
     internal fun anrThreads(trace: Sequence<String>): List<String> {
@@ -128,9 +132,15 @@ object LastRun {
                 ?.maxByOrNull { it.timestamp }
             if (info?.reason != ApplicationExitInfo.REASON_UNKNOWN || SystemClock.elapsedRealtime() >= deadline) {
                 return info?.let {
-                    val trace = if (it.reason != ApplicationExitInfo.REASON_ANR) emptyList()
-                                else runCatching { it.traceInputStream?.bufferedReader()?.useLines(::anrThreads) }
-                                    .getOrNull().orEmpty()
+                    val trace = runCatching {
+                        when (it.reason) {
+                            ApplicationExitInfo.REASON_ANR ->
+                                it.traceInputStream?.bufferedReader()?.useLines(::anrThreads)
+                            ApplicationExitInfo.REASON_CRASH_NATIVE ->
+                                it.traceInputStream?.use { Tombstone.crash(it.readBytes(), TRACE_FRAMES) }
+                            else -> null
+                        }
+                    }.getOrNull().orEmpty()
                     Exit(it.reason, it.status, it.description, it.rss, it.importance, it.timestamp,
                          ActivityManager.isLowMemoryKillReportSupported(), trace)
                 }
