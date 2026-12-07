@@ -43,6 +43,7 @@ class Program private constructor(private val process: Process, val pid: Int) {
         private const val SIGNALLED = 128
         private const val LAST_SIGNAL = 64
         internal const val RESTART_LIBRARIES = "GLIBC_LD_LIBRARY_PATH"
+        internal const val HYBRIS_LINKER_DIR = "HYBRIS_LINKER_DIR"
         /** Unit tests' Android has OsConstants all 0. */
         private val SIGNALS = mapOf(4 to "SIGILL", 6 to "SIGABRT", 7 to "SIGBUS", 9 to "SIGKILL", 11 to "SIGSEGV",
                                     15 to "SIGTERM")
@@ -67,6 +68,9 @@ class Program private constructor(private val process: Process, val pid: Int) {
                 // Our glibc runs a program that runs itself again (Factorio after a mod change or an update) through
                 // the loader, without --library-path.
                 put(RESTART_LIBRARIES, libraries)
+                // libhybris was built to find its linker under /data/data/<package>, which is the main user's folder,
+                // so in a Secure Folder (/data/user/150) every game quit as it started.
+                put(HYBRIS_LINKER_DIR, paths.hybrisLinker.path)
                 putAll(environment)
             }
             val output = if (appendLog) ProcessBuilder.Redirect.appendTo(log) else ProcessBuilder.Redirect.to(log)

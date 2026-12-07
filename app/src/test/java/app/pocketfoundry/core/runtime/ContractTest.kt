@@ -119,6 +119,11 @@ class ContractTest {
                     "set-ld-variables.patch")
     }
 
+    @Test fun `libhybris finds its linker by the name the app sets`() {
+        assertCalls(read("runtime/hybris/libhybris/hybris/common/linker_bridge.c"), "getenv", Program.HYBRIS_LINKER_DIR,
+                    "linker_bridge.c")
+    }
+
     @Test fun `the X server's settings in the drivers' checkboxes are names Termux X11 reads`() {
         val x11 = File("../third_party/termux-x11/lorie/src/main/cpp/lorie").walk()
             .filter { it.extension in setOf("c", "cpp", "h") }.joinToString("\n") { it.readText() }

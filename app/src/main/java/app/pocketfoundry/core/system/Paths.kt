@@ -22,6 +22,7 @@ class Paths(val files: File, nativeLibs: File) {
     val eglVendors = File(prefix, "share/glvnd/egl_vendor.d")
     val drirc = File(prefix, "share/drirc.d")
     val hybris = File(lib, "hybris")
+    val hybrisLinker = File(hybris, "libhybris/linker")
     val glLayer = File(lib, "libpocketfoundry-low.so")
     val hybrisIcd = File(hybris, "hybris_icd.json")
 
