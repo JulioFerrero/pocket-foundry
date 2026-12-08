@@ -630,6 +630,12 @@
           "source": "issue",
           "date": "2026-11-16",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/77"
+        },
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "57–58, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-08"
         }
       ]
     },
@@ -670,6 +676,12 @@
           "source": "issue",
           "date": "2026-11-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/55"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "48, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-08"
         }
       ]
     },
@@ -814,9 +826,9 @@
       "reports": [
         {
           "driver": "Phone's OpenGL ES",
-          "result": "30, its 30 FPS setting",
+          "result": "60, Medium sprites",
           "source": "shared",
-          "date": "2026-11-26"
+          "date": "2026-12-08"
         }
       ]
     },
@@ -847,9 +859,9 @@
       "reports": [
         {
           "driver": "Phone's OpenGL ES",
-          "result": "57–60",
+          "result": "57–60, Medium sprites",
           "source": "shared",
-          "date": "2026-11-27"
+          "date": "2026-12-05"
         }
       ]
     },
@@ -1875,6 +1887,12 @@
           "result": "47–58, Low sprites",
           "source": "shared",
           "date": "2026-12-07"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "41, Low sprites",
+          "source": "shared",
+          "date": "2026-12-08"
         }
       ]
     },
@@ -1944,7 +1962,7 @@
       ]
     },
     {
-      "phone": "HONOR WIN (AAP-AN00)",
+      "phone": "HONOR WIN",
       "brand": "Honor",
       "gpu": "Adreno 840",
       "reports": [
@@ -1976,9 +1994,9 @@
       "reports": [
         {
           "driver": "Phone's OpenGL ES",
-          "result": "20–25, Medium sprites",
+          "result": "20–54, Medium sprites",
           "source": "shared",
-          "date": "2026-12-06"
+          "date": "2026-12-08"
         }
       ]
     },
@@ -2145,19 +2163,6 @@
       ]
     },
     {
-      "phone": "vivo V2507A",
-      "brand": "vivo",
-      "gpu": "Mali-G925",
-      "reports": [
-        {
-          "driver": "Phone's OpenGL ES",
-          "result": "60, Medium sprites",
-          "source": "shared",
-          "date": "2026-12-05"
-        }
-      ]
-    },
-    {
       "phone": "Motorola Edge 40 Neo",
       "brand": "Motorola",
       "gpu": "Mali-G610",
@@ -2165,6 +2170,90 @@
         {
           "driver": "Phone's OpenGL ES",
           "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F6 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 7",
+      "brand": "Google",
+      "gpu": "Mali-G710",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "55, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "Nothing Phone (2a)",
+      "brand": "Nothing",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "CMF Phone 2 Pro",
+      "brand": "Nothing",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "Lenovo Legion Tab Gen 3",
+      "brand": "Lenovo",
+      "gpu": "Adreno 750",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "phone": "realme 13+ 5G",
+      "brand": "realme",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
           "source": "shared",
           "date": "2026-12-07"
         }

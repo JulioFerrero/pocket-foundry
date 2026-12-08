@@ -40,13 +40,13 @@ Releases, on GitHub and on F-Droid, are signed with the certificate whose SHA-25
 
 ## Phones
 
-156 phones play so far, and many of them have a Mali GPU. Pocket Foundry picks the driver for the phone's
+161 phones play so far, and many of them have a Mali GPU. Pocket Foundry picks the driver for the phone's
 GPU by itself. If it doesn't start, the next game uses the next one.
 
 | GPU | Found in | Plays on | Runs with |
 |---|---|---|---|
-| Mali | MediaTek, Google Tensor, older Exynos | 77 phones, G52 to G925 | The phone's own Vulkan or OpenGL ES, or a community PanVK |
-| Adreno 6xx and newer | Snapdragon | 69 phones, 610 to 850 | Turnip, or Freedreno |
+| Mali | MediaTek, Google Tensor, older Exynos | 80 phones, G52 to G925 | The phone's own Vulkan or OpenGL ES, or a community PanVK |
+| Adreno 6xx and newer | Snapdragon | 71 phones, 610 to 850 | Turnip, or Freedreno |
 | Xclipse | Exynos (Galaxy S24, S25, A56) | 5 phones | RADV for Xclipse |
 | PowerVR | Pixel 10, 11 | Pixel 10 Pro, Pixel 10 Pro XL, Pixel 11 | The phone's own Vulkan or OpenGL ES |
 | Adreno 5xx and older | Older Snapdragon | Not tested yet | The phone's own driver, then the CPU |
