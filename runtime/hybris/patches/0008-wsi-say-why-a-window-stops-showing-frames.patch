@@ -1,0 +1,107 @@
+The game's log says why Phone's Vulkan stopped showing frames: Zink only logs "swapchain killed", and the window's
+failures said nothing themselves.
+
+The X server can report the window at 0x0 (closed: flags 0x1), the X connection can fail, or a frame can be refused or
+its GPU fence wait fail; each made the swapchain lost for good, and the game quit on its next frame with
+GLXBadCurrentWindow. An HONOR 600 Lite (Mali-G610) quit that way after 8 minutes of play, right after its keyboard
+opened and closed three times, and its log couldn't say which it was. Logged once per window, until a new swapchain.
+
+Upstream: maybe, as a debug log.
+Drop: when the cause is found and handled, or libhybris says it itself.
+
+--- a/hybris/vulkan/icd/native_window_x11.cpp
++++ b/hybris/vulkan/icd/native_window_x11.cpp
+@@ -17,9 +17,11 @@
+ #include <new>
+ #include <poll.h>
+ #include <pthread.h>
++#include <stdarg.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <stdio.h>
++#include <string.h>
+ #include <sys/socket.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -75,8 +77,18 @@
+     Submission *work_head, *work_tail;
+     bool worker_started, busy, stopping, draining;
+     int asynchronous_error;
++    bool told;
+ };
+ static Owner *get(hybris_icd_window *o) { return reinterpret_cast<Owner *>(o); }
++/* Zink only logs "swapchain killed" when a window fails, and these failures say nothing themselves. */
++static void lost(Owner *o, const char *format, ...) {
++    if (o->told) return;
++    o->told = true;
++    va_list arguments; va_start(arguments, format);
++    fprintf(stderr, "hybris X11 WSI: window %u stops showing frames: ", o->window);
++    vfprintf(stderr, format, arguments); fputc('\n', stderr);
++    va_end(arguments);
++}
+ static void trace(Owner *o, const char *event, const Pending *p) {
+     if (o->trace && o->trace_count++ < 64)
+         fprintf(stderr, "X11_WSI event=%s window=%u serial=%u buffer=%p\n", event, o->window, p->serial, (void *)p->buffer);
+@@ -106,9 +118,12 @@
+     if (o->dri3 && ge->event_type == XCB_PRESENT_EVENT_CONFIGURE_NOTIFY) {
+         auto *configure = reinterpret_cast<xcb_present_configure_notify_event_t *>(ge);
+         o->width = configure->width; o->height = configure->height;
++        if (!o->width || !o->height)
++            lost(o, "the X server made it %ux%u, flags 0x%x", o->width, o->height, configure->pixmap_flags);
+     } else if (!o->dri3 && ge->event_type == TAWC_DRI_EVENT_CONFIGURE_NOTIFY) {
+         auto *configure = reinterpret_cast<tawc_dri_configure_notify_event *>(ge);
+         o->width = configure->width; o->height = configure->height;
++        if (!o->width || !o->height) lost(o, "the X server made it %ux%u", o->width, o->height);
+     }
+ }
+ /* The serial of the present whose buffer the event releases, or zero. */
+@@ -184,6 +199,7 @@
+         pthread_mutex_unlock(&o->mutex); return -EBUSY;
+     }
+     o->asynchronous_error = 0;
++    o->told = false;
+     o->pool_width = width; o->pool_height = height;
+     int error = 0;
+     for (unsigned i = 0; i < count; ++i) {
+@@ -212,7 +228,9 @@
+         if (o->asynchronous_error || o->stopping || o->draining || !o->count) {
+             error = o->asynchronous_error ? o->asynchronous_error : -EPIPE; break;
+         }
+-        if (xcb_connection_has_error(o->connection)) { error = -EPIPE; break; }
++        if (int broken = xcb_connection_has_error(o->connection)) {
++            lost(o, "its X connection failed (%d)", broken); error = -EPIPE; break;
++        }
+         /* Configure events change the surface size, not the allocation or
+          * release status of this pool. WSI reports SUBOPTIMAL to the caller. */
+         /* Start after the previous acquisition rather than starving the rest
+@@ -243,7 +261,7 @@
+         int result = poll(&p, 1, milliseconds);
+         pthread_mutex_lock(&o->mutex);
+         if ((result < 0 && errno != EINTR) || (p.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+-            error = -EPIPE; break;
++            lost(o, "its X connection's socket failed (revents 0x%x)", p.revents); error = -EPIPE; break;
+         }
+     }
+     pthread_mutex_unlock(&o->mutex); return error;
+@@ -332,6 +350,9 @@
+         if (error) {
+             if (!o->asynchronous_error) o->asynchronous_error = error;
+             s->buffer->held = s->buffer->queued = false;
++            if (error == -EIO) lost(o, "waiting for a frame's GPU fence failed");
++            else if (error == -EPIPE) lost(o, "the X server, or the connection to it, refused a frame");
++            else lost(o, "a frame failed (%s)", strerror(-error));
+         }
+         s->buffer->common.decRef(&s->buffer->common);
+         free(s);
+@@ -380,8 +401,9 @@
+      * Consume that ordered stream rather than inserting a geometry round trip
+      * in both image acquisition and presentation on every frame. */
+     drain(o);
+-    int result = o->asynchronous_error || xcb_connection_has_error(o->connection) ||
+-        !o->width || !o->height ? -EPIPE : 0;
++    int broken = xcb_connection_has_error(o->connection);
++    if (broken) lost(o, "its X connection failed (%d)", broken);
++    int result = o->asynchronous_error || broken || !o->width || !o->height ? -EPIPE : 0;
+     if (!result) { *width = o->width; *height = o->height; }
+     pthread_mutex_unlock(&o->mutex); return result;
+ }
