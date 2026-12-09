@@ -200,6 +200,26 @@ class DriversTest {
         assertEquals(null, environment["VK_DRIVER_FILES"])
     }
 
+    @Test fun `LTW draws through the same shim, asking libhybris for an OpenGL ES context, on the GPUs it lists`() {
+        val ltw = entry("ltw", "ltw")
+        val environment = Drivers.environment(paths, "ltw", ltw, emptyMap()) { "33" }
+        val folder = DriverImport.folder(paths, "ltw")
+        assertEquals(File(folder, "libmgx11.so").path, environment["SDL_EGL_LIBRARY"])
+        assertEquals(File(folder, "libltw.so").path, environment["SDL_OPENGL_LIBRARY"])
+        assertEquals(File(folder, "libltw.so").path, environment["MG_LIBRARY"])
+        assertEquals("1", environment["MGX11_ES_CONTEXT"])
+        assertEquals("/files/usr/lib/hybris/libEGL.so.1", environment["LIBGL_EGL"])
+        assertEquals("/files/usr/lib/hybris/libGLESv2.so.2", environment["MG_GLES_LIBRARY"])
+        assertEquals("33", environment["HYBRIS_VNDK_VERSION"])
+        assertEquals(null, environment["MG_DIR_PATH"])
+        val route = Route.of(Drivers.fromCatalog(ltw))
+        assertEquals(Route.LTW, route)
+        assertTrue(route.gles)
+        assertFalse(route.anyGpu)
+        assertFalse(route.checked)
+        assertEquals(listOf(TextureWay.DRIVER), route.textureWays(paths, environment).map { it.saved })
+    }
+
     @Test fun `the CPU is for any GPU, like the phone's driver`() {
         val cpu = Drivers.Driver("cpu", "CPU", Drivers.Origin.CATALOG, entry = entry("cpu", "cpu"))
         assertTrue(Route.of(cpu).anyGpu)

@@ -56,7 +56,7 @@ object SpeedTest {
         CheckLog.note(paths, PART)
         // MobileGlues has no GLX, and the SDL build is slower: on a Xiaomi 12T the phone's Vulkan drew 9.7 ms a frame
         // through it against 5.0 straight on GLX.
-        val test = if (Route.of(paths, driver) == Route.MOBILEGLUES) paths.speedTestSdl else paths.speedTest
+        val test = if (Route.of(paths, driver).gles) paths.speedTestSdl else paths.speedTest
         val command = listOf(test.path) + sizes.map { (width, height) -> "${width}x$height" }
         // Frames would wait for the display.
         val ran = CheckLog.runLogged(paths, driver, command, environment + ("vblank_mode" to "0"), TIMEOUT_S, ANSWERS)

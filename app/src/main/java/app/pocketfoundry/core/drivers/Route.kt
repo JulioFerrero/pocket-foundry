@@ -14,7 +14,10 @@ enum class Route(
     IMPORTED(null, anyGpu = false, checked = true, ownMesa = false),
     MESA_OPENGL(null, anyGpu = false, checked = true, ownMesa = true),
     CPU("llvmpipe", anyGpu = true, checked = false, ownMesa = true),
-    MOBILEGLUES("MobileGlues", anyGpu = true, checked = false, ownMesa = false);
+    MOBILEGLUES("MobileGlues", anyGpu = true, checked = false, ownMesa = false),
+    LTW("LTW", anyGpu = false, checked = false, ownMesa = false);
+
+    val gles get() = this == MOBILEGLUES || this == LTW
 
     fun environment(paths: Paths, id: String, vndk: () -> String): Map<String, String> = when (this) {
         // The phone's driver may lack what Zink needs, like null descriptors on Mali.
@@ -29,6 +32,7 @@ enum class Route(
         IMPORTED -> mapOf("VK_DRIVER_FILES" to DriverImport.icd(paths, id).path, "MESA_VK_WSI_DEBUG" to "sw")
         MESA_OPENGL, CPU -> emptyMap()
         MOBILEGLUES -> mobileGlues(DriverImport.folder(paths, id), paths) + hybris(paths, vndk())
+        LTW -> ltw(DriverImport.folder(paths, id), paths) + hybris(paths, vndk())
     }
 
     fun libraryPath(paths: Paths, id: String): List<File> = when {
@@ -52,7 +56,7 @@ enum class Route(
         return when (this) {
             PHONE -> listOf(layer)
             MESA_VULKAN, IMPORTED -> listOf(TextureWay.AS_IT_IS, layer, layerAt13)
-            MESA_OPENGL, CPU, MOBILEGLUES -> listOf(TextureWay.AS_IT_IS)
+            MESA_OPENGL, CPU, MOBILEGLUES, LTW -> listOf(TextureWay.AS_IT_IS)
         }
     }
 
@@ -64,7 +68,7 @@ enum class Route(
         PHONE -> mapOf(CONVERTER to "0")
         MESA_VULKAN, IMPORTED ->
             mapOf("PANVK_DEBUG" to listOfNotNull(environment["PANVK_DEBUG"], "no_bc_emul").joinToString(","))
-        MESA_OPENGL, CPU, MOBILEGLUES -> emptyMap()
+        MESA_OPENGL, CPU, MOBILEGLUES, LTW -> emptyMap()
     }
 
     companion object {
@@ -74,6 +78,7 @@ enum class Route(
             Catalog.Kind.OPENGL -> MESA_OPENGL
             Catalog.Kind.CPU -> CPU
             Catalog.Kind.GLES -> MOBILEGLUES
+            Catalog.Kind.LTW -> LTW
         }
 
         fun of(paths: Paths, id: String, listed: Catalog.Entry? = null) =
@@ -93,14 +98,21 @@ enum class Route(
 
         fun hybrisCommon(paths: Paths) = File(paths.hybris, "libhybris-common.so.1")
 
-        private fun mobileGlues(folder: File, paths: Paths) = mapOf(
+        private fun mobileGlues(folder: File, paths: Paths) = throughMgx11(File(folder, "libmobileglues.so"), paths) +
+            ("MG_DIR_PATH" to File(folder, "mobileglues").path)
+
+        /** LTW makes the game's OpenGL from OpenGL ES 3, and libhybris's EGL has no desktop OpenGL context to give. */
+        private fun ltw(folder: File, paths: Paths) = throughMgx11(File(folder, "libltw.so"), paths) + mapOf(
+            "MGX11_ES_CONTEXT" to "1",
+            "LIBGL_EGL" to File(paths.hybris, "libEGL.so.1").path)
+
+        private fun throughMgx11(library: File, paths: Paths) = mapOf(
             "SDL_VIDEO_FORCE_EGL" to "1",
-            "SDL_EGL_LIBRARY" to File(folder, "libmgx11.so").path,
-            "SDL_OPENGL_LIBRARY" to File(folder, "libmobileglues.so").path,
-            "MG_LIBRARY" to File(folder, "libmobileglues.so").path,
+            "SDL_EGL_LIBRARY" to File(library.parentFile, "libmgx11.so").path,
+            "SDL_OPENGL_LIBRARY" to library.path,
+            "MG_LIBRARY" to library.path,
             "MG_EGL_LIBRARY" to File(paths.hybris, "libEGL.so.1").path,
             "MG_GLES_LIBRARY" to File(paths.hybris, "libGLESv2.so.2").path,
-            "MG_DIR_PATH" to File(folder, "mobileglues").path,
             // libhybris's EGL draws offscreen only.
             "EGL_PLATFORM" to "null")
     }

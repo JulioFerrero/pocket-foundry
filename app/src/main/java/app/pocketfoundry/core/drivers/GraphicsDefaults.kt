@@ -26,7 +26,7 @@ internal object GraphicsDefaults {
 
     /** High ran a vivo X200 Ultra out of memory on MobileGlues, and the check can't measure it. */
     private fun sprites(context: Context, driver: String, cpu: Boolean): SpriteQuality {
-        val gles = Route.of(Paths(context), driver, Catalog.get(context).find(driver)) == Route.MOBILEGLUES
+        val gles = Route.of(Paths(context), driver, Catalog.get(context).find(driver)).gles
         val check = DriverCheck.kept(context, driver)
         val room = highSpritesFit(check?.freeMb, check?.textureCost ?: 1.0)
         return if (cpu || gles || !room) SpriteQuality.MEDIUM else SpriteQuality.HIGH

@@ -178,7 +178,7 @@ object Drivers {
         // The GPU compressor crashed a Redmi 12's Mali-G52 (no BC) through MobileGlues. MobileGlues keeps BC as ASTC
         // (from its 2.3.0), or unpacks it where it can't. MG_BC_DECODE in Options acts as a GPU without BC: with ASTC
         // (astc), or unpacking all (1).
-        Route.of(paths, id) == Route.MOBILEGLUES -> when {
+        Route.of(paths, id).gles -> when {
             environment["MG_BC_DECODE"] == "1" -> Compression.NONE
             "BC" in Gpu.textureFormats && environment["MG_BC_DECODE"] != "astc" -> Compression.GPU
             else -> Compression.CPU

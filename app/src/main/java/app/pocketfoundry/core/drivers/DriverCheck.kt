@@ -118,7 +118,7 @@ object DriverCheck {
     fun needed(context: Context, paths: Paths, driver: String, environment: Map<String, String>): Boolean {
         val route = Route.of(paths, driver)
         return kept(context, driver) == null &&
-            (route == Route.MOBILEGLUES || route.checked && HIDE !in environment)
+            (route.gles || route.checked && HIDE !in environment)
     }
 
     internal fun faults(log: String): CheckRecord.Faults? {

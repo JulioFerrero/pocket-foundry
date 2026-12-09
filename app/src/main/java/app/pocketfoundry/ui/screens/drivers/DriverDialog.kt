@@ -132,7 +132,7 @@ class DriverDialog(private val launcher: LauncherActivity) {
         removeButton.shown = driver.origin != Drivers.Origin.APP && downloaded
         removeButton.isEnabled = !busy
         // The check's program has nothing to try on MobileGlues, only to time.
-        checkButton.shown = downloaded && Route.of(paths, id).let { it.checked || it == Route.MOBILEGLUES }
+        checkButton.shown = downloaded && Route.of(paths, id).let { it.checked || it.gles }
         checkButton.isEnabled = !busy && !Session.inGame
     }
 

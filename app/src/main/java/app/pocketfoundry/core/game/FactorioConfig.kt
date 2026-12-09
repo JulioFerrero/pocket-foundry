@@ -44,7 +44,7 @@ object FactorioConfig {
         val config = update(old, paths.gameReadData.path, paths.gameData.path, keyboard, settings.spriteQuality,
                             compression, textures(uncompressed, prefs.getBoolean(UNCOMPRESSED_APPLIED, true)),
                             effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
-                            noGpuMemory = Route.of(paths, driver) == Route.MOBILEGLUES,
+                            noGpuMemory = Route.of(paths, driver).gles,
                             lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false))
         paths.config.parentFile?.mkdirs()
         paths.config.writeText(config)

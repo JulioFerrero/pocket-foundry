@@ -22,7 +22,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 object Catalog {
-    enum class Kind { VULKAN, OPENGL, CPU, GLES }
+    enum class Kind { VULKAN, OPENGL, CPU, GLES, LTW }
 
     class Setting(val id: String, val label: String, val about: String, val env: Map<String, String>)
 

@@ -160,6 +160,12 @@ class CatalogTest {
         assertTrue(entry.testing)
     }
 
+    @Test fun `LTW is a kind of its own, so an app from before it leaves it out like any unknown kind`() {
+        val ltw = """{"id": "ltw", "name": "LTW", "kind": "ltw", "testing": true,
+                      "file": {"url": "https://example.com/x", "sha256": "ff", "size": 9}}"""
+        assertEquals(Catalog.Kind.LTW, Catalog.parse("""{"drivers": [$ltw]}""").drivers.single().kind)
+    }
+
     @Test fun `a driver's beta takes its id, and what it doesn't give from the driver`() {
         val entry = Catalog.Entry(JSONObject("""
             {"id": "radv-xclipse", "name": "RADV for Xclipse", "kind": "vulkan", "version": "1.9.0 RC1",
