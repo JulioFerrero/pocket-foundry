@@ -16,6 +16,7 @@ internal object GameEnvironment {
     internal const val LOW_EGL = "POCKETFOUNDRY_LOW_EGL"
     internal const val LOW_HALF = "POCKETFOUNDRY_LOW_HALF"
     internal const val GPU_MEMORY = "POCKETFOUNDRY_GPU_MEMORY"
+    internal const val LOW_ASTC = "POCKETFOUNDRY_LOW_ASTC"
     private const val SDL_GL = "SDL_OPENGL_LIBRARY"
     private const val SDL_EGL = "SDL_EGL_LIBRARY"
 
@@ -37,9 +38,11 @@ internal object GameEnvironment {
      * The layer stands in front of the OpenGL and EGL SDL would load, and loads them itself. Android tells an app nothing
      * of another process's GPU memory, so the layer counts the game's; with Low sprites it also keeps the atlases at
      * half. llvmpipe's textures are the game's own memory, which Android already counts, so on the CPU it stays out
-     * unless Low needs it.
+     * unless Low needs it. The ASTC it makes for a GPU without BC is kept for the next start: making it took 24 s on a
+     * vivo X200 Ultra.
      */
-    fun layer(environment: Map<String, String>, paths: Paths, route: Route, low: Boolean): Map<String, String> {
+    fun layer(environment: Map<String, String>, paths: Paths, route: Route, low: Boolean, astc: Boolean = false):
+            Map<String, String> {
         val counted = route != Route.CPU
         if (!counted && !low) return environment
         return environment + mapOf(
@@ -47,7 +50,8 @@ internal object GameEnvironment {
             LOW_EGL to (environment[SDL_EGL] ?: "libEGL.so.1"),
             SDL_GL to paths.glLayer.path,
             SDL_EGL to paths.glLayer.path) +
-            listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null)
+            listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null,
+                          if (astc) LOW_ASTC to paths.astcCache.path else null)
     }
 
     private fun performanceHints(context: Context, paths: Paths): Map<String, String> {

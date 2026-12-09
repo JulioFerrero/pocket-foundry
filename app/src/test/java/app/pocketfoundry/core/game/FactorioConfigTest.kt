@@ -93,6 +93,11 @@ class FactorioConfigTest {
         assertEquals(Compression.GPU, FactorioConfig.compression(Compression.GPU, low = false))
     }
 
+    @Test fun `the layer's ASTC is for sprites at the game's size, so Low has the CPU compress`() {
+        assertEquals(Compression.CPU, FactorioConfig.compression(Compression.ASTC, low = true))
+        assertEquals(Compression.ASTC, FactorioConfig.compression(Compression.ASTC, low = false))
+    }
+
     @Test fun `a cache made with Low has its own maker`() {
         assertEquals("mobileglues · 2.3.0 · low sprites", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = true))
         assertEquals("mobileglues · 2.3.0", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = false))

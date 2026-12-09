@@ -29,7 +29,8 @@ object FactorioConfig {
     private const val UNCOMPRESSED_APPLIED = "uncompressedApplied"
     private const val ATLAS_CACHE_MAKER = "atlasCacheMaker"
 
-    fun write(context: Context, paths: Paths, driver: String, applied: DriverCheck.Applied, keyboard: Boolean) {
+    fun write(context: Context, paths: Paths, driver: String, applied: DriverCheck.Applied, keyboard: Boolean):
+            Compression {
         val settings = Settings(context)
         val prefs = Settings.prefs(context)
         val low = settings.spriteQuality == SpriteQuality.LOW
@@ -38,7 +39,7 @@ object FactorioConfig {
         val compression =
             compression(Drivers.compression(paths, driver, applied.gpuCompression, applied.environment), low)
         val light = settings.lightGraphics
-        val uncompressed = compression == Compression.NONE
+        val uncompressed = compression == Compression.NONE || compression == Compression.ASTC
         val old = if (paths.config.exists()) paths.config.readText() else ""
         // Factorio derives its paths from its executable (here the loader).
         val config = update(old, paths.gameReadData.path, paths.gameData.path, keyboard, settings.spriteQuality,
@@ -53,6 +54,7 @@ object FactorioConfig {
             putBoolean(UNCOMPRESSED_APPLIED, uncompressed)
             putBoolean(LOW_VRAM_APPLIED, true)
         }
+        return compression
     }
 
     /**
@@ -70,9 +72,12 @@ object FactorioConfig {
     /** Fast start's cache holds the atlases as the game reads them back, which Low sprites' layer doubles from half. */
     internal fun cacheMaker(maker: String, low: Boolean) = if (low) "$maker · low sprites" else maker
 
-    /** The game's GPU compressor writes into the atlases itself, past Low sprites' layer. */
+    /**
+     * The game's GPU compressor writes into the atlases itself, past Low sprites' layer. The layer doesn't halve what
+     * it keeps as ASTC, and Low is there to hold less.
+     */
     internal fun compression(compression: Compression, low: Boolean) =
-        if (low && compression == Compression.GPU) Compression.CPU else compression
+        if (low && (compression == Compression.GPU || compression == Compression.ASTC)) Compression.CPU else compression
 
     internal fun textures(uncompressed: Boolean, uncompressedApplied: Boolean): String? = when {
         uncompressed -> "none"

@@ -33,3 +33,7 @@
 	path = runtime/gles/drivers
 	url = https://github.com/JulioFerrero/pocket-foundry-drivers
 	shallow = true
+[submodule "runtime/astc/src"]
+	path = runtime/astc/src
+	url = https://github.com/ARM-software/astc-encoder
+	shallow = true

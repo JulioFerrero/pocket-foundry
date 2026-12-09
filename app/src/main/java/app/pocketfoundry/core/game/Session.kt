@@ -255,11 +255,12 @@ object Session {
         val applied = withCheck(context, paths, driver, testing)
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
-        FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
+        val compression = FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
         if (!testing) GameFilesProvider.unnumberMods(paths.mods).forEach { ScreenLog.add(it) }
         val route = Route.of(paths, driver)
         val environment =
-            GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW)
+            GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW,
+                                  astc = compression == Drivers.Compression.ASTC)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         paths.gpuMemory.delete()
         val started = Program.start(paths, command, paths.gameLog,

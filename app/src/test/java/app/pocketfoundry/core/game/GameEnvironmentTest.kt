@@ -34,6 +34,13 @@ class GameEnvironmentTest {
         assertEquals(paths.gpuMemory.path, over[GameEnvironment.GPU_MEMORY])
     }
 
+    @Test fun `ASTC gives the layer a folder for its blocks`() {
+        val over = GameEnvironment.layer(mobileGlues, paths, Route.MOBILEGLUES, low = false, astc = true)
+        assertEquals("/cache/astc", over[GameEnvironment.LOW_ASTC])
+        assertEquals(layer, over["SDL_OPENGL_LIBRARY"])
+        assertNull(GameEnvironment.layer(mobileGlues, paths, Route.MOBILEGLUES, low = false)[GameEnvironment.LOW_ASTC])
+    }
+
     @Test fun `Low sprites turn the layer's halving on`() {
         for (route in listOf(Route.MESA_VULKAN, Route.MOBILEGLUES)) {
             val over = GameEnvironment.layer(mobileGlues, paths, route, low = true)

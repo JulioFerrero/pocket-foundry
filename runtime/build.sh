@@ -9,8 +9,8 @@ PIECES="glibc mesa sdl programs hybris gles"
 # The pieces are built for this script's PREFIX.
 sources() {
     from="$1 Dockerfile deps.sh toolchain.sh aarch64.ini build.sh"
-    # hybris compiles against Mesa's Vulkan headers, and programs link our SDL.
-    case $1 in hybris) from="$from mesa" ;; programs) from="$from sdl" ;; esac
+    # hybris compiles against Mesa's Vulkan headers, and programs link our SDL and Arm's ASTC encoder.
+    case $1 in hybris) from="$from mesa" ;; programs) from="$from sdl astc" ;; esac
     # F-Droid's scandelete removes test data from submodules before building.
     if [ -n "$(git status --porcelain --ignore-submodules=dirty -- $from)" ]; then echo "uncommitted $(date +%s)"
     else for f in $from; do git rev-parse "HEAD:./$f"; done | tr '\n' ' '; echo; fi

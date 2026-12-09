@@ -14,10 +14,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "gpu-memory.h"
+#include "low-astc.h"
 #include "low-codec.h"
 #include "low-shader.h"
 
@@ -107,6 +111,8 @@ static void* real_gl(const char* name) {
 
 static int halving;
 static const char* memory_file;
+static int astc_on;
+static void astc_start(const char* dir);
 
 __attribute__((constructor)) static void open_real(void) {
     const char* gl = getenv("POCKETFOUNDRY_LOW_GL");
@@ -127,6 +133,11 @@ __attribute__((constructor)) static void open_real(void) {
     GLX_FORWARDS(RESOLVE_GLX)
     const char* half = getenv("POCKETFOUNDRY_LOW_HALF");
     halving = half && !strcmp(half, "1");
+    astc_start(getenv("POCKETFOUNDRY_LOW_ASTC"));
+    if (astc_on && halving) {
+        halving = 0;
+        say("off, as the atlases are kept as ASTC");
+    }
     const char* file = getenv("POCKETFOUNDRY_GPU_MEMORY");
     memory_file = file && *file ? strdup(file) : NULL;
     say_layer("in front of %s and %s, GPU memory counted%s%s", gl && *gl ? gl : "libGL.so.1",
@@ -175,7 +186,14 @@ __attribute__((constructor)) static void open_real(void) {
       (GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n, const GLint* v), (m, c, t, i, n, v)) \
     X(glMultiDrawElementsIndirect, (GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s), (m, t, i, n, s))
 #define OWN(X) X(glGetIntegerv) X(glMapBufferRange) X(glUnmapBuffer) X(glGetUniformLocation) X(glGetUniformiv) \
-    X(glBufferSubData)
+    X(glBufferSubData) X(glReadPixels) X(glPixelStorei) X(glGetError)
+#define ASTC_HOOKED(X) X(glTexSubImage2D) X(glTextureSubImage2D) X(glCopyTexSubImage2D) X(glGetTexImage) \
+    X(glGetTextureImage) X(glFramebufferTexture2D) X(glFramebufferTexture) X(glNamedFramebufferTexture) \
+    X(glPixelStoref)
+#define ASTC_SHARED(X) X(glDeleteTextures) X(glTexImage2D) X(glTexStorage2D) X(glTextureStorage2D) \
+    X(glCompressedTexImage2D) X(glCopyImageSubData) X(glGenerateMipmap) X(glGenerateTextureMipmap) \
+    X(glGetTexLevelParameteriv) X(glGetTexLevelParameterfv) X(glGetTextureLevelParameteriv) \
+    X(glGetTextureLevelParameterfv) X(glPixelStorei)
 
 #define REAL(name) static __typeof__(name)* real_##name;
 #define DRAW_REAL(name, params, args) REAL(name)
@@ -184,6 +202,7 @@ HALVED(REAL)
 COUNTS(REAL)
 DRAWS(DRAW_REAL)
 OWN(REAL)
+ASTC_HOOKED(REAL)
 #define HOOK(name) static __typeof__(name) hook_##name;
 #define COUNT(name) static __typeof__(name) count_##name;
 HOOKS(HOOK)
@@ -199,6 +218,7 @@ static void resolve_own(void) {
     HOOKS(RESOLVE)
     HALVED(RESOLVE)
     COUNTS(RESOLVE)
+    ASTC_HOOKED(RESOLVE)
 }
 
 static void load_own(void) { pthread_once(&own_loaded, resolve_own); }
@@ -1373,10 +1393,1042 @@ static void before_draw(void) {
     pthread_mutex_unlock(&lock);
 }
 
+// ASTC 4x4 from the game's own texels is as sharp as BC7 at BC3's size, where BC made into ASTC has the loss of both.
+// The game makes its RGBA atlases empty and fills them a sprite at a time on a first start, a whole level at once
+// from its fast start, and their mipmaps by copying from a framebuffer. It also makes an empty RGBA texture 4096x4096
+// that it only draws into.
+
+#ifndef GL_COMPRESSED_RGBA_ASTC_4x4_KHR
+#define GL_COMPRESSED_RGBA_ASTC_4x4_KHR 0x93B0
+#endif
+#define ASTC_FROM 4096
+#define ASTC_STRIP 16
+#define ASTC_SETTLE 60.0
+
+enum { ASTC_NONE, ASTC_PENDING, ASTC_KEPT, ASTC_PLAIN };
+
+struct astc_level {
+    GLsizei w, h;
+    uint8_t* staged;
+    uint8_t* blocks;
+    size_t staged_size, blocks_size;
+    char* blocks_path;
+    uint8_t* dirty;
+    int dirty_count;
+    double last_upload;
+    int keyed;
+    uint64_t key[2];
+};
+
+struct astc_texture {
+    int state;
+    GLint internal;
+    GLsizei width, height;
+    struct astc_level level[MAX_LEVELS];
+};
+
+static const char* astc_dir;
+static const char* astc_effort = "fastest";
+static int astc_failed;
+static pthread_mutex_t astc_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct astc_texture** astc_textures;
+static size_t astc_room;
+static int astc_staged;
+static long astc_hits, astc_made, astc_temp_count;
+static double astc_encode_seconds, astc_hash_seconds, astc_px, astc_hashed;
+static int astc_report_due;
+static double astc_last_work, astc_last_scan;
+
+static struct astc_texture* astc_of(GLuint id, int make) {
+    if (!id) return NULL;
+    if (id >= astc_room) {
+        if (!make) return NULL;
+        struct astc_texture** grown = grow(astc_textures, &astc_room, id, sizeof *astc_textures);
+        if (!grown) return NULL;
+        astc_textures = grown;
+    }
+    if (!astc_textures[id] && make) astc_textures[id] = calloc(1, sizeof **astc_textures);
+    return astc_textures[id];
+}
+
+static size_t astc_size(GLsizei w, GLsizei h) { return (size_t)blocks(w) * blocks(h) * 16; }
+
+struct astc_job {
+    const uint8_t* src;
+    size_t stride;
+    int w, h;
+    uint8_t* out;
+};
+
+static pthread_mutex_t pool_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t pool_wake = PTHREAD_COND_INITIALIZER, pool_finished = PTHREAD_COND_INITIALIZER;
+static struct astc_job* pool_jobs;
+static int pool_count, pool_next, pool_left, pool_failed, pool_threads = -1;
+static unsigned pool_round;
+
+static void pool_take(void) {
+    while (pool_next < pool_count) {
+        const struct astc_job* job = &pool_jobs[pool_next++];
+        pthread_mutex_unlock(&pool_lock);
+        const int ok = low_astc_encode(job->src, job->stride, job->w, job->h, job->out);
+        pthread_mutex_lock(&pool_lock);
+        if (!ok) pool_failed++;
+        if (!--pool_left) pthread_cond_broadcast(&pool_finished);
+    }
+}
+
+static void* pool_worker(void* unused) {
+    (void)unused;
+    unsigned seen = 0;
+    pthread_mutex_lock(&pool_lock);
+    for (;;) {
+        while (pool_round == seen) pthread_cond_wait(&pool_wake, &pool_lock);
+        seen = pool_round;
+        pool_take();
+    }
+    return NULL;
+}
+
+static int astc_run(struct astc_job* jobs, int count) {
+    if (count <= 0) return 1;
+    pthread_mutex_lock(&pool_lock);
+    if (pool_threads < 0) {
+        long cores = sysconf(_SC_NPROCESSORS_ONLN);
+        pool_threads = 0;
+        for (long i = 1; i < cores && i < 16; i++) {
+            pthread_t thread;
+            if (!pthread_create(&thread, NULL, pool_worker, NULL)) {
+                pthread_detach(thread);
+                pool_threads++;
+            }
+        }
+    }
+    pool_jobs = jobs, pool_count = count, pool_next = 0, pool_left = count, pool_failed = 0;
+    pool_round++;
+    pthread_cond_broadcast(&pool_wake);
+    pool_take();
+    while (pool_left) pthread_cond_wait(&pool_finished, &pool_lock);
+    const int ok = !pool_failed;
+    pthread_mutex_unlock(&pool_lock);
+    return ok;
+}
+
+static int astc_encode_rows(const uint8_t* src, size_t stride, GLsizei w, GLsizei y0, GLsizei y1, uint8_t* out) {
+    const int count = (y1 - y0 + ASTC_STRIP - 1) / ASTC_STRIP;
+    struct astc_job* jobs = malloc(sizeof *jobs * count);
+    if (!jobs) return 0;
+    for (int i = 0; i < count; i++) {
+        const GLsizei y = y0 + i * ASTC_STRIP;
+        jobs[i] = (struct astc_job){src + (size_t)y * stride, stride, w, y + ASTC_STRIP < y1 ? ASTC_STRIP : y1 - y,
+                                    out + (size_t)(y / 4) * blocks(w) * 16};
+    }
+    const double started = now();
+    const int ok = astc_run(jobs, count);
+    astc_encode_seconds += now() - started;
+    astc_px += (double)w * (y1 - y0);
+    free(jobs);
+    return ok;
+}
+
+static inline uint64_t rotl64(uint64_t v, int s) { return (v << s) | (v >> (64 - s)); }
+
+static inline uint64_t mix64(uint64_t v) {
+    v ^= v >> 33;
+    v *= 0xff51afd7ed558ccdULL;
+    v ^= v >> 33;
+    v *= 0xc4ceb9fe1a85ec53ULL;
+    return v ^ (v >> 33);
+}
+
+static void astc_hash(const uint8_t* src, size_t stride, GLsizei w, GLsizei h, uint64_t key[2]) {
+    const uint64_t p1 = 0x9E3779B185EBCA87ULL, p2 = 0xC2B2AE3D27D4EB4FULL;
+    uint64_t a = p1 + p2, b = p2, c = 0, d = 0 - p1;
+    const size_t row = (size_t)w * 4;
+    const double started = now();
+    for (GLsizei y = 0; y < h; y++) {
+        const uint8_t* s = src + (size_t)y * stride;
+        size_t i = 0;
+        for (; i + 32 <= row; i += 32) {
+            uint64_t v[4];
+            memcpy(v, s + i, 32);
+            a = rotl64(a + v[0] * p2, 31) * p1;
+            b = rotl64(b + v[1] * p2, 31) * p1;
+            c = rotl64(c + v[2] * p2, 31) * p1;
+            d = rotl64(d + v[3] * p2, 31) * p1;
+        }
+        for (; i + 4 <= row; i += 4) {
+            uint32_t v;
+            memcpy(&v, s + i, 4);
+            a = rotl64(a + v * p2, 31) * p1;
+        }
+        d ^= (uint64_t)y;
+    }
+    astc_hash_seconds += now() - started;
+    astc_hashed += (double)row * h;
+    const uint64_t size = (uint64_t)w << 32 | (uint32_t)h;
+    key[0] = mix64(rotl64(a, 1) + rotl64(b, 7) + rotl64(c, 12) + rotl64(d, 18) + size);
+    key[1] = mix64((a ^ rotl64(c, 29)) + p1 * (b ^ rotl64(d, 37)) + mix64(size));
+}
+
+static void astc_path(char* path, size_t room, const struct astc_level* l) {
+    snprintf(path, room, "%s/%016llx%016llx-%dx%d-%s.astc", astc_dir, (unsigned long long)l->key[0],
+             (unsigned long long)l->key[1], l->w, l->h, astc_effort);
+}
+
+static uint8_t* astc_cached(const struct astc_level* l, size_t* size) {
+    char path[PATH_MAX];
+    astc_path(path, sizeof path, l);
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    struct stat st;
+    uint8_t* map = NULL;
+    *size = astc_size(l->w, l->h);
+    if (!fstat(fd, &st) && (size_t)st.st_size == *size) {
+        map = mmap(NULL, *size, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (map == MAP_FAILED) map = NULL;
+        futimens(fd, NULL);
+    }
+    close(fd);
+    return map;
+}
+
+static void astc_store(const struct astc_level* l, const uint8_t* data, size_t size) {
+    char path[PATH_MAX], temp[PATH_MAX];
+    astc_path(path, sizeof path, l);
+    snprintf(temp, sizeof temp, "%s/tmp-%d-%ld", astc_dir, (int)getpid(), __atomic_fetch_add(&astc_temp_count, 1, 0));
+    const int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    size_t done = 0;
+    while (done < size) {
+        const ssize_t n = write(fd, data + done, size - done);
+        if (n <= 0) break;
+        done += (size_t)n;
+    }
+    close(fd);
+    if (done != size || rename(temp, path)) unlink(temp);
+}
+
+// In memory the copies would take as much again as the atlases. A write to a full disk through a mapping is a SIGBUS.
+static uint8_t* astc_map(size_t size, char** keep_path) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/tmp-%d-%ld", astc_dir, (int)getpid(), __atomic_fetch_add(&astc_temp_count, 1, 0));
+    const int fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return NULL;
+    uint8_t* map = NULL;
+    if (!posix_fallocate(fd, 0, (off_t)size)) {
+        map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (map == MAP_FAILED) map = NULL;
+    }
+    close(fd);
+    char* kept = map && keep_path ? strdup(path) : NULL;
+    if (!kept) unlink(path);
+    if (map && keep_path && !kept) {
+        munmap(map, size);
+        map = NULL;
+    }
+    if (keep_path) *keep_path = kept;
+    return map;
+}
+
+// All zeros is ASTC's error block, which decodes magenta.
+static void astc_clear(uint8_t* out, size_t size) {
+    static const uint32_t empty[4] = {0xfffffdfcu, 0xffffffffu, 0, 0};
+    for (size_t i = 0; i + 16 <= size; i += 16) memcpy(out + i, empty, 16);
+}
+
+static void astc_unstage(struct astc_level* l) {
+    if (l->staged) munmap(l->staged, l->staged_size);
+    if (l->blocks) munmap(l->blocks, l->blocks_size);
+    if (l->blocks_path) {
+        unlink(l->blocks_path);
+        free(l->blocks_path);
+    }
+    if (l->staged || l->blocks) astc_staged--;
+    free(l->dirty);
+    l->staged = l->blocks = NULL;
+    l->blocks_path = NULL;
+    l->dirty = NULL;
+    l->dirty_count = 0;
+}
+
+static void astc_forget(GLuint id) {
+    struct astc_texture* t = astc_of(id, 0);
+    if (!t) return;
+    for (int i = 0; i < MAX_LEVELS; i++) astc_unstage(&t->level[i]);
+    free(t);
+    astc_textures[id] = NULL;
+}
+
+struct astc_bound {
+    GLuint id, was;
+    GLint unpack;
+};
+
+static void astc_enter(GLuint id, struct astc_bound* b) {
+    b->id = id;
+    b->was = bound_2d();
+    if (b->was != id) real_glBindTexture(GL_TEXTURE_2D, id);
+    real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &b->unpack);
+    if (b->unpack) real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+}
+
+static void astc_leave(const struct astc_bound* b) {
+    if (b->unpack) real_glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)b->unpack);
+    if (b->was != b->id) real_glBindTexture(GL_TEXTURE_2D, b->was);
+}
+
+static void astc_upload(GLint level, GLsizei y, GLsizei w, GLsizei h, const uint8_t* data) {
+    real_glCompressedTexSubImage2D(GL_TEXTURE_2D, level, 0, y, w, h, GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                                   (GLsizei)astc_size(w, h), data);
+}
+
+static int astc_define(GLuint id, GLint level, GLsizei w, GLsizei h) {
+    const size_t size = astc_size(w, h);
+    uint8_t* empty = malloc(size);
+    if (!empty) return 0;
+    astc_clear(empty, size);
+    real_glCompressedTexImage2D(GL_TEXTURE_2D, level, GL_COMPRESSED_RGBA_ASTC_4x4_KHR, w, h, 0, (GLsizei)size, empty);
+    free(empty);
+    count_image(id, GL_TEXTURE_2D, level, GL_COMPRESSED_RGBA_ASTC_4x4_KHR, 0, w, h, 1);
+    return 1;
+}
+
+static uint8_t* astc_texels(const struct astc_level* l) {
+    uint8_t* rgba = malloc((size_t)l->w * l->h * 4);
+    if (!rgba) return NULL;
+    if (l->staged) {
+        memcpy(rgba, l->staged, (size_t)l->w * l->h * 4);
+        return rgba;
+    }
+    size_t size = 0;
+    uint8_t* cached = l->keyed ? astc_cached(l, &size) : NULL;
+    const int ok = cached && low_astc_decode(cached, l->w, l->h, rgba);
+    if (cached) munmap(cached, size);
+    if (!ok) memset(rgba, 0, (size_t)l->w * l->h * 4);
+    return rgba;
+}
+
+static void astc_make_plain(GLuint id, struct astc_texture* t) {
+    struct astc_bound b;
+    astc_enter(id, &b);
+    for (int i = 0; i < MAX_LEVELS; i++) {
+        const struct astc_level* l = &t->level[i];
+        if (!l->w) continue;
+        count_image(id, GL_TEXTURE_2D, i, (GLenum)t->internal, GL_UNSIGNED_BYTE, l->w, l->h, 1);
+        real_glTexImage2D(GL_TEXTURE_2D, i, t->internal, l->w, l->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    }
+    astc_leave(&b);
+    t->state = ASTC_PLAIN;
+}
+
+static void astc_revert(GLuint id, struct astc_texture* t, const char* why) {
+    static int told;
+    if (!told++) say_layer("ASTC: atlas %u back to RGBA (%s)", id, why);
+    struct astc_bound b;
+    astc_enter(id, &b);
+    for (int i = 0; i < MAX_LEVELS; i++) {
+        struct astc_level* l = &t->level[i];
+        if (!l->w) continue;
+        uint8_t* rgba = astc_texels(l);
+        count_image(id, GL_TEXTURE_2D, i, (GLenum)t->internal, GL_UNSIGNED_BYTE, l->w, l->h, 1);
+        real_glTexImage2D(GL_TEXTURE_2D, i, t->internal, l->w, l->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        free(rgba);
+        astc_unstage(l);
+    }
+    astc_leave(&b);
+    t->state = ASTC_PLAIN;
+}
+
+static void astc_keep(GLuint id, struct astc_texture* t) {
+    struct astc_bound b;
+    astc_enter(id, &b);
+    int ok = 1;
+    for (int i = 0; i < MAX_LEVELS && ok; i++) {
+        if (!t->level[i].w) continue;
+        for (int e = 0; e < 16 && real_glGetError() != GL_NO_ERROR; e++) {}
+        ok = astc_define(id, i, t->level[i].w, t->level[i].h) && real_glGetError() == GL_NO_ERROR;
+    }
+    astc_leave(&b);
+    if (!ok) {
+        astc_failed = 1;
+        say_layer("ASTC: the driver doesn't take ASTC 4x4: atlases left RGBA");
+        astc_make_plain(id, t);
+        return;
+    }
+    t->state = ASTC_KEPT;
+    say_layer("ASTC: atlas %u (%dx%d) kept as ASTC 4x4", id, t->width, t->height);
+}
+
+static int astc_stage(struct astc_level* l) {
+    if (l->staged) return 1;
+    l->staged_size = (size_t)l->w * l->h * 4;
+    l->blocks_size = astc_size(l->w, l->h);
+    l->staged = astc_map(l->staged_size, NULL);
+    l->blocks = l->staged ? astc_map(l->blocks_size, &l->blocks_path) : NULL;
+    l->dirty = calloc((l->h + ASTC_STRIP - 1) / ASTC_STRIP, 1);
+    if (!l->staged || !l->blocks || !l->dirty) {
+        if (l->staged || l->blocks) astc_staged++;
+        astc_unstage(l);
+        return 0;
+    }
+    astc_staged++;
+    astc_clear(l->blocks, l->blocks_size);
+    if (l->keyed) {
+        size_t size = 0;
+        uint8_t* cached = astc_cached(l, &size);
+        if (cached) {
+            low_astc_decode(cached, l->w, l->h, l->staged);
+            memcpy(l->blocks, cached, l->blocks_size);
+            munmap(cached, size);
+        }
+        static int told;
+        if (!told++) say_layer("ASTC: an upload into part of an atlas that came whole: the rest from its blocks");
+        l->keyed = 0;
+    }
+    return 1;
+}
+
+static void astc_flush_level(struct astc_level* l, int level) {
+    if (!l->dirty_count) return;
+    const int strips = (l->h + ASTC_STRIP - 1) / ASTC_STRIP;
+    size_t size = 0;
+    uint8_t* cached = NULL;
+    if (l->dirty_count == strips) {
+        struct astc_level probe = *l;
+        astc_hash(l->staged, (size_t)l->w * 4, l->w, l->h, probe.key);
+        cached = astc_cached(&probe, &size);
+    }
+    if (cached) {
+        memcpy(l->blocks, cached, l->blocks_size);
+        munmap(cached, size);
+        astc_upload(level, 0, l->w, l->h, l->blocks);
+        astc_hits++;
+    } else {
+        for (int s = 0; s < strips;) {
+            if (!l->dirty[s]) {
+                s++;
+                continue;
+            }
+            int e = s;
+            while (e < strips && l->dirty[e]) e++;
+            const GLsizei y0 = s * ASTC_STRIP, y1 = e * ASTC_STRIP < l->h ? e * ASTC_STRIP : l->h;
+            if (astc_encode_rows(l->staged, (size_t)l->w * 4, l->w, y0, y1, l->blocks))
+                astc_upload(level, y0, l->w, y1 - y0, l->blocks + (size_t)(y0 / 4) * blocks(l->w) * 16);
+            s = e;
+        }
+        astc_made++;
+    }
+    memset(l->dirty, 0, strips);
+    l->dirty_count = 0;
+    astc_report_due = 1;
+    astc_last_work = now();
+}
+
+static void astc_flush(GLuint id, struct astc_texture* t) {
+    struct astc_bound b;
+    int entered = 0;
+    for (int i = 0; i < MAX_LEVELS; i++) {
+        if (!t->level[i].dirty_count) continue;
+        if (!entered++) astc_enter(id, &b);
+        astc_flush_level(&t->level[i], i);
+    }
+    if (entered) astc_leave(&b);
+}
+
+static void astc_settle(struct astc_level* l) {
+    if (!l->staged || l->dirty_count) return;
+    astc_hash(l->staged, (size_t)l->w * 4, l->w, l->h, l->key);
+    char path[PATH_MAX];
+    astc_path(path, sizeof path, l);
+    if (l->blocks_path && !rename(l->blocks_path, path)) {
+        free(l->blocks_path);
+        l->blocks_path = NULL;
+    }
+    astc_unstage(l);
+    l->keyed = 1;
+}
+
+static void astc_whole(struct astc_level* l, int level, const uint8_t* src, size_t stride) {
+    astc_hash(src, stride, l->w, l->h, l->key);
+    l->keyed = 1;
+    size_t size = 0;
+    uint8_t* cached = astc_cached(l, &size);
+    if (cached) {
+        astc_upload(level, 0, l->w, l->h, cached);
+        munmap(cached, size);
+        astc_hits++;
+    } else {
+        size = astc_size(l->w, l->h);
+        uint8_t* out = malloc(size);
+        if (out && astc_encode_rows(src, stride, l->w, 0, l->h, out)) {
+            astc_upload(level, 0, l->w, l->h, out);
+            astc_store(l, out, size);
+            astc_made++;
+        }
+        free(out);
+    }
+    astc_report_due = 1;
+    astc_last_work = now();
+}
+
+static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
+                           const uint8_t* src, size_t stride) {
+    if (level < 0 || level >= MAX_LEVELS) return;
+    struct astc_level* l = &t->level[level];
+    if (!l->w) {
+        struct astc_bound b;
+        astc_enter(id, &b);
+        l->w = level_size(t->width, level), l->h = level_size(t->height, level);
+        astc_define(id, level, l->w, l->h);
+        astc_leave(&b);
+    }
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > l->w || y + h > l->h) return;
+    struct astc_bound b;
+    if (!x && !y && w == l->w && h == l->h && !l->staged) {
+        astc_enter(id, &b);
+        astc_whole(l, level, src, stride);
+        astc_leave(&b);
+        return;
+    }
+    if (!astc_stage(l)) {
+        astc_revert(id, t, "no room on storage for its copy");
+        return;
+    }
+    for (GLsizei r = 0; r < h; r++)
+        memcpy(l->staged + ((size_t)(y + r) * l->w + x) * 4, src + (size_t)r * stride, (size_t)w * 4);
+    for (GLsizei s = y / ASTC_STRIP; s <= (y + h - 1) / ASTC_STRIP; s++)
+        if (!l->dirty[s]) l->dirty[s] = 1, l->dirty_count++;
+    l->last_upload = now();
+    if (!x && !y && w == l->w && h == l->h) {
+        astc_enter(id, &b);
+        astc_flush_level(l, level);
+        astc_leave(&b);
+    }
+}
+
+// LTW answers glGetIntegerv for the pixel store with a value from an earlier upload: a row length of 208 for a sprite
+// 272 wide.
+struct pixel_store {
+    GLint row_length, skip_rows, skip_pixels, alignment;
+};
+
+static __thread struct pixel_store unpack_store = {0, 0, 0, 4}, pack_store = {0, 0, 0, 4};
+
+static void astc_store_set(GLenum name, GLint value) {
+    switch (name) {
+    case GL_UNPACK_ROW_LENGTH: unpack_store.row_length = value; break;
+    case GL_UNPACK_SKIP_ROWS: unpack_store.skip_rows = value; break;
+    case GL_UNPACK_SKIP_PIXELS: unpack_store.skip_pixels = value; break;
+    case GL_UNPACK_ALIGNMENT: unpack_store.alignment = value; break;
+    case GL_PACK_ROW_LENGTH: pack_store.row_length = value; break;
+    case GL_PACK_SKIP_ROWS: pack_store.skip_rows = value; break;
+    case GL_PACK_SKIP_PIXELS: pack_store.skip_pixels = value; break;
+    case GL_PACK_ALIGNMENT: pack_store.alignment = value; break;
+    default: break;
+    }
+}
+
+static void astc_glPixelStorei(GLenum name, GLint value) {
+    astc_store_set(name, value);
+    real_glPixelStorei(name, value);
+}
+
+static void astc_glPixelStoref(GLenum name, GLfloat value) {
+    astc_store_set(name, (GLint)value);
+    real_glPixelStoref(name, value);
+}
+
+struct astc_source {
+    const uint8_t* src;
+    size_t stride;
+    GLint buffer;
+};
+
+static int astc_source_open(const void* data, GLsizei w, GLsizei h, struct astc_source* s) {
+    const GLint row_length = unpack_store.row_length, skip_rows = unpack_store.skip_rows;
+    const GLint skip_pixels = unpack_store.skip_pixels, alignment = unpack_store.alignment;
+    real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &s->buffer);
+    size_t stride = (size_t)(row_length > 0 ? row_length : w) * 4;
+    if (alignment > 4) stride = (stride + alignment - 1) / alignment * alignment;
+    s->stride = stride;
+    const size_t start = (size_t)skip_rows * stride + (size_t)skip_pixels * 4;
+    if (!s->buffer) {
+        if (!data) return 0;
+        s->src = (const uint8_t*)data + start;
+        return 1;
+    }
+    const size_t length = (size_t)(h - 1) * stride + (size_t)w * 4;
+    s->src = real_glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, (GLintptr)data + (GLintptr)start, (GLsizeiptr)length,
+                                   GL_MAP_READ_BIT);
+    return s->src != NULL;
+}
+
+static void astc_source_close(const struct astc_source* s) {
+    if (s->buffer) real_glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER);
+}
+
+static int astc_candidate(GLint internal, GLenum format, GLenum type, GLsizei w, GLsizei h, const void* data) {
+    return !astc_failed && !data && (internal == GL_RGBA8 || internal == GL_RGBA) && format == GL_RGBA &&
+           type == GL_UNSIGNED_BYTE && w >= ASTC_FROM && h >= 4;
+}
+
+static void* astc_tidy(void* unused);
+
+static void astc_tidy_once(void) {
+    pthread_t tidy;
+    if (!pthread_create(&tidy, NULL, astc_tidy, NULL)) pthread_detach(tidy);
+}
+
+static void astc_glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h, GLint border,
+                              GLenum format, GLenum type, const void* data) {
+    static pthread_once_t tidied = PTHREAD_ONCE_INIT;
+    pthread_once(&tidied, astc_tidy_once);
+    if (target != GL_TEXTURE_2D || level < 0 || level >= MAX_LEVELS) {
+        count_glTexImage2D(target, level, internal, w, h, border, format, type, data);
+        return;
+    }
+    load_own();
+    const GLuint id = bound_2d();
+    pthread_mutex_lock(&astc_lock);
+    struct astc_texture* t = astc_of(id, 0);
+    if (level == 0) {
+        if (t) astc_forget(id);
+        if (id && astc_candidate(internal, format, type, w, h, data) && (t = astc_of(id, 1))) {
+            t->state = ASTC_PENDING, t->internal = internal, t->width = w, t->height = h;
+            t->level[0].w = w, t->level[0].h = h;
+            pthread_mutex_unlock(&astc_lock);
+            return;
+        }
+    } else if (t && t->state == ASTC_PENDING && !data && internal == t->internal && w == level_size(t->width, level) &&
+               h == level_size(t->height, level)) {
+        t->level[level].w = w, t->level[level].h = h;
+        pthread_mutex_unlock(&astc_lock);
+        return;
+    } else if (t && t->state == ASTC_PENDING) {
+        astc_make_plain(id, t);
+    } else if (t && t->state == ASTC_KEPT && internal == t->internal && w == level_size(t->width, level) &&
+               h == level_size(t->height, level) && format == GL_RGBA && type == GL_UNSIGNED_BYTE) {
+        struct astc_level* l = &t->level[level];
+        astc_unstage(l);
+        l->keyed = 0;
+        l->w = w, l->h = h;
+        struct astc_bound b;
+        astc_enter(id, &b);
+        astc_define(id, level, w, h);
+        astc_leave(&b);
+        if (data) {
+            struct astc_source s;
+            if (astc_source_open(data, w, h, &s)) {
+                astc_texels_in(id, t, level, 0, 0, w, h, s.src, s.stride);
+                astc_source_close(&s);
+            }
+        }
+        pthread_mutex_unlock(&astc_lock);
+        return;
+    } else if (t && t->state == ASTC_KEPT) {
+        astc_revert(id, t, "a level of another kind");
+    }
+    pthread_mutex_unlock(&astc_lock);
+    count_glTexImage2D(target, level, internal, w, h, border, format, type, data);
+}
+
+static void astc_sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type,
+                           const void* data, int* done) {
+    *done = 0;
+    struct astc_texture* t = astc_of(id, 0);
+    if (!t || t->state == ASTC_PLAIN || t->state == ASTC_NONE) return;
+    GLint buffer = 0;
+    real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &buffer);
+    const int texels = format == GL_RGBA && type == GL_UNSIGNED_BYTE;
+    if (t->state == ASTC_PENDING) {
+        if (texels && !buffer) astc_keep(id, t);
+        else astc_make_plain(id, t);
+        if (t->state != ASTC_KEPT) return;
+    }
+    if (!texels) {
+        astc_revert(id, t, "an upload of another kind");
+        return;
+    }
+    struct astc_source s;
+    if (!astc_source_open(data, w, h, &s)) return;
+    astc_texels_in(id, t, level, x, y, w, h, s.src, s.stride);
+    astc_source_close(&s);
+    *done = 1;
+}
+
+static void astc_glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format,
+                                 GLenum type, const void* data) {
+    int done = 0;
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        const GLuint id = bound_2d();
+        pthread_mutex_lock(&astc_lock);
+        astc_sub_image(id, level, x, y, w, h, format, type, data, &done);
+        pthread_mutex_unlock(&astc_lock);
+    }
+    if (!done) real_glTexSubImage2D(target, level, x, y, w, h, format, type, data);
+}
+
+static void astc_glTextureSubImage2D(GLuint id, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format,
+                                     GLenum type, const void* data) {
+    load_own();
+    int done = 0;
+    pthread_mutex_lock(&astc_lock);
+    struct astc_texture* t = astc_of(id, 0);
+    if (t && (t->state == ASTC_PENDING || t->state == ASTC_KEPT)) {
+        const GLuint was = bound_2d();
+        if (was != id) real_glBindTexture(GL_TEXTURE_2D, id);
+        astc_sub_image(id, level, x, y, w, h, format, type, data, &done);
+        if (was != id) real_glBindTexture(GL_TEXTURE_2D, was);
+    }
+    pthread_mutex_unlock(&astc_lock);
+    if (!done) real_glTextureSubImage2D(id, level, x, y, w, h, format, type, data);
+}
+
+// How the game makes the atlases' mipmaps: drawn smaller, then copied from the framebuffer into the next level.
+static void astc_glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy, GLint x, GLint y, GLsizei w,
+                                     GLsizei h) {
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        const GLuint id = bound_2d();
+        pthread_mutex_lock(&astc_lock);
+        struct astc_texture* t = astc_of(id, 0);
+        if (t && t->state == ASTC_PENDING) astc_make_plain(id, t);
+        if (t && t->state == ASTC_KEPT && w > 0 && h > 0) {
+            uint8_t* texels = malloc((size_t)w * h * 4);
+            if (texels) {
+                GLint pack = 0;
+                const GLint row_length = pack_store.row_length, skip_rows = pack_store.skip_rows;
+                const GLint skip_pixels = pack_store.skip_pixels, alignment = pack_store.alignment;
+                real_glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+                if (pack) real_glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+                if (row_length) real_glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+                if (skip_rows) real_glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+                if (skip_pixels) real_glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+                if (alignment != 4) real_glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                real_glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+                if (alignment != 4) real_glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+                if (skip_pixels) real_glPixelStorei(GL_PACK_SKIP_PIXELS, skip_pixels);
+                if (skip_rows) real_glPixelStorei(GL_PACK_SKIP_ROWS, skip_rows);
+                if (row_length) real_glPixelStorei(GL_PACK_ROW_LENGTH, row_length);
+                if (pack) real_glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)pack);
+                astc_texels_in(id, t, level, dx, dy, w, h, texels, (size_t)w * 4);
+                free(texels);
+                pthread_mutex_unlock(&astc_lock);
+                return;
+            }
+        }
+        pthread_mutex_unlock(&astc_lock);
+    }
+    real_glCopyTexSubImage2D(target, level, dx, dy, x, y, w, h);
+}
+
+// The game keeps what it reads back as its fast start's cache: decoded blocks would lose detail each start.
+static int astc_read_back(GLuint id, GLint level, GLenum format, GLenum type, void* out) {
+    struct astc_texture* t = astc_of(id, 0);
+    if (!t || level < 0 || level >= MAX_LEVELS) return 0;
+    if (t->state == ASTC_PENDING) astc_make_plain(id, t);
+    if (t->state != ASTC_KEPT) return 0;
+    if (format != GL_RGBA || type != GL_UNSIGNED_BYTE) {
+        astc_revert(id, t, "read back in another format");
+        return 0;
+    }
+    astc_flush(id, t);
+    struct astc_level* l = &t->level[level];
+    if (!l->w) return 0;
+    GLint pack = 0;
+    const GLint row_length = pack_store.row_length, skip_rows = pack_store.skip_rows;
+    const GLint skip_pixels = pack_store.skip_pixels, alignment = pack_store.alignment;
+    real_glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    size_t stride = (size_t)(row_length > 0 ? row_length : l->w) * 4;
+    if (alignment > 4) stride = (stride + alignment - 1) / alignment * alignment;
+    const size_t start = (size_t)skip_rows * stride + (size_t)skip_pixels * 4;
+    const size_t length = (size_t)(l->h - 1) * stride + (size_t)l->w * 4;
+    uint8_t* dst = pack ? real_glMapBufferRange(GL_PIXEL_PACK_BUFFER, (GLintptr)out + (GLintptr)start,
+                                                (GLsizeiptr)length, GL_MAP_WRITE_BIT)
+                        : (uint8_t*)out + start;
+    if (!dst) return 1;
+    const uint8_t* texels = l->staged;
+    uint8_t* decoded = texels ? NULL : astc_texels(l);
+    if (!texels) texels = decoded;
+    for (GLsizei r = 0; texels && r < l->h; r++)
+        memcpy(dst + (size_t)r * stride, texels + (size_t)r * l->w * 4, (size_t)l->w * 4);
+    free(decoded);
+    if (pack) real_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    astc_settle(l);
+    return 1;
+}
+
+static void astc_glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void* out) {
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        const GLuint id = bound_2d();
+        pthread_mutex_lock(&astc_lock);
+        const int done = astc_read_back(id, level, format, type, out);
+        pthread_mutex_unlock(&astc_lock);
+        if (done) return;
+    }
+    real_glGetTexImage(target, level, format, type, out);
+}
+
+static void astc_glGetTextureImage(GLuint id, GLint level, GLenum format, GLenum type, GLsizei size, void* out) {
+    load_own();
+    pthread_mutex_lock(&astc_lock);
+    struct astc_texture* t = astc_of(id, 0);
+    int done = 0;
+    if (t && (t->state == ASTC_PENDING || t->state == ASTC_KEPT)) {
+        const GLuint was = bound_2d();
+        if (was != id) real_glBindTexture(GL_TEXTURE_2D, id);
+        done = astc_read_back(id, level, format, type, out);
+        if (was != id) real_glBindTexture(GL_TEXTURE_2D, was);
+    }
+    pthread_mutex_unlock(&astc_lock);
+    if (!done) real_glGetTextureImage(id, level, format, type, size, out);
+}
+
+// Drivers can't draw into ASTC or make its mipmaps.
+static void astc_plain_for(GLuint id, const char* why) {
+    if (!id) return;
+    load_own();
+    pthread_mutex_lock(&astc_lock);
+    struct astc_texture* t = astc_of(id, 0);
+    if (t && t->state == ASTC_PENDING) astc_make_plain(id, t);
+    else if (t && t->state == ASTC_KEPT) astc_revert(id, t, why);
+    pthread_mutex_unlock(&astc_lock);
+}
+
+static void astc_glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum tt, GLuint id, GLint level) {
+    astc_plain_for(id, "drawn into");
+    real_glFramebufferTexture2D(target, attachment, tt, id, level);
+}
+
+static void astc_glFramebufferTexture(GLenum target, GLenum attachment, GLuint id, GLint level) {
+    astc_plain_for(id, "drawn into");
+    real_glFramebufferTexture(target, attachment, id, level);
+}
+
+static void astc_glNamedFramebufferTexture(GLuint fb, GLenum attachment, GLuint id, GLint level) {
+    astc_plain_for(id, "drawn into");
+    real_glNamedFramebufferTexture(fb, attachment, id, level);
+}
+
+static void astc_glGenerateMipmap(GLenum target) {
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        astc_plain_for(bound_2d(), "mipmaps made by the driver");
+    }
+    count_glGenerateMipmap(target);
+}
+
+static void astc_glGenerateTextureMipmap(GLuint id) {
+    astc_plain_for(id, "mipmaps made by the driver");
+    count_glGenerateTextureMipmap(id);
+}
+
+static void astc_glCopyImageSubData(GLuint src, GLenum src_target, GLint src_level, GLint sx, GLint sy, GLint sz,
+                                    GLuint dst, GLenum dst_target, GLint dst_level, GLint dx, GLint dy, GLint dz,
+                                    GLsizei width, GLsizei height, GLsizei depth) {
+    astc_plain_for(src, "copied");
+    astc_plain_for(dst, "copied into");
+    real_glCopyImageSubData(src, src_target, src_level, sx, sy, sz, dst, dst_target, dst_level, dx, dy, dz, width,
+                            height, depth);
+}
+
+static void astc_respecified(GLuint id) {
+    pthread_mutex_lock(&astc_lock);
+    if (astc_of(id, 0)) astc_forget(id);
+    pthread_mutex_unlock(&astc_lock);
+}
+
+static void astc_glTexStorage2D(GLenum target, GLsizei levels, GLenum format, GLsizei w, GLsizei h) {
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        astc_respecified(bound_2d());
+    }
+    count_glTexStorage2D(target, levels, format, w, h);
+}
+
+static void astc_glTextureStorage2D(GLuint id, GLsizei levels, GLenum format, GLsizei w, GLsizei h) {
+    astc_respecified(id);
+    count_glTextureStorage2D(id, levels, format, w, h);
+}
+
+static void astc_glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w, GLsizei h, GLint border,
+                                        GLsizei size, const void* data) {
+    if (target == GL_TEXTURE_2D && level == 0) {
+        load_own();
+        astc_respecified(bound_2d());
+    } else if (target == GL_TEXTURE_2D) {
+        load_own();
+        astc_plain_for(bound_2d(), "a compressed level");
+    }
+    count_glCompressedTexImage2D(target, level, format, w, h, border, size, data);
+}
+
+static void astc_glDeleteTextures(GLsizei count, const GLuint* list) {
+    pthread_mutex_lock(&astc_lock);
+    for (GLsizei i = 0; list && i < count; i++) astc_forget(list[i]);
+    pthread_mutex_unlock(&astc_lock);
+    count_glDeleteTextures(count, list);
+}
+
+static int astc_parameter(GLuint id, GLint level, GLenum name, GLint* out) {
+    pthread_mutex_lock(&astc_lock);
+    const struct astc_texture* t = astc_of(id, 0);
+    int known = t && (t->state == ASTC_PENDING || t->state == ASTC_KEPT) && level >= 0 && level < MAX_LEVELS;
+    if (known) {
+        const struct astc_level* l = &t->level[level];
+        switch (name) {
+        case GL_TEXTURE_WIDTH: *out = l->w; break;
+        case GL_TEXTURE_HEIGHT: *out = l->h; break;
+        case GL_TEXTURE_DEPTH: *out = l->w ? 1 : 0; break;
+        case GL_TEXTURE_INTERNAL_FORMAT: *out = l->w ? t->internal : GL_RGBA; break;
+        case GL_TEXTURE_COMPRESSED: *out = 0; break;
+        case GL_TEXTURE_RED_SIZE: case GL_TEXTURE_GREEN_SIZE: case GL_TEXTURE_BLUE_SIZE: case GL_TEXTURE_ALPHA_SIZE:
+            *out = l->w ? 8 : 0;
+            break;
+        default: known = 0;
+        }
+    }
+    pthread_mutex_unlock(&astc_lock);
+    return known;
+}
+
+static void astc_glGetTexLevelParameteriv(GLenum target, GLint level, GLenum name, GLint* out) {
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        if (astc_parameter(bound_2d(), level, name, out)) return;
+    }
+    real_glGetTexLevelParameteriv(target, level, name, out);
+}
+
+static void astc_glGetTexLevelParameterfv(GLenum target, GLint level, GLenum name, GLfloat* out) {
+    GLint value;
+    if (target == GL_TEXTURE_2D) {
+        load_own();
+        if (astc_parameter(bound_2d(), level, name, &value)) {
+            *out = (GLfloat)value;
+            return;
+        }
+    }
+    real_glGetTexLevelParameterfv(target, level, name, out);
+}
+
+static void astc_glGetTextureLevelParameteriv(GLuint id, GLint level, GLenum name, GLint* out) {
+    if (astc_parameter(id, level, name, out)) return;
+    real_glGetTextureLevelParameteriv(id, level, name, out);
+}
+
+static void astc_glGetTextureLevelParameterfv(GLuint id, GLint level, GLenum name, GLfloat* out) {
+    GLint value;
+    if (astc_parameter(id, level, name, &value)) {
+        *out = (GLfloat)value;
+        return;
+    }
+    real_glGetTextureLevelParameterfv(id, level, name, out);
+}
+
+static void astc_before_draw(void) {
+    if (!astc_staged && !astc_report_due) return;
+    pthread_mutex_lock(&astc_lock);
+    const double t_now = now();
+    if (astc_staged) {
+        for (int u = 0; u < MAX_UNITS; u++) {
+            struct astc_texture* t = bound_units[u] ? astc_of(bound_units[u], 0) : NULL;
+            if (t && t->state == ASTC_KEPT) astc_flush(bound_units[u], t);
+        }
+    }
+    if (astc_staged && t_now - astc_last_scan > 1) {
+        astc_last_scan = t_now;
+        for (size_t id = 0; id < astc_room && astc_staged; id++) {
+            struct astc_texture* t = astc_textures[id];
+            if (!t || t->state != ASTC_KEPT) continue;
+            for (int i = 0; i < MAX_LEVELS; i++) {
+                struct astc_level* l = &t->level[i];
+                if (l->staged && !l->dirty_count && t_now - l->last_upload > ASTC_SETTLE) astc_settle(l);
+            }
+        }
+    }
+    if (astc_report_due && !astc_staged && t_now - astc_last_work > 3) {
+        astc_report_due = 0;
+        say_layer("ASTC: %ld levels from the cache, %ld encoded (%.0f Mpixels in %.1f s, %s); %.0f MB of texels looked up "
+            "in %.2f s", astc_hits, astc_made, astc_px / 1e6, astc_encode_seconds, astc_effort, astc_hashed / 1e6,
+            astc_hash_seconds);
+    }
+    pthread_mutex_unlock(&astc_lock);
+}
+
+struct astc_entry {
+    char name[256];
+    off_t size;
+    time_t used;
+};
+
+static int astc_older(const void* a, const void* b) {
+    const time_t x = ((const struct astc_entry*)a)->used, y = ((const struct astc_entry*)b)->used;
+    return x < y ? -1 : x > y;
+}
+
+static void* astc_tidy(void* unused) {
+    (void)unused;
+    const char* keep = getenv("POCKETFOUNDRY_LOW_ASTC_KEEP");
+    const off_t room = (off_t)(keep && atol(keep) > 0 ? atol(keep) : 2048) << 20;
+    DIR* dir = opendir(astc_dir);
+    if (!dir) return NULL;
+    struct astc_entry* entries = NULL;
+    size_t count = 0, entry_room = 0;
+    off_t total = 0;
+    const time_t started = time(NULL);
+    for (struct dirent* e; (e = readdir(dir));) {
+        char path[PATH_MAX];
+        struct stat st;
+        snprintf(path, sizeof path, "%s/%s", astc_dir, e->d_name);
+        if (e->d_name[0] == '.' || stat(path, &st) || !S_ISREG(st.st_mode)) continue;
+        if (!strncmp(e->d_name, "tmp-", 4)) {
+            if (started - st.st_mtime > 3600) unlink(path);
+            continue;
+        }
+        if (count == entry_room) {
+            entry_room = entry_room ? entry_room * 2 : 64;
+            struct astc_entry* grown = realloc(entries, entry_room * sizeof *entries);
+            if (!grown) break;
+            entries = grown;
+        }
+        snprintf(entries[count].name, sizeof entries[count].name, "%s", e->d_name);
+        entries[count].size = st.st_size, entries[count].used = st.st_mtime;
+        total += st.st_size;
+        count++;
+    }
+    closedir(dir);
+    qsort(entries, count, sizeof *entries, astc_older);
+    for (size_t i = 0; i < count && total > room; i++) {
+        char path[PATH_MAX];
+        snprintf(path, sizeof path, "%s/%s", astc_dir, entries[i].name);
+        if (!unlink(path)) total -= entries[i].size;
+    }
+    free(entries);
+    return NULL;
+}
+
+static void astc_start(const char* dir) {
+    if (!dir || !*dir) return;
+    if (mkdir(dir, 0700) && errno != EEXIST) {
+        say_layer("ASTC: no cache folder %s (%s)", dir, strerror(errno));
+        return;
+    }
+    astc_dir = strdup(dir);
+    const char* effort = getenv("POCKETFOUNDRY_LOW_ASTC_EFFORT");
+    if (effort && *effort && low_astc_set_effort(effort)) astc_effort = effort;
+    else low_astc_set_effort(astc_effort);
+    astc_on = 1;
+    say_layer("ASTC: atlases from %d wide kept as ASTC 4x4 (%s), cached in %s", ASTC_FROM, astc_effort, astc_dir);
+}
+
 #define DRAW(name, params, args) \
     static __typeof__(name) hook_##name; \
     static void hook_##name params { \
         before_draw(); \
+        if (astc_on) astc_before_draw(); \
         real_##name args; \
     }
 DRAWS(DRAW)
@@ -1392,6 +2444,10 @@ struct hook {
 #define COUNT_ENTRY(name) {#name, (void*)count_##name, (void**)&real_##name},
 static struct hook halving_hooks[] = {HOOKS(ENTRY) HALVED(ENTRY) DRAWS(DRAW_ENTRY)};
 static struct hook counting_hooks[] = {HALVED(COUNT_ENTRY) COUNTS(COUNT_ENTRY)};
+#define ASTC_ENTRY(name) {#name, (void*)astc_##name, (void**)&real_##name},
+static struct hook astc_hooks[] = {ASTC_HOOKED(ASTC_ENTRY) ASTC_SHARED(ASTC_ENTRY) ENTRY(glActiveTexture)
+                                   ENTRY(glBindTexture) ENTRY(glBindTextureUnit) ENTRY(glBindTextures)
+                                   DRAWS(DRAW_ENTRY)};
 
 static struct hook* hook_named(struct hook* hooks, size_t count, const char* name) {
     for (size_t i = 0; i < count; i++)
@@ -1446,6 +2502,7 @@ static struct hook version_hooks[] = {{"glGetString", (void*)hook_glGetString, (
 static void* lookup(const char* name) {
     if (!name) return NULL;
     struct hook* hook = hook_named(version_hooks, sizeof version_hooks / sizeof *version_hooks, name);
+    if (!hook && astc_on) hook = hook_named(astc_hooks, sizeof astc_hooks / sizeof *astc_hooks, name);
     if (!hook && halving) hook = hook_named(halving_hooks, sizeof halving_hooks / sizeof *halving_hooks, name);
     if (!hook) hook = hook_named(counting_hooks, sizeof counting_hooks / sizeof *counting_hooks, name);
     if (!hook) return real_gl(name);

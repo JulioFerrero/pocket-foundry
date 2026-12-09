@@ -44,6 +44,8 @@ class Paths(val files: File, nativeLibs: File) {
     val frameRate = File(tmp, "pocketfoundry-frame-rate")
     val frames = File(tmp, "pocketfoundry-frames")
     val gpuMemory = File(tmp, "pocketfoundry-gpu-memory")
+    /** In Android's cache folder, which it may empty when storage runs low: the layer makes the blocks again. */
+    val astcCache = File(files.parentFile, "cache/astc")
 
     val game = File(files, "game")
     val gameBinary = File(game, "bin/arm64/factorio")

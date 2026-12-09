@@ -158,6 +158,7 @@ class DriverDetails(private val launcher: LauncherActivity) {
         when (Drivers.compression(paths, id, check?.gpuCompresses)) {
             Drivers.Compression.CPU -> fact("Textures", "Compressed by the CPU")
             Drivers.Compression.NONE -> fact("Textures", "Not compressed")
+            Drivers.Compression.ASTC -> fact("Textures", "ASTC, made from the game's own sprites")
             Drivers.Compression.GPU -> {}
         }
         val offered = driver.entry?.settings.orEmpty()

@@ -167,7 +167,7 @@ object Drivers {
         }
     }
 
-    enum class Compression { GPU, CPU, NONE }
+    enum class Compression { GPU, CPU, NONE, ASTC }
 
     /**
      * Factorio's GPU compressor copies its blocks in from integer textures: PanVK's BC stand-in skipped those copies,
@@ -175,12 +175,14 @@ object Drivers {
      */
     fun compression(paths: Paths, id: String, gpuCompression: Boolean?,
                     environment: Map<String, String> = emptyMap()) = when {
-        // The GPU compressor crashed a Redmi 12's Mali-G52 (no BC) through MobileGlues. MobileGlues keeps BC as ASTC
-        // (from its 2.3.0), or unpacks it where it can't. MG_BC_DECODE in Options acts as a GPU without BC: with ASTC
-        // (astc), or unpacking all (1).
+        // The GPU compressor crashed a Redmi 12's Mali-G52 (no BC) through MobileGlues. Without BC the layer makes ASTC
+        // from the game's own sprites: BC made into ASTC (MobileGlues from its 2.3.0) is BC's loss and ASTC's together.
+        // MobileGlues unpacks BC where there's no ASTC either. MG_BC_DECODE in Options acts as a GPU without BC: with
+        // ASTC (astc), or unpacking all (1).
         Route.of(paths, id).gles -> when {
             environment["MG_BC_DECODE"] == "1" -> Compression.NONE
             "BC" in Gpu.textureFormats && environment["MG_BC_DECODE"] != "astc" -> Compression.GPU
+            "ASTC" in Gpu.textureFormats -> Compression.ASTC
             else -> Compression.CPU
         }
         gpuCompression == false -> Compression.CPU
