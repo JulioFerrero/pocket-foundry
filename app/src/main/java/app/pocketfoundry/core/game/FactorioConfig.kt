@@ -10,6 +10,7 @@ import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
+import java.io.File
 
 object FactorioConfig {
     /** Without its version header Factorio calls the file invalid and offers a reset. */
@@ -35,9 +36,11 @@ object FactorioConfig {
         val prefs = Settings.prefs(context)
         val low = settings.spriteQuality == SpriteQuality.LOW
         val atlasCache = settings.fastStart && applied.keepsCache
-        keepAtlasCache(prefs, paths, cacheMaker(DriverCheck.cacheMaker(context, driver), low), atlasCache)
         val compression =
             compression(Drivers.compression(paths, driver, applied.gpuCompression, applied.environment), low)
+        val astc = compression == Compression.ASTC
+        keepAtlasCache(prefs, paths, cacheMaker(DriverCheck.cacheMaker(context, driver), low, astc),
+                       atlasCache && !blocksGone(paths.atlasCacheNames, paths.astcCache))
         val light = settings.lightGraphics
         val uncompressed = compression == Compression.NONE || compression == Compression.ASTC
         val old = if (paths.config.exists()) paths.config.readText() else ""
@@ -69,8 +72,16 @@ object FactorioConfig {
         prefs.edit { putString(ATLAS_CACHE_MAKER, maker.takeIf { kept }) }
     }
 
-    /** Fast start's cache holds the atlases as the game reads them back, which Low sprites' layer doubles from half. */
-    internal fun cacheMaker(maker: String, low: Boolean) = if (low) "$maker · low sprites" else maker
+    /**
+     * Fast start's cache holds the atlases as the game reads them back, which Low sprites' layer doubles from half, and
+     * the ASTC layer answers with the names of its blocks.
+     */
+    internal fun cacheMaker(maker: String, low: Boolean, astc: Boolean = false) =
+        maker + (if (low) " · low sprites" else "") + (if (astc) " · ASTC" else "")
+
+    /** Android may empty its cache folder, which holds the blocks fast start's cache has only the names of. */
+    internal fun blocksGone(names: File, blocks: File) =
+        names.exists() && names.readLines().any { it.isNotBlank() && !File(blocks, it).exists() }
 
     /**
      * The game's GPU compressor writes into the atlases itself, past Low sprites' layer. The layer doesn't halve what

@@ -17,6 +17,7 @@ internal object GameEnvironment {
     internal const val LOW_HALF = "POCKETFOUNDRY_LOW_HALF"
     internal const val GPU_MEMORY = "POCKETFOUNDRY_GPU_MEMORY"
     internal const val LOW_ASTC = "POCKETFOUNDRY_LOW_ASTC"
+    internal const val LOW_ASTC_PINS = "POCKETFOUNDRY_LOW_ASTC_PINS"
     private const val SDL_GL = "SDL_OPENGL_LIBRARY"
     private const val SDL_EGL = "SDL_EGL_LIBRARY"
 
@@ -51,7 +52,8 @@ internal object GameEnvironment {
             SDL_GL to paths.glLayer.path,
             SDL_EGL to paths.glLayer.path) +
             listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null,
-                          if (astc) LOW_ASTC to paths.astcCache.path else null)
+                          if (astc) LOW_ASTC to paths.astcCache.path else null,
+                          if (astc) LOW_ASTC_PINS to paths.atlasCacheNames.path else null)
     }
 
     private fun performanceHints(context: Context, paths: Paths): Map<String, String> {

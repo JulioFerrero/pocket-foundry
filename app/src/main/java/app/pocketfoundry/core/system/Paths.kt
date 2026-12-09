@@ -59,6 +59,7 @@ class Paths(val files: File, nativeLibs: File) {
     val gameData = File(files, "factorio")
     val config = File(gameData, "config/config.ini")
     val atlasCache = File(gameData, "atlas-cache.dat")
+    val atlasCacheNames = File(gameData, "atlas-cache.dat.astc")
     val saves = File(gameData, "saves")
     val mods = File(gameData, "mods")
 

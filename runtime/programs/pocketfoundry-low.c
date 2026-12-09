@@ -1428,13 +1428,14 @@ struct astc_texture {
 };
 
 static const char* astc_dir;
+static const char* astc_pins_path;
 static const char* astc_effort = "fastest";
 static int astc_failed;
 static pthread_mutex_t astc_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct astc_texture** astc_textures;
 static size_t astc_room;
 static int astc_staged;
-static long astc_hits, astc_made, astc_temp_count;
+static long astc_hits, astc_made, astc_temp_count, astc_by_name, astc_named;
 static double astc_encode_seconds, astc_hash_seconds, astc_px, astc_hashed;
 static int astc_report_due;
 static double astc_last_work, astc_last_scan;
@@ -1570,9 +1571,24 @@ static void astc_hash(const uint8_t* src, size_t stride, GLsizei w, GLsizei h, u
     key[1] = mix64((a ^ rotl64(c, 29)) + p1 * (b ^ rotl64(d, 37)) + mix64(size));
 }
 
+#define ASTC_NAME 128
+
+static void astc_name(char* name, size_t room, const struct astc_level* l) {
+    snprintf(name, room, "%016llx%016llx-%dx%d-%s.astc", (unsigned long long)l->key[0], (unsigned long long)l->key[1],
+             l->w, l->h, astc_effort);
+}
+
 static void astc_path(char* path, size_t room, const struct astc_level* l) {
-    snprintf(path, room, "%s/%016llx%016llx-%dx%d-%s.astc", astc_dir, (unsigned long long)l->key[0],
-             (unsigned long long)l->key[1], l->w, l->h, astc_effort);
+    char name[ASTC_NAME];
+    astc_name(name, sizeof name, l);
+    snprintf(path, room, "%s/%s", astc_dir, name);
+}
+
+static int astc_have(const struct astc_level* l) {
+    char path[PATH_MAX];
+    astc_path(path, sizeof path, l);
+    struct stat st;
+    return !stat(path, &st) && (size_t)st.st_size == astc_size(l->w, l->h);
 }
 
 static uint8_t* astc_cached(const struct astc_level* l, size_t* size) {
@@ -1634,6 +1650,60 @@ static uint8_t* astc_map(size_t size, char** keep_path) {
 static void astc_clear(uint8_t* out, size_t size) {
     static const uint32_t empty[4] = {0xfffffdfcu, 0xffffffffu, 0, 0};
     for (size_t i = 0; i + 16 <= size; i += 16) memcpy(out + i, empty, 16);
+}
+
+// The game's fast start keeps only the names of the blocks, which are in Android's cache folder, and Android may empty
+// it: the app has the game make its fast start again when one is gone.
+static char (*astc_pins)[ASTC_NAME];
+static size_t astc_pin_count, astc_pin_room;
+
+static int astc_pin(const struct astc_level* l) {
+    if (!astc_pins_path) return 0;
+    char name[ASTC_NAME];
+    astc_name(name, sizeof name, l);
+    for (size_t i = 0; i < astc_pin_count; i++)
+        if (!strcmp(astc_pins[i], name)) return 1;
+    if (astc_pin_count == astc_pin_room) {
+        const size_t room = astc_pin_room ? astc_pin_room * 2 : 32;
+        char (*grown)[ASTC_NAME] = realloc(astc_pins, room * sizeof *astc_pins);
+        if (!grown) return 0;
+        astc_pins = grown, astc_pin_room = room;
+    }
+    memcpy(astc_pins[astc_pin_count++], name, sizeof name);
+    char temp[PATH_MAX];
+    snprintf(temp, sizeof temp, "%s.tmp", astc_pins_path);
+    FILE* f = fopen(temp, "we");
+    if (!f) return 0;
+    for (size_t i = 0; i < astc_pin_count; i++) fprintf(f, "%s\n", astc_pins[i]);
+    if (fclose(f) || rename(temp, astc_pins_path)) {
+        unlink(temp);
+        return 0;
+    }
+    return 1;
+}
+
+struct astc_mark {
+    char magic[16];
+    uint64_t key[2];
+    uint32_t w, h;
+    uint64_t check;
+};
+
+static const char astc_magic[16] = "PocketFoundryA4";
+
+static uint64_t astc_mark_check(const uint64_t key[2], uint32_t w, uint32_t h) {
+    return mix64(key[0] ^ rotl64(key[1], 23) ^ ((uint64_t)w << 32 | h) ^ 0x5bd1e9955bd1e995ULL);
+}
+
+static int astc_marked(const uint8_t* src, const struct astc_level* l, uint64_t key[2]) {
+    struct astc_mark m;
+    if ((size_t)l->w * 4 < sizeof m) return 0;
+    memcpy(&m, src, sizeof m);
+    if (memcmp(m.magic, astc_magic, sizeof m.magic) || m.w != (uint32_t)l->w || m.h != (uint32_t)l->h ||
+        m.check != astc_mark_check(m.key, m.w, m.h))
+        return 0;
+    key[0] = m.key[0], key[1] = m.key[1];
+    return 1;
 }
 
 static void astc_unstage(struct astc_level* l) {
@@ -1835,17 +1905,47 @@ static void astc_flush(GLuint id, struct astc_texture* t) {
     if (entered) astc_leave(&b);
 }
 
-static void astc_settle(struct astc_level* l) {
-    if (!l->staged || l->dirty_count) return;
+static int astc_settle(struct astc_level* l, int keep) {
+    if (!l->staged || l->dirty_count) return 0;
     astc_hash(l->staged, (size_t)l->w * 4, l->w, l->h, l->key);
     char path[PATH_MAX];
     astc_path(path, sizeof path, l);
-    if (l->blocks_path && !rename(l->blocks_path, path)) {
+    const int kept = l->blocks_path && !rename(l->blocks_path, path);
+    if (kept) {
         free(l->blocks_path);
         l->blocks_path = NULL;
+    } else if (keep) {
+        return 0;
     }
     astc_unstage(l);
     l->keyed = 1;
+    return kept;
+}
+
+static void astc_from_name(struct astc_level* l, int level, const uint64_t key[2]) {
+    l->key[0] = key[0], l->key[1] = key[1];
+    l->keyed = 1;
+    size_t size = 0;
+    uint8_t* cached = astc_cached(l, &size);
+    if (cached) {
+        astc_upload(level, 0, l->w, l->h, cached);
+        munmap(cached, size);
+        astc_hits++;
+        astc_by_name++;
+    } else {
+        size = astc_size(l->w, l->h);
+        uint8_t* empty = malloc(size);
+        if (empty) {
+            astc_clear(empty, size);
+            astc_upload(level, 0, l->w, l->h, empty);
+            free(empty);
+        }
+        say_layer("ASTC: the blocks of an atlas (%dx%d) the fast start names are gone: the app has the next start make "
+                  "the fast start again", l->w, l->h);
+    }
+    astc_pin(l);
+    astc_report_due = 1;
+    astc_last_work = now();
 }
 
 static void astc_whole(struct astc_level* l, int level, const uint8_t* src, size_t stride) {
@@ -1884,6 +1984,14 @@ static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint
     }
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > l->w || y + h > l->h) return;
     struct astc_bound b;
+    uint64_t key[2];
+    if (!x && !y && w == l->w && h == l->h && astc_marked(src, l, key)) {
+        astc_unstage(l);
+        astc_enter(id, &b);
+        astc_from_name(l, level, key);
+        astc_leave(&b);
+        return;
+    }
     if (!x && !y && w == l->w && h == l->h && !l->staged) {
         astc_enter(id, &b);
         astc_whole(l, level, src, stride);
@@ -2123,7 +2231,8 @@ static void astc_glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint
     real_glCopyTexSubImage2D(target, level, dx, dy, x, y, w, h);
 }
 
-// The game keeps what it reads back as its fast start's cache: decoded blocks would lose detail each start.
+// The game keeps what it reads back as its fast start's cache: the texels took 679 MB with High sprites, and decoded
+// blocks would lose detail each start.
 static int astc_read_back(GLuint id, GLint level, GLenum format, GLenum type, void* out) {
     struct astc_texture* t = astc_of(id, 0);
     if (!t || level < 0 || level >= MAX_LEVELS) return 0;
@@ -2148,14 +2257,27 @@ static int astc_read_back(GLuint id, GLint level, GLenum format, GLenum type, vo
                                                 (GLsizeiptr)length, GL_MAP_WRITE_BIT)
                         : (uint8_t*)out + start;
     if (!dst) return 1;
-    const uint8_t* texels = l->staged;
-    uint8_t* decoded = texels ? NULL : astc_texels(l);
-    if (!texels) texels = decoded;
-    for (GLsizei r = 0; texels && r < l->h; r++)
-        memcpy(dst + (size_t)r * stride, texels + (size_t)r * l->w * 4, (size_t)l->w * 4);
-    free(decoded);
+    if (astc_pins_path) astc_settle(l, 1);
+    if (astc_pins_path && !l->staged && l->keyed && astc_have(l) && astc_pin(l)) {
+        struct astc_mark m;
+        memcpy(m.magic, astc_magic, sizeof m.magic);
+        m.key[0] = l->key[0], m.key[1] = l->key[1];
+        m.w = (uint32_t)l->w, m.h = (uint32_t)l->h;
+        m.check = astc_mark_check(m.key, m.w, m.h);
+        for (GLsizei r = 0; r < l->h; r++) memset(dst + (size_t)r * stride, 0, (size_t)l->w * 4);
+        memcpy(dst, &m, sizeof m);
+        astc_named++;
+        astc_report_due = 1;
+    } else {
+        const uint8_t* texels = l->staged;
+        uint8_t* decoded = texels ? NULL : astc_texels(l);
+        if (!texels) texels = decoded;
+        for (GLsizei r = 0; texels && r < l->h; r++)
+            memcpy(dst + (size_t)r * stride, texels + (size_t)r * l->w * 4, (size_t)l->w * 4);
+        free(decoded);
+        astc_settle(l, 0);
+    }
     if (pack) real_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-    astc_settle(l);
     return 1;
 }
 
@@ -2345,15 +2467,16 @@ static void astc_before_draw(void) {
             if (!t || t->state != ASTC_KEPT) continue;
             for (int i = 0; i < MAX_LEVELS; i++) {
                 struct astc_level* l = &t->level[i];
-                if (l->staged && !l->dirty_count && t_now - l->last_upload > ASTC_SETTLE) astc_settle(l);
+                if (l->staged && !l->dirty_count && t_now - l->last_upload > ASTC_SETTLE) astc_settle(l, 0);
             }
         }
     }
     if (astc_report_due && !astc_staged && t_now - astc_last_work > 3) {
         astc_report_due = 0;
-        say_layer("ASTC: %ld levels from the cache, %ld encoded (%.0f Mpixels in %.1f s, %s); %.0f MB of texels looked up "
-            "in %.2f s", astc_hits, astc_made, astc_px / 1e6, astc_encode_seconds, astc_effort, astc_hashed / 1e6,
-            astc_hash_seconds);
+        say_layer("ASTC: %ld levels from the cache (%ld by the name the fast start kept), %ld encoded (%.0f Mpixels in %.1f "
+            "s, %s); %.0f MB of texels looked up in %.2f s; %ld levels named in the fast start", astc_hits, astc_by_name,
+            astc_made, astc_px / 1e6, astc_encode_seconds, astc_effort, astc_hashed / 1e6, astc_hash_seconds,
+            astc_named);
     }
     pthread_mutex_unlock(&astc_lock);
 }
@@ -2373,8 +2496,20 @@ static void* astc_tidy(void* unused) {
     (void)unused;
     const char* keep = getenv("POCKETFOUNDRY_LOW_ASTC_KEEP");
     const off_t room = (off_t)(keep && atol(keep) > 0 ? atol(keep) : 2048) << 20;
+    char* pinned = NULL;
+    size_t pinned_size = 0;
+    FILE* pins = astc_pins_path ? fopen(astc_pins_path, "re") : NULL;
+    if (pins) {
+        FILE* text = open_memstream(&pinned, &pinned_size);
+        for (int c; text && (c = fgetc(pins)) != EOF;) fputc(c, text);
+        if (text) fclose(text);
+        fclose(pins);
+    }
     DIR* dir = opendir(astc_dir);
-    if (!dir) return NULL;
+    if (!dir) {
+        free(pinned);
+        return NULL;
+    }
     struct astc_entry* entries = NULL;
     size_t count = 0, entry_room = 0;
     off_t total = 0;
@@ -2388,6 +2523,10 @@ static void* astc_tidy(void* unused) {
             if (started - st.st_mtime > 3600) unlink(path);
             continue;
         }
+        const size_t length = strlen(e->d_name);
+        if (length < 5 || strcmp(e->d_name + length - 5, ".astc")) continue;
+        total += st.st_size;
+        if (pinned && strstr(pinned, e->d_name)) continue;
         if (count == entry_room) {
             entry_room = entry_room ? entry_room * 2 : 64;
             struct astc_entry* grown = realloc(entries, entry_room * sizeof *entries);
@@ -2396,7 +2535,6 @@ static void* astc_tidy(void* unused) {
         }
         snprintf(entries[count].name, sizeof entries[count].name, "%s", e->d_name);
         entries[count].size = st.st_size, entries[count].used = st.st_mtime;
-        total += st.st_size;
         count++;
     }
     closedir(dir);
@@ -2407,6 +2545,7 @@ static void* astc_tidy(void* unused) {
         if (!unlink(path)) total -= entries[i].size;
     }
     free(entries);
+    free(pinned);
     return NULL;
 }
 
@@ -2417,6 +2556,8 @@ static void astc_start(const char* dir) {
         return;
     }
     astc_dir = strdup(dir);
+    const char* pins = getenv("POCKETFOUNDRY_LOW_ASTC_PINS");
+    astc_pins_path = pins && *pins ? strdup(pins) : NULL;
     const char* effort = getenv("POCKETFOUNDRY_LOW_ASTC_EFFORT");
     if (effort && *effort && low_astc_set_effort(effort)) astc_effort = effort;
     else low_astc_set_effort(astc_effort);

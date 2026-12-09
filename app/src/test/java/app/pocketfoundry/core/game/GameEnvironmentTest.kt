@@ -37,6 +37,7 @@ class GameEnvironmentTest {
     @Test fun `ASTC gives the layer a folder for its blocks`() {
         val over = GameEnvironment.layer(mobileGlues, paths, Route.MOBILEGLUES, low = false, astc = true)
         assertEquals("/cache/astc", over[GameEnvironment.LOW_ASTC])
+        assertEquals("/files/factorio/atlas-cache.dat.astc", over[GameEnvironment.LOW_ASTC_PINS])
         assertEquals(layer, over["SDL_OPENGL_LIBRARY"])
         assertNull(GameEnvironment.layer(mobileGlues, paths, Route.MOBILEGLUES, low = false)[GameEnvironment.LOW_ASTC])
     }

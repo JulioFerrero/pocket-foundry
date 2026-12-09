@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class FactorioConfigTest {
     private fun update(ini: String, keyboard: Boolean = false, compression: Compression = Compression.GPU,
@@ -101,6 +102,26 @@ class FactorioConfigTest {
     @Test fun `a cache made with Low has its own maker`() {
         assertEquals("mobileglues · 2.3.0 · low sprites", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = true))
         assertEquals("mobileglues · 2.3.0", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = false))
+    }
+
+    @Test fun `a cache made with the layer's ASTC has its own maker`() {
+        assertEquals("mobileglues · 2.3.0 · ASTC", FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = false, astc = true))
+    }
+
+    @Test fun `fast start's cache goes when a block it names is gone`() {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val names = File(folder, "atlas-cache.dat.astc")
+            val blocks = File(folder, "astc").apply { mkdirs() }
+            assertFalse(FactorioConfig.blocksGone(names, blocks))
+            File(blocks, "a-8192x8192-fastest.astc").writeText("")
+            names.writeText("a-8192x8192-fastest.astc\n")
+            assertFalse(FactorioConfig.blocksGone(names, blocks))
+            names.writeText("a-8192x8192-fastest.astc\nb-4096x2048-fastest.astc\n")
+            assertTrue(FactorioConfig.blocksGone(names, blocks))
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test fun `the player's other settings and the version header stay`() {
