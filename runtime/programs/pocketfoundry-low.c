@@ -1402,6 +1402,7 @@ static void before_draw(void) {
 #define GL_COMPRESSED_RGBA_ASTC_4x4_KHR 0x93B0
 #endif
 #define ASTC_FROM 4096
+#define ASTC_SPRITE 4096
 #define ASTC_STRIP 16
 #define ASTC_SETTLE 60.0
 
@@ -1420,8 +1421,10 @@ struct astc_level {
     uint64_t key[2];
 };
 
+// Uncompressed, sprites too big for the atlases come in a texture each, made empty and filled by one upload: 420 MB
+// of RGBA with High sprites. Those of less than 64x64 add up to 5 MB.
 struct astc_texture {
-    int state;
+    int state, sprite;
     GLint internal;
     GLsizei width, height;
     struct astc_level level[MAX_LEVELS];
@@ -1435,7 +1438,8 @@ static pthread_mutex_t astc_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct astc_texture** astc_textures;
 static size_t astc_room;
 static int astc_staged;
-static long astc_hits, astc_made, astc_temp_count, astc_by_name, astc_named;
+static long astc_hits, astc_made, astc_temp_count, astc_by_name, astc_named, astc_sprites;
+static int astc_works;
 static double astc_encode_seconds, astc_hash_seconds, astc_px, astc_hashed;
 static int astc_report_due;
 static double astc_last_work, astc_last_scan;
@@ -1779,6 +1783,10 @@ static uint8_t* astc_texels(const struct astc_level* l) {
 }
 
 static void astc_make_plain(GLuint id, struct astc_texture* t) {
+    if (t->sprite) {
+        t->state = ASTC_PLAIN;
+        return;
+    }
     struct astc_bound b;
     astc_enter(id, &b);
     for (int i = 0; i < MAX_LEVELS; i++) {
@@ -1793,7 +1801,7 @@ static void astc_make_plain(GLuint id, struct astc_texture* t) {
 
 static void astc_revert(GLuint id, struct astc_texture* t, const char* why) {
     static int told;
-    if (!told++) say_layer("ASTC: atlas %u back to RGBA (%s)", id, why);
+    if (!told++) say_layer("ASTC: texture %u back to RGBA (%s)", id, why);
     struct astc_bound b;
     astc_enter(id, &b);
     for (int i = 0; i < MAX_LEVELS; i++) {
@@ -1821,12 +1829,56 @@ static void astc_keep(GLuint id, struct astc_texture* t) {
     astc_leave(&b);
     if (!ok) {
         astc_failed = 1;
-        say_layer("ASTC: the driver doesn't take ASTC 4x4: atlases left RGBA");
+        say_layer("ASTC: the driver doesn't take ASTC 4x4: textures left RGBA");
         astc_make_plain(id, t);
         return;
     }
+    astc_works = 1;
     t->state = ASTC_KEPT;
     say_layer("ASTC: atlas %u (%dx%d) kept as ASTC 4x4", id, t->width, t->height);
+}
+
+// Made once with its blocks: an empty level first would upload each twice. glGetError for each of thousands would wait
+// on the driver every time.
+static int astc_sprite(GLuint id, struct astc_texture* t, const uint8_t* src, size_t stride) {
+    struct astc_level* l = &t->level[0];
+    astc_hash(src, stride, l->w, l->h, l->key);
+    const size_t size = astc_size(l->w, l->h);
+    size_t mapped = 0;
+    uint8_t* cached = astc_cached(l, &mapped);
+    uint8_t* made = cached ? NULL : malloc(size);
+    if (!cached && (!made || !astc_encode_rows(src, stride, l->w, 0, l->h, made))) {
+        free(made);
+        t->state = ASTC_PLAIN;
+        return 0;
+    }
+    struct astc_bound b;
+    astc_enter(id, &b);
+    if (!astc_works)
+        for (int e = 0; e < 16 && real_glGetError() != GL_NO_ERROR; e++) {}
+    real_glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_COMPRESSED_RGBA_ASTC_4x4_KHR, l->w, l->h, 0, (GLsizei)size,
+                                cached ? cached : made);
+    const int ok = astc_works || real_glGetError() == GL_NO_ERROR;
+    astc_leave(&b);
+    if (cached) munmap(cached, mapped);
+    if (ok && made) astc_store(l, made, size);
+    free(made);
+    if (!ok) {
+        astc_failed = 1;
+        say_layer("ASTC: the driver doesn't take ASTC 4x4: textures left RGBA");
+        t->state = ASTC_PLAIN;
+        return 0;
+    }
+    astc_works = 1;
+    count_image(id, GL_TEXTURE_2D, 0, GL_COMPRESSED_RGBA_ASTC_4x4_KHR, 0, l->w, l->h, 1);
+    l->keyed = 1;
+    t->state = ASTC_KEPT;
+    if (cached) astc_hits++;
+    else astc_made++;
+    astc_sprites++;
+    astc_report_due = 1;
+    astc_last_work = now();
+    return 1;
 }
 
 static int astc_stage(struct astc_level* l) {
@@ -1971,10 +2023,14 @@ static void astc_whole(struct astc_level* l, int level, const uint8_t* src, size
     astc_last_work = now();
 }
 
-static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
-                           const uint8_t* src, size_t stride) {
-    if (level < 0 || level >= MAX_LEVELS) return;
+static int astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
+                          const uint8_t* src, size_t stride) {
+    if (level < 0 || level >= MAX_LEVELS) return 1;
     struct astc_level* l = &t->level[level];
+    if (t->sprite) {
+        astc_revert(id, t, "a sprite's texture changed after its upload");
+        return 0;
+    }
     if (!l->w) {
         struct astc_bound b;
         astc_enter(id, &b);
@@ -1982,7 +2038,7 @@ static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint
         astc_define(id, level, l->w, l->h);
         astc_leave(&b);
     }
-    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > l->w || y + h > l->h) return;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > l->w || y + h > l->h) return 1;
     struct astc_bound b;
     uint64_t key[2];
     if (!x && !y && w == l->w && h == l->h && astc_marked(src, l, key)) {
@@ -1990,17 +2046,17 @@ static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint
         astc_enter(id, &b);
         astc_from_name(l, level, key);
         astc_leave(&b);
-        return;
+        return 1;
     }
     if (!x && !y && w == l->w && h == l->h && !l->staged) {
         astc_enter(id, &b);
         astc_whole(l, level, src, stride);
         astc_leave(&b);
-        return;
+        return 1;
     }
     if (!astc_stage(l)) {
         astc_revert(id, t, "no room on storage for its copy");
-        return;
+        return 0;
     }
     for (GLsizei r = 0; r < h; r++)
         memcpy(l->staged + ((size_t)(y + r) * l->w + x) * 4, src + (size_t)r * stride, (size_t)w * 4);
@@ -2012,6 +2068,7 @@ static void astc_texels_in(GLuint id, struct astc_texture* t, GLint level, GLint
         astc_flush_level(l, level);
         astc_leave(&b);
     }
+    return 1;
 }
 
 // LTW answers glGetIntegerv for the pixel store with a value from an earlier upload: a row length of 208 for a sprite
@@ -2077,7 +2134,7 @@ static void astc_source_close(const struct astc_source* s) {
 
 static int astc_candidate(GLint internal, GLenum format, GLenum type, GLsizei w, GLsizei h, const void* data) {
     return !astc_failed && !data && (internal == GL_RGBA8 || internal == GL_RGBA) && format == GL_RGBA &&
-           type == GL_UNSIGNED_BYTE && w >= ASTC_FROM && h >= 4;
+           type == GL_UNSIGNED_BYTE && h >= 4 && (w >= ASTC_FROM || (w >= 4 && (long)w * h >= ASTC_SPRITE));
 }
 
 static void* astc_tidy(void* unused);
@@ -2103,17 +2160,22 @@ static void astc_glTexImage2D(GLenum target, GLint level, GLint internal, GLsize
         if (t) astc_forget(id);
         if (id && astc_candidate(internal, format, type, w, h, data) && (t = astc_of(id, 1))) {
             t->state = ASTC_PENDING, t->internal = internal, t->width = w, t->height = h;
+            t->sprite = w < ASTC_FROM;
             t->level[0].w = w, t->level[0].h = h;
-            pthread_mutex_unlock(&astc_lock);
-            return;
+            if (!t->sprite) {
+                pthread_mutex_unlock(&astc_lock);
+                return;
+            }
         }
-    } else if (t && t->state == ASTC_PENDING && !data && internal == t->internal && w == level_size(t->width, level) &&
-               h == level_size(t->height, level)) {
+    } else if (t && t->state == ASTC_PENDING && !t->sprite && !data && internal == t->internal &&
+               w == level_size(t->width, level) && h == level_size(t->height, level)) {
         t->level[level].w = w, t->level[level].h = h;
         pthread_mutex_unlock(&astc_lock);
         return;
     } else if (t && t->state == ASTC_PENDING) {
         astc_make_plain(id, t);
+    } else if (t && t->state == ASTC_KEPT && t->sprite) {
+        astc_revert(id, t, "a sprite's texture made again");
     } else if (t && t->state == ASTC_KEPT && internal == t->internal && w == level_size(t->width, level) &&
                h == level_size(t->height, level) && format == GL_RGBA && type == GL_UNSIGNED_BYTE) {
         struct astc_level* l = &t->level[level];
@@ -2124,15 +2186,18 @@ static void astc_glTexImage2D(GLenum target, GLint level, GLint internal, GLsize
         astc_enter(id, &b);
         astc_define(id, level, w, h);
         astc_leave(&b);
+        int taken = 1;
         if (data) {
             struct astc_source s;
             if (astc_source_open(data, w, h, &s)) {
-                astc_texels_in(id, t, level, 0, 0, w, h, s.src, s.stride);
+                taken = astc_texels_in(id, t, level, 0, 0, w, h, s.src, s.stride);
                 astc_source_close(&s);
             }
         }
-        pthread_mutex_unlock(&astc_lock);
-        return;
+        if (taken) {
+            pthread_mutex_unlock(&astc_lock);
+            return;
+        }
     } else if (t && t->state == ASTC_KEPT) {
         astc_revert(id, t, "a level of another kind");
     }
@@ -2148,6 +2213,17 @@ static void astc_sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei w, 
     GLint buffer = 0;
     real_glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &buffer);
     const int texels = format == GL_RGBA && type == GL_UNSIGNED_BYTE;
+    if (t->state == ASTC_PENDING && t->sprite) {
+        struct astc_source s;
+        if (texels && !buffer && !level && !x && !y && w == t->width && h == t->height &&
+            astc_source_open(data, w, h, &s)) {
+            *done = astc_sprite(id, t, s.src, s.stride);
+            astc_source_close(&s);
+        } else {
+            t->state = ASTC_PLAIN;
+        }
+        return;
+    }
     if (t->state == ASTC_PENDING) {
         if (texels && !buffer) astc_keep(id, t);
         else astc_make_plain(id, t);
@@ -2159,9 +2235,8 @@ static void astc_sub_image(GLuint id, GLint level, GLint x, GLint y, GLsizei w, 
     }
     struct astc_source s;
     if (!astc_source_open(data, w, h, &s)) return;
-    astc_texels_in(id, t, level, x, y, w, h, s.src, s.stride);
+    *done = astc_texels_in(id, t, level, x, y, w, h, s.src, s.stride);
     astc_source_close(&s);
-    *done = 1;
 }
 
 static void astc_glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format,
@@ -2220,9 +2295,11 @@ static void astc_glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint
                 if (skip_rows) real_glPixelStorei(GL_PACK_SKIP_ROWS, skip_rows);
                 if (row_length) real_glPixelStorei(GL_PACK_ROW_LENGTH, row_length);
                 if (pack) real_glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)pack);
-                astc_texels_in(id, t, level, dx, dy, w, h, texels, (size_t)w * 4);
+                const int taken = astc_texels_in(id, t, level, dx, dy, w, h, texels, (size_t)w * 4);
                 free(texels);
                 pthread_mutex_unlock(&astc_lock);
+                if (taken) return;
+                real_glCopyTexSubImage2D(target, level, dx, dy, x, y, w, h);
                 return;
             }
         }
@@ -2474,9 +2551,9 @@ static void astc_before_draw(void) {
     if (astc_report_due && !astc_staged && t_now - astc_last_work > 3) {
         astc_report_due = 0;
         say_layer("ASTC: %ld levels from the cache (%ld by the name the fast start kept), %ld encoded (%.0f Mpixels in %.1f "
-            "s, %s); %.0f MB of texels looked up in %.2f s; %ld levels named in the fast start", astc_hits, astc_by_name,
-            astc_made, astc_px / 1e6, astc_encode_seconds, astc_effort, astc_hashed / 1e6, astc_hash_seconds,
-            astc_named);
+            "s, %s); %.0f MB of texels looked up in %.2f s; %ld levels named in the fast start; %ld sprites' textures "
+            "kept as ASTC", astc_hits, astc_by_name, astc_made, astc_px / 1e6, astc_encode_seconds, astc_effort,
+            astc_hashed / 1e6, astc_hash_seconds, astc_named, astc_sprites);
     }
     pthread_mutex_unlock(&astc_lock);
 }
@@ -2562,7 +2639,8 @@ static void astc_start(const char* dir) {
     if (effort && *effort && low_astc_set_effort(effort)) astc_effort = effort;
     else low_astc_set_effort(astc_effort);
     astc_on = 1;
-    say_layer("ASTC: atlases from %d wide kept as ASTC 4x4 (%s), cached in %s", ASTC_FROM, astc_effort, astc_dir);
+    say_layer("ASTC: atlases from %d wide and sprites' own textures kept as ASTC 4x4 (%s), cached in %s", ASTC_FROM,
+              astc_effort, astc_dir);
 }
 
 #define DRAW(name, params, args) \
