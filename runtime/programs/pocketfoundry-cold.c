@@ -39,6 +39,12 @@ struct block { uintptr_t start; size_t size, len; };
 static struct block blocks[MAX_BLOCKS], dropping[MAX_BLOCKS];
 static int nblocks;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+// The game decodes its sounds on several threads in about two seconds, 275 MB on a vivo X200 Ultra: a drop every 2 s
+// alone let them all into its RAM at once, the peak while loading.
+#define DROP_BYTES (32u << 20)
+static size_t since_drop;
+static pthread_mutex_t drop_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t drop_now = PTHREAD_COND_INITIALIZER;
 static char dir[400];
 static char site[MAX_SITES][64];
 static int nsites;
@@ -134,6 +140,11 @@ static void* cold(size_t size) {
     blocks[at] = (struct block){(uintptr_t)p, size, len};
     nblocks++;
     pthread_mutex_unlock(&lock);
+    if (__atomic_add_fetch(&since_drop, len, __ATOMIC_RELAXED) >= DROP_BYTES) {
+        pthread_mutex_lock(&drop_lock);
+        pthread_cond_signal(&drop_now);
+        pthread_mutex_unlock(&drop_lock);
+    }
 out:
     inside = 0;
     return p;
@@ -244,7 +255,14 @@ static void* dropper(void* unused) {
     const int gap = every ? atoi(every) : 2;
     if (gap <= 0) return NULL;
     for (;;) {
-        sleep((unsigned)gap);
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_sec += gap;
+        pthread_mutex_lock(&drop_lock);
+        while (__atomic_load_n(&since_drop, __ATOMIC_RELAXED) < DROP_BYTES &&
+               pthread_cond_timedwait(&drop_now, &drop_lock, &until) != ETIMEDOUT) {}
+        pthread_mutex_unlock(&drop_lock);
+        __atomic_store_n(&since_drop, 0, __ATOMIC_RELAXED);
         drop();
     }
     return NULL;
@@ -304,8 +322,14 @@ static void find_sites(void) {
     munmap((void*)file, (size_t)st.st_size);
 }
 
-static void before_fork(void) { pthread_mutex_lock(&lock); }
-static void after_fork(void) { pthread_mutex_unlock(&lock); }
+static void before_fork(void) {
+    pthread_mutex_lock(&drop_lock);
+    pthread_mutex_lock(&lock);
+}
+static void after_fork(void) {
+    pthread_mutex_unlock(&lock);
+    pthread_mutex_unlock(&drop_lock);
+}
 
 __attribute__((constructor)) static void start(void) {
     const char* d = getenv("POCKETFOUNDRY_COLD");
