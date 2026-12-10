@@ -19,9 +19,10 @@ object DriverCheck {
      */
     internal const val SW_READBACK = "PANVK_WSI_SW_CACHED"
     /**
-     * PanVK-kbase's tiler heap recycling and incremental rendering. Off, Factorio's sprite loading filled a Mali-G610's
-     * heap across its passes and lost the GPU, sooner with Light loading's smaller atlases; on, a Mali-G615 MC2 lost the
-     * GPU while playing. Which one keeps the GPU is found by drawing such passes.
+     * PanVK-kbase's tiler heap recycling and incremental rendering. PanVK copies an upload into an AFBC image with a
+     * drawing pass that takes heap for the whole image: off, a frame of Factorio's icon uploads filled a Mali-G610's
+     * heap and lost the GPU; on, a Mali-G615 MC2 lost the GPU while playing. Which one keeps the GPU is found by
+     * uploading such a frame.
      */
     internal const val TILER_IR = "PANVK_KBASE_TILER_IR"
 
@@ -38,8 +39,8 @@ object DriverCheck {
     /** The atlases can go through the converter on the CPU: a few seconds on a fast phone. */
     private const val TEXTURES_TIMEOUT_S = 120L
     /** A Mali's kernel driver gives up on a GPU that stopped after about 10 s. */
-    private const val BIG_PASSES_TIMEOUT_S = 30L
-    private const val BIG_PASSES = "big drawing passes"
+    private const val ICON_UPLOADS_TIMEOUT_S = 30L
+    private const val ICON_UPLOADS = "a frame of icon uploads"
     private const val REVISION = 11
     private val ANSWERS = setOf(RIGHT, WRONG)
     /**
@@ -135,9 +136,11 @@ object DriverCheck {
         return if (found.isEmpty()) null else CheckRecord.Faults(found.size, found.first())
     }
 
-    /** The tries before the last turned off what their faults came from, and the big passes lose the GPU on purpose. */
+    /**
+     * The tries before the last turned off what their faults came from, and the icon uploads lose the GPU on purpose.
+     */
     internal fun checkedFaults(log: String): CheckRecord.Faults? {
-        val checked = log.substring(0, log.indexOf(CheckLog.MARK + BIG_PASSES).takeIf { it >= 0 } ?: log.length)
+        val checked = log.substring(0, log.indexOf(CheckLog.MARK + ICON_UPLOADS).takeIf { it >= 0 } ?: log.length)
         return faults(checked.substring(checked.lastIndexOf(CheckLog.MARK + OFF).coerceAtLeast(0)))
     }
 
@@ -203,7 +206,7 @@ object DriverCheck {
             if (found is Found.Right) {
                 record = textures(withFindings(environment, record) { _, _ -> emptyMap() }, record)
                 if (record.passed) record = timeSpeed(environment, record)
-                if (record.passed) record = bigPasses(environment, record)
+                if (record.passed) record = iconUploads(environment, record)
             }
             return keep(start, withMemory(record, CheckLog.since(paths, start)))
         }
@@ -266,20 +269,20 @@ object DriverCheck {
             return record.copy(swReadback = readback, speed = speed)
         }
 
-        private fun bigPasses(environment: Map<String, String>, record: CheckRecord): CheckRecord {
+        private fun iconUploads(environment: Map<String, String>, record: CheckRecord): CheckRecord {
             val game = forGame(paths, driver, environment, record)
             val own = game[TILER_IR] ?: return record
-            onStep(BIG_PASSES, 0.9f)
-            CheckLog.note(paths, BIG_PASSES)
+            onStep(ICON_UPLOADS, 0.9f)
+            CheckLog.note(paths, ICON_UPLOADS)
             for (value in listOf(own, if (own == "0") "1" else "0")) {
-                val ran = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path, "tiler"),
-                                             game + (TILER_IR to value), BIG_PASSES_TIMEOUT_S, ANSWERS)
+                val ran = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path, "uploads"),
+                                             game + (TILER_IR to value), ICON_UPLOADS_TIMEOUT_S, ANSWERS)
                 if (ran.exit?.status == RIGHT) {
-                    ScreenLog.add("driver check: $BIG_PASSES keep the GPU with $TILER_IR=$value")
+                    ScreenLog.add("driver check: $ICON_UPLOADS keeps the GPU with $TILER_IR=$value")
                     return record.copy(tiler = value)
                 }
             }
-            ScreenLog.add("driver check: $BIG_PASSES lose the GPU with $TILER_IR at 0 and at 1")
+            ScreenLog.add("driver check: $ICON_UPLOADS loses the GPU with $TILER_IR at 0 and at 1")
             return record.copy(tilerLost = true)
         }
 
@@ -390,7 +393,7 @@ object DriverCheck {
         version(Runtime.version(context), if (Drivers.isPhone(driver)) Gpu.driverVersion.orEmpty() else "",
                 Drivers.overrides(context, driver), TILER_IR in Drivers.environment(context, driver))
 
-    /** Only drivers with the tiler setting are checked again for the big passes. */
+    /** Only drivers with the tiler setting are checked again for the icon uploads. */
     internal fun version(runtime: String, phoneDriver: String, overrides: Map<String, String>, tiler: Boolean = false) =
-        listOfNotNull(REVISION, runtime, phoneDriver, overrides, BIG_PASSES.takeIf { tiler }).joinToString(" · ")
+        listOfNotNull(REVISION, runtime, phoneDriver, overrides, ICON_UPLOADS.takeIf { tiler }).joinToString(" · ")
 }

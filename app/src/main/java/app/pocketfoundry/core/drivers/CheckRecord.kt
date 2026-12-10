@@ -73,8 +73,10 @@ data class CheckRecord(
             "fast start off: the atlases come back wrong".takeIf { drew && !cache },
             swReadback?.let { "frames read back through ${if (it == "1") "cached" else "uncached"} memory" },
             "the CPU compresses: copied blocks read wrong".takeIf { passed && gpuCompression == false },
-            tiler?.let { "big drawing passes keep the GPU with incremental rendering ${if (it == "0") "off" else "on"}" },
-            "big drawing passes lose the GPU with incremental rendering on and off".takeIf { tilerLost },
+            tiler?.let {
+                "a frame of icon uploads keeps the GPU with incremental rendering ${if (it == "0") "off" else "on"}"
+            },
+            "a frame of icon uploads loses the GPU with incremental rendering on and off".takeIf { tilerLost },
         )
         val measured = listOfNotNull(
             formats.takeIf { it.isNotEmpty() },

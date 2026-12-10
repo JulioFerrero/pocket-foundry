@@ -691,84 +691,49 @@ static int check_cells(const Drawn *drawn)
     return right;
 }
 
-#define TILER_TILES 128
-#define TILER_SIZE (TILER_TILES * 16)
-#define TEXT(x) #x
-#define NUMBER(x) TEXT(x)
-#define TILER_LAYERS 128
-#define TILER_PASSES 16
-#define TILER_TRIANGLES (TILER_TILES * TILER_TILES * TILER_LAYERS)
+#define UPLOAD_ATLAS 4096
+#define UPLOAD_PIECE 64
 
-static const char *TILER_VERTEX_SHADER =
-    "#version 330 core\n"
-    "const int TILES = " NUMBER(TILER_TILES) ";\n"
-    "void main() {\n"
-    "    int tile = (gl_VertexID / 3) % (TILES * TILES);\n"
-    "    vec2 corner = vec2[3](vec2(-0.4, -0.4), vec2(0.4, -0.4), vec2(0.0, 0.4))[gl_VertexID % 3];\n"
-    "    vec2 at = (vec2(tile % TILES, tile / TILES) + 0.5 + corner) / float(TILES);\n"
-    "    gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-
-static const char *TILER_FRAGMENT_SHADER =
-    "#version 330 core\n"
-    "uniform vec4 color;\n"
-    "out vec4 fragment;\n"
-    "void main() { fragment = color; }\n";
-
-// Factorio loads its sprites into many framebuffers between flushes, and PanVK-kbase without its tiler heap recycling
-// (PANVK_KBASE_TILER_IR) filled the heap across those passes until the GPU was lost. Sixteen passes of two million
-// small triangles in one submit, about a gigabyte of tiler data, do the same in a second or two.
-static int tiler(void)
+// Factorio uploads its icons into an RGBA atlas 4096 wide, up to two thousand in a frame. PanVK copies into an AFBC
+// image with a drawing pass, and each pass took tiler heap for the whole image: without PanVK-kbase's heap recycling
+// (PANVK_KBASE_TILER_IR) a Mali-G610 lost the GPU from about a thousand uploads in one frame.
+static int uploads(void)
 {
-    GLuint targets[2], framebuffers[2], empty;
-    glGenFramebuffers(2, framebuffers);
-    for (int t = 0; t < 2; t++) {
-        targets[t] = texture();
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TILER_SIZE, TILER_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[t]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, targets[t], 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-            say("tiler: the pictures couldn't be made");
-            return 2;
-        }
-        glViewport(0, 0, TILER_SIZE, TILER_SIZE);
-        glClearColor(0, 0, 1, 1);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    GLuint drawing = program(TILER_VERTEX_SHADER, TILER_FRAGMENT_SHADER);
-    if (!drawing) {
-        say("tiler: the shaders didn't compile");
-        return 2;
-    }
-    glGenVertexArrays(1, &empty);
-    glBindVertexArray(empty);
-    glUseProgram(drawing);
-    GLint color = glGetUniformLocation(drawing, "color");
-    glUniform4f(color, 1, 0, 0, 1);
-    for (int pass = 0; pass < TILER_PASSES; pass++) {
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[pass % 2]);
-        glDrawArrays(GL_TRIANGLES, 0, 3 * TILER_TRIANGLES);
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[0]);
-    glUniform4f(color, 0, 1, 0, 1);
-    glDrawArrays(GL_TRIANGLES, 0, 3 * TILER_TILES * TILER_TILES / 2);
-    static unsigned char row[TILER_SIZE][4];
-    int wrong = 0;
-    for (int y = 8; y < TILER_SIZE && !wrong; y += 16 * 37) {
-        glReadPixels(0, y, TILER_SIZE, 1, GL_RGBA, GL_UNSIGNED_BYTE, row);
-        for (int x = 8; x < TILER_SIZE; x += 16) {
-            const int green = y < TILER_SIZE / 2;
-            const unsigned char *got = row[x];
-            if (got[0] != (green ? 0 : 255) || got[1] != (green ? 255 : 0) || got[2] != 0) {
-                say("tiler: the picture is %d,%d,%d at %d,%d", got[0], got[1], got[2], x, y);
-                wrong = 1;
-                break;
+    const int pieces = UPLOAD_ATLAS / UPLOAD_PIECE;
+    GLuint t = texture();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, UPLOAD_ATLAS, UPLOAD_ATLAS, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glFinish();
+    static unsigned char piece[UPLOAD_PIECE * UPLOAD_PIECE][4];
+    for (int py = 0; py < pieces; py++)
+        for (int px = 0; px < pieces; px++) {
+            for (int i = 0; i < UPLOAD_PIECE * UPLOAD_PIECE; i++) {
+                piece[i][0] = (unsigned char)(px * 4);
+                piece[i][1] = (unsigned char)(py * 4);
+                piece[i][2] = 200;
+                piece[i][3] = 255;
             }
+            glTexSubImage2D(GL_TEXTURE_2D, 0, px * UPLOAD_PIECE, py * UPLOAD_PIECE, UPLOAD_PIECE, UPLOAD_PIECE, GL_RGBA,
+                            GL_UNSIGNED_BYTE, piece);
+        }
+    GLuint framebuffer;
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    int right = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    for (int s = 0; s < SPOT_COUNT && right; s++) {
+        const int px = SPOTS[s][0] % pieces, py = SPOTS[s][1] % pieces;
+        unsigned char got[4];
+        glReadPixels(px * UPLOAD_PIECE + 5, py * UPLOAD_PIECE + 7, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, got);
+        if (got[0] != px * 4 || got[1] != py * 4 || got[2] != 200) {
+            say("uploads: piece %d,%d reads %d,%d,%d", px, py, got[0], got[1], got[2]);
+            right = 0;
         }
     }
-    if (glGetError() != GL_NO_ERROR) wrong = 1;
-    say("tiler: %s", wrong ? "the picture is wrong" : "the picture is right");
-    return wrong;
+    if (glGetError() != GL_NO_ERROR) right = 0;
+    glDeleteFramebuffers(1, &framebuffer);
+    glDeleteTextures(1, &t);
+    say("uploads: %d pieces %s", pieces * pieces, right ? "read right" : "read wrong");
+    return !right;
 }
 
 int main(int argc, char **argv)
@@ -787,8 +752,8 @@ int main(int argc, char **argv)
         return 2;
     }
     memory();
-    if (argc > 1 && !strcmp(argv[1], "tiler")) {
-        int result = tiler();
+    if (argc > 1 && !strcmp(argv[1], "uploads")) {
+        int result = uploads();
         glx_close(&glx);
         return result;
     }
