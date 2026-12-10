@@ -262,7 +262,7 @@ object Session {
         val environment =
             GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW,
                                   astc = compression == Drivers.Compression.ASTC) +
-                if (testing) emptyMap() else LowMemory.coldMemory(context, paths)
+                if (testing) emptyMap() else ColdMemory.environment(context, paths)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         paths.gpuMemory.delete()
         val started = Program.start(paths, command, paths.gameLog,

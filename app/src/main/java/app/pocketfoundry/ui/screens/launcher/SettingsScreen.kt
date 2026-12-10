@@ -9,12 +9,15 @@ import android.widget.TextView
 import app.pocketfoundry.core.controller.SteamController
 import app.pocketfoundry.core.controller.gamepads
 import app.pocketfoundry.core.drivers.Drivers
+import app.pocketfoundry.core.drivers.Gpu
+import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.saves.GameFilesProvider
 import app.pocketfoundry.core.system.GITHUB
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.Phone
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.ResolutionScale
 import app.pocketfoundry.core.system.Settings
@@ -52,6 +55,7 @@ import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.withNote
+import app.pocketfoundry.ui.controller.ControlSprites
 import app.pocketfoundry.ui.controller.longPressDropdown
 import app.pocketfoundry.ui.screens.drivers.DriverDialog
 
@@ -59,7 +63,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val settings = Settings(launcher)
     private val paths = Paths(launcher)
     private val x11 = X11Prefs(launcher)
-    private val note = label(launcher, "Resolution, sprites, graphics, detailed logs and fast start change when " +
+    private val note = label(launcher, "Graphics but the frame rate, detailed logs and fast start change when " +
                              "Factorio next starts.", 13f, Factorio.MUTED)
     private val fastStart = label(launcher, FAST_START, 15f)
     private val shareResultsLabel = label(launcher, "", 15f)
@@ -74,7 +78,22 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val resolution = Dropdown(launcher, resolutionNames()) {
         x11.resolutionScale = x11.resolutionScales[it]
         settings.graphicsChosen = true
+        scalingRow.shown = ResolutionScale.canBeSharp(x11.resolutionScale)
     }
+    private val scaling = Choice(launcher, listOf("Sharp", "Smooth")) {
+        settings.smoothScaling = it == SMOOTH
+        x11.setFiltering()
+    }
+    private val scalingRow by lazy { setting(noteLabel("Scaling", "smooth takes less memory"), scaling) }
+    private val phone = Phone.of(launcher)
+    private val recommended = button(launcher, "Recommended", size = 15f) { recommend() }
+    private val lightLoading = checkBox(launcher, settings.lightLoading) { settings.lightLoading = it }
+    private val soundsOnStorage = checkBox(launcher, settings.soundsOnStorage) { settings.soundsOnStorage = it }
+    private val animatedButtons = checkBox(launcher, settings.animatedButtons) {
+        settings.animatedButtons = it
+        ControlSprites.reload()
+    }
+    private var idle = true
     private val border = Dropdown(launcher, BORDERS.map { it.second }) {
         settings.border = BORDERS[it].first
     }
@@ -151,10 +170,15 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     }
 
     private fun graphicsPage() = page(
+        setting(noteLabel("This phone", phone.summary(Gpu.name)),
+                FrameLayout(launcher).apply { add(recommended, WRAP, 40, Gravity.END) }),
         dropdownSetting("Resolution", resolution),
+        scalingRow,
         setting("Frame rate", frameRate),
         dropdownSetting("Sprite quality", sprites),
         setting("Graphics", graphics),
+        noteSetting("Light loading", "less memory, slower to load", lightLoading),
+        noteSetting("Sounds on storage", "less memory, needs 1 GB free", soundsOnStorage),
         setting("Driver", driver, CONTROL_WIDTH, SMALL_HEIGHT))
 
     private fun interfacePage() = page(
@@ -168,6 +192,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         trackpadSpeedRow,
         dropdownSetting("Long press", longPress),
         checkSetting("Vibration", settings.vibration) { settings.vibration = it },
+        noteSetting("Animated buttons", "more graphics memory", animatedButtons),
         setting("Controller buttons", controllerButtons),
         setting("Layout", FrameLayout(launcher).apply { add(editLayout, WRAP, 40, Gravity.END) }))
 
@@ -233,6 +258,21 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private fun checkSetting(text: String, checked: Boolean, onChange: (Boolean) -> Unit) =
         setting(text, checkBox(launcher, checked, onChange), controlHeight = SMALL_HEIGHT)
 
+    private fun noteLabel(text: String, note: String) =
+        label(launcher, "", 15f).apply { this.text = withNote(text, note, Factorio.FAINT) }
+
+    private fun noteSetting(text: String, note: String, control: View) =
+        setting(noteLabel(text, note), control, controlHeight = SMALL_HEIGHT)
+
+    /** The phone's own defaults again, and the speed test's graphics for its driver. */
+    private fun recommend() {
+        GraphicsDefaults.set(launcher, Drivers.cpu(launcher), onlyUnset = false)
+        settings.setPhoneDefaults(phone, onlyUnset = false)
+        x11.setFiltering()
+        ControlSprites.reload()
+        update(idle)
+    }
+
     private fun resolutionNames(): List<CharSequence> {
         val default = x11.defaultResolutionScale
         return x11.resolutionScales.map { scale ->
@@ -249,8 +289,14 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     }
 
     fun update(idle: Boolean) {
+        this.idle = idle
         val scales = x11.resolutionScales
         resolution.selected = scales.indexOf(ResolutionScale.nearest(scales, x11.resolutionScale))
+        scaling.selected = if (settings.smoothScaling) SMOOTH else SHARP
+        scalingRow.shown = ResolutionScale.canBeSharp(x11.resolutionScale)
+        lightLoading.isChecked = settings.lightLoading
+        soundsOnStorage.isChecked = settings.soundsOnStorage
+        animatedButtons.isChecked = settings.animatedButtons
         border.selected = BORDERS.indexOfFirst { it.first == settings.border }.coerceAtLeast(0)
         frameRate.selected = Settings.FRAME_RATES.indexOf(settings.frameRate)
         sprites.selected = settings.spriteQuality.ordinal
@@ -285,6 +331,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         const val CONTROL_WIDTH = 170
         const val FULL = 0
         const val LIGHT = 1
+        const val SHARP = 0
+        const val SMOOTH = 1
 
         fun speedName(percent: Int): String =
             (if (percent % 100 == 0) "${percent / 100}" else "${percent / 100.0}") + "×"

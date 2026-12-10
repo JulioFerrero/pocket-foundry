@@ -8,13 +8,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
-import app.pocketfoundry.core.game.LowMemory
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.ints
 import app.pocketfoundry.core.system.mainHandler
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
+import app.pocketfoundry.core.system.Settings
 
 class Sprite(
     val bitmap: Bitmap,
@@ -68,6 +68,12 @@ object ControlSprites {
     private var ready: () -> Unit = {}
     @Volatile private var still = false
 
+    /** Animated buttons were turned on or off. */
+    fun reload() {
+        loadedScale = 0f
+        wantedScale = 0f
+    }
+
     fun get(context: Context, frame: Float, ready: () -> Unit): SpriteSet? {
         this.ready = ready
         if (frame <= 0f) return loaded
@@ -77,9 +83,9 @@ object ControlSprites {
     }
 
     private fun load(app: Context, scale: Float) {
-        // A phone with little memory gets a sprite's rest and held frames only: the 11 of a press and release were
-        // 37 MB of the GPU's memory at 1220.
-        still = LowMemory.on(app)
+        // Without them, a sprite's rest and held frames only: the 11 of a press and release were 37 MB of the GPU's
+        // memory at 1220.
+        still = !Settings(app).animatedButtons
         wantedScale = scale
         val made = ++generation
         worker.execute {

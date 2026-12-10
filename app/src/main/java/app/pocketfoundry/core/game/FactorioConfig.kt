@@ -29,6 +29,7 @@ object FactorioConfig {
     private const val LOW_VRAM_APPLIED = "lowVramApplied"
     /** 0.8.3 to 0.8.5 left the textures uncompressed without noting it. */
     private const val UNCOMPRESSED_APPLIED = "uncompressedApplied"
+    private const val LIGHT_LOADING_APPLIED = "lightLoadingApplied"
     private const val ATLAS_CACHE_MAKER = "atlasCacheMaker"
 
     fun write(context: Context, paths: Paths, driver: String, applied: DriverCheck.Applied, keyboard: Boolean):
@@ -40,7 +41,8 @@ object FactorioConfig {
         val compression =
             compression(Drivers.compression(paths, driver, applied.gpuCompression, applied.environment), low)
         val astc = compression == Compression.ASTC
-        keepAtlasCache(prefs, paths, cacheMaker(DriverCheck.cacheMaker(context, driver), low, astc),
+        keepAtlasCache(prefs, paths,
+                       cacheMaker(DriverCheck.cacheMaker(context, driver), low, astc, settings.lightLoading),
                        atlasCache && !blocksGone(paths.atlasCacheNames, paths.astcCache))
         val light = settings.lightGraphics
         val uncompressed = compression == Compression.NONE || compression == Compression.ASTC
@@ -50,7 +52,8 @@ object FactorioConfig {
                             compression, textures(uncompressed, prefs.getBoolean(UNCOMPRESSED_APPLIED, true)),
                             effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
                             noGpuMemory = Route.of(paths, driver).gles,
-                            lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false), lowMemory = LowMemory.on(context))
+                            lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false), lightLoading = settings.lightLoading,
+                            lightLoadingApplied = prefs.getBoolean(LIGHT_LOADING_APPLIED, false))
         for ((key, value) in DebugEnv.read(context, "config")) {
             val section = key.substringBefore('.', "")
             if (section.isNotEmpty()) config = setIni(config, section, key.substringAfter('.'), value)
@@ -61,6 +64,7 @@ object FactorioConfig {
             putBoolean(LIGHT_APPLIED, light)
             putBoolean(UNCOMPRESSED_APPLIED, uncompressed)
             putBoolean(LOW_VRAM_APPLIED, true)
+            putBoolean(LIGHT_LOADING_APPLIED, settings.lightLoading)
         }
         return compression
     }
@@ -79,10 +83,11 @@ object FactorioConfig {
 
     /**
      * Fast start's cache holds the atlases as the game reads them back, which Low sprites' layer doubles from half, and
-     * the ASTC layer answers with the names of its blocks.
+     * the ASTC layer answers with the names of its blocks. Light loading's atlases are smaller.
      */
-    internal fun cacheMaker(maker: String, low: Boolean, astc: Boolean = false) =
-        maker + (if (low) " · low sprites" else "") + (if (astc) " · ASTC" else "")
+    internal fun cacheMaker(maker: String, low: Boolean, astc: Boolean = false, lightLoading: Boolean = false) =
+        maker + (if (low) " · low sprites" else "") + (if (astc) " · ASTC" else "") +
+            (if (lightLoading) " · light loading" else "")
 
     /** Android may empty its cache folder, which holds the blocks fast start's cache has only the names of. */
     internal fun blocksGone(names: File, blocks: File) =
@@ -105,7 +110,8 @@ object FactorioConfig {
 
     internal fun update(ini: String, readData: String, writeData: String, keyboard: Boolean, spriteQuality: SpriteQuality,
                         compression: Compression, textures: String?, effects: Boolean?, atlasCache: Boolean,
-                        noGpuMemory: Boolean = false, lowVram: Boolean = false, lowMemory: Boolean = false): String {
+                        noGpuMemory: Boolean = false, lowVram: Boolean = false, lightLoading: Boolean = false,
+                        lightLoadingApplied: Boolean = false): String {
         var config = if (ini.startsWith("; version=")) ini else VERSION_HEADER
         config = setIni(config, "path", "read-data", readData)
         config = setIni(config, "path", "write-data", writeData)
@@ -134,12 +140,17 @@ object FactorioConfig {
         }
         // Loading, Factorio draws sprites into framebuffers as big as its largest atlas and reads them back through
         // buffers as big: at 8192, 96 MB and 64 more. At 4096 the GPU memory's peak on the Mali route (a desktop run
-        // with Low sprites) went from 318 MB to 204, with the same 164 in play and the same picture.
-        if (lowMemory) config = setIni(config, "graphics", "max-texture-size", "4096")
-        // Its sprite loader decodes files ahead on each thread: with the atlases from its cache, the 151 sprites
-        // outside them held 295 MB at once on 7 threads. On 1 the peak while loading was 531 MB on a vivo X200 Ultra,
-        // on 2 it was 573, and the load took 13.4 s, 1 s more.
-        if (lowMemory) config = setIni(config, "graphics", "max-sprite-loading-threads", "1")
+        // with Low sprites) went from 318 MB to 204, with the same 164 in play and the same picture. Its sprite loader
+        // decodes files ahead on each thread: with the atlases from its cache, the 151 sprites outside them held 295 MB
+        // at once on 7 threads. On 1 the peak while loading was 531 MB on a vivo X200 Ultra, on 2 it was 573, and the
+        // load took 13.4 s, 1 s more. Factorio's own values are 0, as large as the driver allows, and 32.
+        if (lightLoading) {
+            config = setIni(config, "graphics", "max-texture-size", "4096")
+            config = setIni(config, "graphics", "max-sprite-loading-threads", "1")
+        } else if (lightLoadingApplied) {
+            if (!noGpuMemory) config = setIni(config, "graphics", "max-texture-size", "0")
+            config = setIni(config, "graphics", "max-sprite-loading-threads", "32")
+        }
         return config
     }
 

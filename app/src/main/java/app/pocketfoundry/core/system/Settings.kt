@@ -50,6 +50,21 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var askedBluetooth by prefs.bool("askedBluetooth", false)
 
     var frameRate by prefs.int("frameRate", 60)
+    /** The game's decoded sounds and fonts in files out of its RAM (pocketfoundry-cold.c). */
+    var soundsOnStorage by prefs.bool(SOUNDS_ON_STORAGE, true)
+    /** Sprites loaded on one thread into atlases at most 4096 wide. */
+    var lightLoading by prefs.bool(LIGHT_LOADING, false)
+    var smoothScaling by prefs.bool(SMOOTH_SCALING, false)
+    var animatedButtons by prefs.bool(ANIMATED_BUTTONS, true)
+    var phoneDefaultsSet by prefs.bool("phoneDefaultsSet", false)
+
+    fun setPhoneDefaults(phone: Phone, onlyUnset: Boolean) = prefs.edit {
+        fun put(key: String, value: Boolean) { if (!onlyUnset || !prefs.contains(key)) putBoolean(key, value) }
+        put(SOUNDS_ON_STORAGE, true)
+        put(LIGHT_LOADING, phone.small)
+        put(SMOOTH_SCALING, phone.small)
+        put(ANIMATED_BUTTONS, !phone.small)
+    }
 
     fun setGraphicsDefaults(spriteQuality: SpriteQuality, lightGraphics: Boolean, onlyUnset: Boolean) = prefs.edit {
         // An install from before graphicsChosen may have the player's own choice.
@@ -115,6 +130,10 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
         private const val OVERLAY_STATS = "overlayStats"
         private const val FPS_COUNTER = "fpsCounter"
         private const val GRAPHICS_CHOSEN = "graphicsChosen"
+        private const val SOUNDS_ON_STORAGE = "soundsOnStorage"
+        private const val LIGHT_LOADING = "lightLoading"
+        private const val SMOOTH_SCALING = "smoothScaling"
+        private const val ANIMATED_BUTTONS = "animatedButtons"
     }
 }
 

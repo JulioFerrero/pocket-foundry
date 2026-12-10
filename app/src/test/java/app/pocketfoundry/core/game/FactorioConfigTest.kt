@@ -12,9 +12,10 @@ import java.io.File
 class FactorioConfigTest {
     private fun update(ini: String, keyboard: Boolean = false, compression: Compression = Compression.GPU,
                        textures: String? = null, effects: Boolean? = null, atlasCache: Boolean = true,
-                       noGpuMemory: Boolean = false, lowVram: Boolean = false, lowMemory: Boolean = false) =
+                       noGpuMemory: Boolean = false, lowVram: Boolean = false, lightLoading: Boolean = false,
+                       lightLoadingApplied: Boolean = false) =
         FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, SpriteQuality.MEDIUM, compression, textures, effects,
-                              atlasCache, noGpuMemory, lowVram, lowMemory)
+                              atlasCache, noGpuMemory, lowVram, lightLoading, lightLoadingApplied)
 
     private fun value(ini: String, section: String, key: String) = ini.lines()
         .dropWhile { it != "[$section]" }.drop(1).takeWhile { !it.startsWith("[") }
@@ -28,14 +29,28 @@ class FactorioConfigTest {
         assertNull(value(update(""), "graphics", "texture-streaming"))
     }
 
-    @Test fun `a phone under 3 GB keeps atlases at most 4096 wide, on any route`() {
-        assertEquals("4096", value(update("", lowMemory = true), "graphics", "max-texture-size"))
-        assertEquals("4096", value(update("", noGpuMemory = true, lowMemory = true), "graphics", "max-texture-size"))
+    @Test fun `light loading keeps atlases at most 4096 wide, on any route`() {
+        assertEquals("4096", value(update("", lightLoading = true), "graphics", "max-texture-size"))
+        assertEquals("4096", value(update("", noGpuMemory = true, lightLoading = true), "graphics", "max-texture-size"))
     }
 
-    @Test fun `a phone under 3 GB loads sprites on one thread`() {
-        assertEquals("1", value(update("", lowMemory = true), "graphics", "max-sprite-loading-threads"))
+    @Test fun `light loading loads sprites on one thread`() {
+        assertEquals("1", value(update("", lightLoading = true), "graphics", "max-sprite-loading-threads"))
         assertEquals(null, value(update(""), "graphics", "max-sprite-loading-threads"))
+    }
+
+    @Test fun `light loading turned off gives the game its own values back`() {
+        val light = update("", lightLoading = true)
+        val off = update(light, lightLoadingApplied = true)
+        assertEquals("0", value(off, "graphics", "max-texture-size"))
+        assertEquals("32", value(off, "graphics", "max-sprite-loading-threads"))
+        assertEquals("8192", value(update(light, noGpuMemory = true, lightLoadingApplied = true), "graphics",
+                                   "max-texture-size"))
+    }
+
+    @Test fun `light loading makes fast start's cache again`() {
+        assertEquals("mobileglues · 2.3.0 · light loading",
+                     FactorioConfig.cacheMaker("mobileglues · 2.3.0", low = false, lightLoading = true))
     }
 
     @Test fun `setIni adds a missing section at the end`() {

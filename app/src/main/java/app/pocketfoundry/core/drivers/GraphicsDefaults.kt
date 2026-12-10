@@ -3,6 +3,8 @@ package app.pocketfoundry.core.drivers
 import android.content.Context
 import app.pocketfoundry.core.drivers.Drivers.CPU
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.Phone
+import app.pocketfoundry.core.system.ResolutionScale
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
 import app.pocketfoundry.core.system.X11Prefs
@@ -21,11 +23,16 @@ internal object GraphicsDefaults {
                                                    settings.frameRate)
         settings.setGraphicsDefaults(sprites(context, driver, cpu), cpu || fit?.light == true, onlyUnset)
         val x11 = X11Prefs(context)
-        if (!onlyUnset || !x11.hasResolutionScale) x11.resolutionScale = fit?.scale ?: x11.startingResolutionScale(cpu)
+        val scale = fit?.scale ?: x11.startingResolutionScale(cpu)
+        if (!onlyUnset || !x11.hasResolutionScale) x11.resolutionScale = resolution(scale, Phone.of(context).small)
     }
+
+    /** At half, a vivo X200 Ultra's game held 660 MB instead of 840, with Low sprites. */
+    internal fun resolution(scale: Int, small: Boolean) = if (small) maxOf(scale, ResolutionScale.HALF) else scale
 
     /** High ran a vivo X200 Ultra out of memory on MobileGlues, and the check can't measure it. */
     private fun sprites(context: Context, driver: String, cpu: Boolean): SpriteQuality {
+        if (Phone.of(context).small) return SpriteQuality.LOW
         val gles = Route.of(Paths(context), driver, Catalog.get(context).find(driver)).gles
         val check = DriverCheck.kept(context, driver)
         val room = highSpritesFit(check?.freeMb, check?.textureCost ?: 1.0)
@@ -37,7 +44,8 @@ internal object GraphicsDefaults {
         val settings = Settings(context)
         val driver = Drivers.chosen(context)
         if (settings.graphicsChosen || settings.graphicsDriver == driver) return settings.spriteQuality
-        if (driver != CPU && DriverCheck.kept(context, driver) == null) return SpriteQuality.HIGH
+        val unchecked = driver != CPU && DriverCheck.kept(context, driver) == null
+        if (unchecked && !Phone.of(context).small) return SpriteQuality.HIGH
         return sprites(context, driver, driver == CPU)
     }
 

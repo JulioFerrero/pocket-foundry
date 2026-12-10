@@ -23,7 +23,7 @@ class X11Prefs(private val context: Context) {
         set(scale) = prefs.edit {
             putString("displayResolutionMode", "scaled")
             putInt(SCALE, scale)
-            putString(FILTERING, ResolutionScale.filtering(scale, prefs.getBoolean(LOW_MEMORY, false)))
+            putString(FILTERING, ResolutionScale.filtering(scale, Settings(context).smoothScaling))
         }
 
     val uiScale get() = ResolutionScale.uiScale(dpi, resolutionScale)
@@ -38,14 +38,17 @@ class X11Prefs(private val context: Context) {
 
     val hasResolutionScale get() = prefs.contains(SCALE)
 
-    fun setUp(lowMemory: Boolean) {
-        prefs.edit { putBoolean(LOW_MEMORY, lowMemory) }
+    /** Installs from before the filtering followed the scale. */
+    fun setFiltering() {
+        val filtering = ResolutionScale.filtering(resolutionScale, Settings(context).smoothScaling)
+        if (prefs.getString(FILTERING, null) != filtering) prefs.edit { putString(FILTERING, filtering) }
+    }
+
+    fun setUp() {
         val scales = resolutionScales
         val saved = resolutionScale
         if (saved !in scales) resolutionScale = ResolutionScale.nearest(scales, saved)
-        // Installs from before the filtering followed the scale.
-        val filtering = ResolutionScale.filtering(resolutionScale, lowMemory)
-        if (prefs.getString(FILTERING, null) != filtering) prefs.edit { putString(FILTERING, filtering) }
+        setFiltering()
         // A keyboard app that sees a hardware keyboard's keys before the game turns them into text, and the game
         // doesn't see them held (WASD). Char-based input hides the game from keyboard apps as a text field, and Chinese
         // or Japanese ones then can't compose.
@@ -74,7 +77,6 @@ class X11Prefs(private val context: Context) {
     private companion object {
         const val SCALE = "displayScale"
         const val FILTERING = "displayFilteringMode"
-        const val LOW_MEMORY = "pocketFoundryLowMemory"
         const val DIRECT_TOUCH = "3"
     }
 }
@@ -100,11 +102,14 @@ object ResolutionScale {
     }
 
     /**
-     * The game screen draws into buffers the X screen's size only when bilinear, and a phone with little memory takes
-     * Android's bilinear scaling over the screen's size four times (18 MB at 1600 × 720).
+     * The game screen draws into buffers the X screen's size only when bilinear: smooth takes Android's bilinear
+     * scaling over the screen's size four times (18 MB at 1600 × 720).
      */
-    fun filtering(scale: Int, lowMemory: Boolean = false) =
-        if (scale % NATIVE == 0 && !(lowMemory && scale > NATIVE)) "nearest" else "bilinear"
+    fun filtering(scale: Int, smooth: Boolean = false) =
+        if (scale % NATIVE == 0 && !(smooth && scale > NATIVE)) "nearest" else "bilinear"
+
+    /** Sharp or smooth is a choice only at whole multiples: other scales are always smooth. */
+    fun canBeSharp(scale: Int) = scale % NATIVE == 0 && scale > NATIVE
 
     fun cpu(default: Int) = default * 2
 
