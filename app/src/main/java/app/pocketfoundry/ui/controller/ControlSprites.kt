@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
+import app.pocketfoundry.core.game.LowMemory
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.ints
 import app.pocketfoundry.core.system.mainHandler
@@ -65,6 +66,7 @@ object ControlSprites {
     private var entries: JSONObject? = null
     private val loading = HashSet<String>()
     private var ready: () -> Unit = {}
+    @Volatile private var still = false
 
     fun get(context: Context, frame: Float, ready: () -> Unit): SpriteSet? {
         this.ready = ready
@@ -75,6 +77,9 @@ object ControlSprites {
     }
 
     private fun load(app: Context, scale: Float) {
+        // A phone with little memory gets a sprite's rest and held frames only: the 11 of a press and release were
+        // 37 MB of the GPU's memory at 1220.
+        still = LowMemory.on(app)
         wantedScale = scale
         val made = ++generation
         worker.execute {
@@ -150,18 +155,21 @@ object ControlSprites {
     private fun decode(context: Context, entry: JSONObject, scale: Float): Sprite {
         val source = context.assets.open("$DIR/" + entry.getString("file")).use { BitmapFactory.decodeStream(it) }
         val frames = entry.optInt("frames", 1)
+        val held = entry.optInt("held", 0)
+        val kept = if (still && frames > 1) listOf(0, held).distinct() else (0 until frames).toList()
+        fun at(f: Int) = kept.indexOf(f).takeIf { it >= 0 } ?: kept.lastIndex
         val sourceW = if (frames > 1) entry.getInt("frameW") else entry.getInt("w")
         val sourceH = if (frames > 1) entry.getInt("frameH") else entry.getInt("h")
         val w = (sourceW * scale).roundToInt().coerceAtLeast(1)
         val h = (sourceH * scale).roundToInt().coerceAtLeast(1)
         // Shrunk as one strip, the frames wouldn't stay whole pixels wide.
-        val sized = if (w == sourceW && h == sourceH) source else {
-            createBitmap(w * frames, h).also { out ->
+        val sized = if (w == sourceW && h == sourceH && kept.size == frames) source else {
+            createBitmap(w * kept.size, h).also { out ->
                 val canvas = Canvas(out)
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-                for (f in 0 until frames) {
+                kept.forEachIndexed { to, f ->
                     canvas.drawBitmap(source, Rect(f * sourceW, 0, (f + 1) * sourceW, sourceH),
-                                      Rect(f * w, 0, (f + 1) * w, h), paint)
+                                      Rect(to * w, 0, (to + 1) * w, h), paint)
                 }
                 source.recycle()
             }
@@ -169,12 +177,13 @@ object ControlSprites {
         val bitmap = sized.copy(Bitmap.Config.HARDWARE, false)?.also { sized.recycle() } ?: sized
         val ratio = w.toFloat() / sourceW
         return Sprite(
-            bitmap, frames, w, h,
+            bitmap, kept.size, w, h,
             entry.optDouble("cx", 0.0).toFloat() * ratio, entry.optDouble("cy", 0.0).toFloat() * ratio,
             entry.optDouble("controlW", sourceW.toDouble()).toFloat() * ratio,
             entry.optDouble("controlH", sourceH.toDouble()).toFloat() * ratio, ratio,
-            entry.optJSONArray("press")?.ints() ?: IntArray(0), entry.optJSONArray("release")?.ints() ?: IntArray(0),
-            entry.optInt("held", 0), entry.optInt("fps", 60), entry.optString("base").ifEmpty { null }, entry,
+            entry.optJSONArray("press")?.ints()?.map(::at)?.toIntArray() ?: IntArray(0),
+            entry.optJSONArray("release")?.ints()?.map(::at)?.toIntArray() ?: IntArray(0),
+            at(held), entry.optInt("fps", 60), entry.optString("base").ifEmpty { null }, entry,
         )
     }
 

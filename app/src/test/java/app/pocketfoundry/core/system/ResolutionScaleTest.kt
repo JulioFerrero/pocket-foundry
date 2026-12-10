@@ -40,6 +40,12 @@ class ResolutionScaleTest {
         assertEquals("bilinear", ResolutionScale.filtering(213))
     }
 
+    @Test fun `with little memory only the native scale is drawn nearest`() {
+        assertEquals("nearest", ResolutionScale.filtering(100, lowMemory = true))
+        assertEquals("bilinear", ResolutionScale.filtering(200, lowMemory = true))
+        assertEquals("bilinear", ResolutionScale.filtering(336, lowMemory = true))
+    }
+
     @Test fun `nearest picks the closest option, the first on a tie`() {
         assertEquals(125, ResolutionScale.nearest(listOf(100, 125, 160), 140))
         assertEquals(100, ResolutionScale.nearest(listOf(100, 150), 125))

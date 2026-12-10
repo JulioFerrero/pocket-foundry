@@ -23,7 +23,7 @@ class X11Prefs(private val context: Context) {
         set(scale) = prefs.edit {
             putString("displayResolutionMode", "scaled")
             putInt(SCALE, scale)
-            putString(FILTERING, ResolutionScale.filtering(scale))
+            putString(FILTERING, ResolutionScale.filtering(scale, prefs.getBoolean(LOW_MEMORY, false)))
         }
 
     val uiScale get() = ResolutionScale.uiScale(dpi, resolutionScale)
@@ -38,12 +38,13 @@ class X11Prefs(private val context: Context) {
 
     val hasResolutionScale get() = prefs.contains(SCALE)
 
-    fun setUp() {
+    fun setUp(lowMemory: Boolean) {
+        prefs.edit { putBoolean(LOW_MEMORY, lowMemory) }
         val scales = resolutionScales
         val saved = resolutionScale
         if (saved !in scales) resolutionScale = ResolutionScale.nearest(scales, saved)
         // Installs from before the filtering followed the scale.
-        val filtering = ResolutionScale.filtering(resolutionScale)
+        val filtering = ResolutionScale.filtering(resolutionScale, lowMemory)
         if (prefs.getString(FILTERING, null) != filtering) prefs.edit { putString(FILTERING, filtering) }
         // A keyboard app that sees a hardware keyboard's keys before the game turns them into text, and the game
         // doesn't see them held (WASD). Char-based input hides the game from keyboard apps as a text field, and Chinese
@@ -73,6 +74,7 @@ class X11Prefs(private val context: Context) {
     private companion object {
         const val SCALE = "displayScale"
         const val FILTERING = "displayFilteringMode"
+        const val LOW_MEMORY = "pocketFoundryLowMemory"
         const val DIRECT_TOUCH = "3"
     }
 }
@@ -97,7 +99,12 @@ object ResolutionScale {
             cpu(default)).distinct().sorted()
     }
 
-    fun filtering(scale: Int) = if (scale % NATIVE == 0) "nearest" else "bilinear"
+    /**
+     * The game screen draws into buffers the X screen's size only when bilinear, and a phone with little memory takes
+     * Android's bilinear scaling over the screen's size four times (18 MB at 1600 × 720).
+     */
+    fun filtering(scale: Int, lowMemory: Boolean = false) =
+        if (scale % NATIVE == 0 && !(lowMemory && scale > NATIVE)) "nearest" else "bilinear"
 
     fun cpu(default: Int) = default * 2
 

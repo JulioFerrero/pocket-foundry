@@ -2,6 +2,7 @@ package app.pocketfoundry
 
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.game.DebugPad
+import app.pocketfoundry.core.game.LowMemory
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.system.Paths
@@ -17,7 +18,7 @@ class PocketFoundryApp : LorieApp() {
         ScreenLog.install()
         logCrashes()
         Session.checkLastRun(this)
-        X11Prefs(this).setUp()
+        X11Prefs(this).setUp(LowMemory.on(this))
         MainActivity.serverSocket = Paths(this).screenSocket.path
         Drivers.setUp(this)
         GameScreens.install(this)
