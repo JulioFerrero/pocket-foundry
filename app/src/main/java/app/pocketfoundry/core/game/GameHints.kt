@@ -23,12 +23,14 @@ internal class GameHints private constructor(private val manager: PerformanceHin
     private var target = 0L
     private var seen = 0
     private var sinceJoin = 0
+    private var refused = 0
+    private var askAt = 0L
 
     private fun run() {
         val task = File("/proc/$pid/task")
         var stamp: ByteBuffer? = null
         try {
-            while (task.exists()) {
+            while (task.exists() && refused < ASKS) {
                 Thread.sleep(pollMs(target))
                 val map = stamp ?: open() ?: continue
                 stamp = map
@@ -61,10 +63,25 @@ internal class GameHints private constructor(private val manager: PerformanceHin
         }
     }
 
-    /** Factorio starts and ends threads as it loads, and Android refuses a list with one that has ended. */
+    /**
+     * Factorio starts and ends threads as it loads, and Android refuses a list with one that has ended. A phone that
+     * takes only the app's own threads would refuse every list, on every poll for the whole game: the asks spread out,
+     * and stop.
+     */
     private fun start(task: File, wanted: Long, worked: Int): PerformanceHintManager.Session? {
+        if (System.nanoTime() < askAt) return null
         val tids = threadsOf(task)
-        val made = runCatching { manager.createHintSession(tids, wanted) }.getOrNull() ?: return null
+        val asked = runCatching { manager.createHintSession(tids, wanted) }
+        val made = asked.getOrNull()
+        if (made == null) {
+            refused++
+            askAt = System.nanoTime() + againMs(refused) * 1_000_000
+            if (refused == ASKS) {
+                ScreenLog.add("performance hints: off, Android refused the game's threads $ASKS times" +
+                              (asked.exceptionOrNull()?.let { ", $it" } ?: ""))
+            }
+            return null
+        }
         session = made
         threads = tids
         target = wanted
@@ -87,6 +104,7 @@ internal class GameHints private constructor(private val manager: PerformanceHin
         internal const val KEPT = 32
         private const val SIZE = WORK + 8L * KEPT
         private const val JOIN_EVERY = 300
+        internal const val ASKS = 8
 
         fun start(context: Context, frames: File, pid: Int) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -97,6 +115,9 @@ internal class GameHints private constructor(private val manager: PerformanceHin
                 runCatching { hints.run() }.onFailure { ScreenLog.add("performance hints stopped: $it") }
             }
         }
+
+        /** After the [refused]th refusal: 0.25 s, doubling, half a minute in all. */
+        internal fun againMs(refused: Int) = (250L shl (refused - 1).coerceIn(0, 7)).coerceAtMost(30_000)
 
         /** Until the game's first frame, a load that can take a minute. */
         internal fun pollMs(targetNs: Long) = if (targetNs <= 0) 250L else (targetNs / 1_000_000).coerceIn(4, 50)
