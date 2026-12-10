@@ -58,6 +58,9 @@ internal object GameEnvironment {
 
     private fun performanceHints(context: Context, paths: Paths): Map<String, String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyMap()
+        // Android's hints come from its libandroid, which brings about 200 of Android's libraries into the game: 75 MB
+        // of its memory on a vivo X200 Ultra, at the same frame rate without them.
+        if (LowMemory.on(context)) return emptyMap()
         val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return emptyMap()
         if (manager.preferredUpdateRateNanos < 0) return emptyMap()
         return Route.hybris(paths, Runtime.vndk) + (HINTS to Route.hybrisCommon(paths).path)
