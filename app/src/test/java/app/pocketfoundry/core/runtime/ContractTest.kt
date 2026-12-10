@@ -9,6 +9,7 @@ import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.game.AudioBridge
 import app.pocketfoundry.core.game.FrameCounter
 import app.pocketfoundry.core.game.GameEnvironment
+import app.pocketfoundry.core.game.GameHints
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ResolutionScale
@@ -181,8 +182,27 @@ class ContractTest {
                      DriverCheck.Atlases.parse(format.format(1, 0, 1, 66, 64)))
     }
 
-    @Test fun `our SDL takes Android's performance hints by the name the app sets`() {
-        assertCalls(sdl, "SDL_getenv", GameEnvironment.HINTS, "SDL_pocketfoundry.c")
+    @Test fun `our SDL writes each frame's work where the app's performance hints read it`() {
+        assertEquals(GameHints.KEPT.toString(), define(sdl, "WORK_KEPT"))
+        val stamp = Regex("""(?s)struct FrameStamp\s*\{(.*?)\};""").find(sdl)?.groupValues?.get(1)
+            ?: throw AssertionError("no struct FrameStamp")
+        val sizes = mapOf("char" to 1, "Uint32" to 4, "Sint64" to 8)
+        var offset = 0
+        val offsets = mutableMapOf<String, Int>()
+        for (field in Regex("""(\w+)\s+(\w+)(?:\[(\w+)])?;""").findAll(stamp)) {
+            val (type, name, count) = field.destructured
+            val size = sizes.getValue(type)
+            offset = (offset + size - 1) / size * size
+            offsets[name] = offset
+            offset += size * when (count) {
+                "" -> 1
+                "WORK_KEPT" -> GameHints.KEPT
+                else -> count.toInt()
+            }
+        }
+        assertEquals(GameHints.TARGET, offsets["target_ns"])
+        assertEquals(GameHints.WORKED, offsets["worked"])
+        assertEquals(GameHints.WORK, offsets["work_ns"])
     }
 
     @Test fun `the GL layer loads the OpenGL and EGL, halves and writes the GPU memory by the names the app sets`() {

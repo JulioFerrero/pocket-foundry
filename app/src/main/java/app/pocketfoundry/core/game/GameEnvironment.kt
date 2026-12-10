@@ -1,16 +1,12 @@
 package app.pocketfoundry.core.game
 
 import android.content.Context
-import android.os.Build
-import android.os.PerformanceHintManager
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Route
-import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 
 internal object GameEnvironment {
-    internal const val HINTS = "POCKETFOUNDRY_HINTS"
     internal const val DETAILED_LOGS = "POCKETFOUNDRY_DETAILED_LOGS"
     internal const val LOW_GL = "POCKETFOUNDRY_LOW_GL"
     internal const val LOW_EGL = "POCKETFOUNDRY_LOW_EGL"
@@ -28,9 +24,8 @@ internal object GameEnvironment {
     private val MEMORY = mapOf("GLIBC_TUNABLES" to
                                    "glibc.malloc.mmap_threshold=1048576:glibc.malloc.trim_threshold=1048576")
 
-    fun of(context: Context, paths: Paths, driver: String): Map<String, String> =
-        Drivers.environment(context, driver) + performanceHints(context, paths) + MEMORY + detailedLogs(context) +
-            Drivers.overrides(context, driver)
+    fun of(context: Context, driver: String): Map<String, String> =
+        Drivers.environment(context, driver) + MEMORY + detailedLogs(context) + Drivers.overrides(context, driver)
 
     fun detailedLogs(context: Context) =
         if (Settings(context).detailedLogs) mapOf(DETAILED_LOGS to "1", "MESA_DEBUG" to "1") else emptyMap()
@@ -54,15 +49,5 @@ internal object GameEnvironment {
             listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null,
                           if (astc) LOW_ASTC to paths.astcCache.path else null,
                           if (astc) LOW_ASTC_PINS to paths.atlasCacheNames.path else null)
-    }
-
-    private fun performanceHints(context: Context, paths: Paths): Map<String, String> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyMap()
-        // Android's hints come from its libandroid, which brings about 200 of Android's libraries into the game: 75 MB
-        // of its memory on a vivo X200 Ultra, at the same frame rate without them.
-        if (LowMemory.on(context)) return emptyMap()
-        val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return emptyMap()
-        if (manager.preferredUpdateRateNanos < 0) return emptyMap()
-        return Route.hybris(paths, Runtime.vndk) + (HINTS to Route.hybrisCommon(paths).path)
     }
 }

@@ -1,0 +1,107 @@
+package app.pocketfoundry.core.game
+
+import android.content.Context
+import android.os.Build
+import android.os.PerformanceHintManager
+import app.pocketfoundry.core.logs.ScreenLog
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+import kotlin.concurrent.thread
+
+/**
+ * Android's performance hints for the game's threads, from the app: in the game, libandroid brought about 200 of
+ * Android's libraries with it, 75 MB of its memory on a vivo X200 Ultra. Android takes the threads of another of the
+ * app's processes (a vivo X200 Ultra, Android 16).
+ */
+internal class GameHints private constructor(private val manager: PerformanceHintManager, private val frames: File,
+                                             private val pid: Int) {
+    private var session: PerformanceHintManager.Session? = null
+    private var threads = IntArray(0)
+    private var target = 0L
+    private var seen = 0
+    private var sinceJoin = 0
+
+    private fun run() {
+        val task = File("/proc/$pid/task")
+        var stamp: ByteBuffer? = null
+        try {
+            while (task.exists()) {
+                Thread.sleep(pollMs(target))
+                val map = stamp ?: open() ?: continue
+                stamp = map
+                report(map, task)
+            }
+        } finally {
+            session?.close()
+        }
+    }
+
+    private fun report(map: ByteBuffer, task: File) {
+        val worked = map.getInt(WORKED)
+        val wanted = map.getLong(TARGET)
+        if (wanted <= 0) return
+        val session = session ?: start(task, wanted, worked) ?: return
+        if (wanted != target) {
+            session.updateTargetWorkDuration(wanted)
+            target = wanted
+        }
+        val fresh = (worked - seen).coerceIn(0, KEPT)
+        for (i in worked - fresh until worked) {
+            session.reportActualWorkDuration(map.getLong(WORK + 8 * (i and KEPT - 1)))
+        }
+        seen = worked
+        sinceJoin += fresh
+        if (sinceJoin >= JOIN_EVERY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            sinceJoin = 0
+            val now = threadsOf(task)
+            if (!now.contentEquals(threads) && runCatching { session.setThreads(now) }.isSuccess) threads = now
+        }
+    }
+
+    /** Factorio starts and ends threads as it loads, and Android refuses a list with one that has ended. */
+    private fun start(task: File, wanted: Long, worked: Int): PerformanceHintManager.Session? {
+        val tids = threadsOf(task)
+        val made = runCatching { manager.createHintSession(tids, wanted) }.getOrNull() ?: return null
+        session = made
+        threads = tids
+        target = wanted
+        seen = worked
+        ScreenLog.add("performance hints: on, ${tids.size} threads, a frame every ${wanted / 1000} us")
+        return made
+    }
+
+    private fun open(): ByteBuffer? = runCatching {
+        if (frames.length() < SIZE) return null
+        RandomAccessFile(frames, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, SIZE) }
+            .order(ByteOrder.LITTLE_ENDIAN)
+    }.getOrNull()
+
+    companion object {
+        /** SDL_pocketfoundry.c's struct FrameStamp. */
+        internal const val TARGET = 32
+        internal const val WORKED = 40
+        internal const val WORK = 48
+        internal const val KEPT = 32
+        private const val SIZE = WORK + 8L * KEPT
+        private const val JOIN_EVERY = 300
+
+        fun start(context: Context, frames: File, pid: Int) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+            val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return
+            if (manager.preferredUpdateRateNanos < 0) return
+            val hints = GameHints(manager, frames, pid)
+            thread(isDaemon = true, name = "game hints") {
+                runCatching { hints.run() }.onFailure { ScreenLog.add("performance hints stopped: $it") }
+            }
+        }
+
+        /** Until the game's first frame, a load that can take a minute. */
+        internal fun pollMs(targetNs: Long) = if (targetNs <= 0) 250L else (targetNs / 1_000_000).coerceIn(4, 50)
+
+        private fun threadsOf(task: File) =
+            task.list().orEmpty().mapNotNull { it.toIntOrNull() }.sorted().toIntArray()
+    }
+}

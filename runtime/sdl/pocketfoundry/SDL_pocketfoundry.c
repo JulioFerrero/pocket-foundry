@@ -15,8 +15,6 @@
 #include "../audio/SDL_sysaudio.h"
 #include "../joystick/SDL_joystick_c.h"
 
-#include <dirent.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -405,7 +403,9 @@ void SDL_POCKETFOUNDRY_PaceFrame(void)
     next = (next && now < next + interval) ? next + interval : now + interval;
 }
 
-// The app's FrameCounter reads it at these offsets.
+#define WORK_KEPT 32
+
+// The app's FrameCounter and GameHints read it at these offsets.
 struct FrameStamp
 {
     char magic[4];
@@ -415,22 +415,18 @@ struct FrameStamp
     Uint32 phone_boosts;
     Uint32 longest_frame_us;
     Uint32 unused;
+    Sint64 target_ns;
+    Uint32 worked;
+    Uint32 unused_2;
+    Sint64 work_ns[WORK_KEPT];
 };
 
-SDL_COMPILE_TIME_ASSERT(frame_stamp, sizeof(struct FrameStamp) == 32);
+SDL_COMPILE_TIME_ASSERT(frame_stamp, sizeof(struct FrameStamp) == 48 + 8 * WORK_KEPT);
 
-#define FPSGO_UNOPENED (-1)
-#define FPSGO_NONE (-2)
-static int fpsgo = FPSGO_UNOPENED;
-
-void SDL_POCKETFOUNDRY_CountFrame(void)
+static struct FrameStamp *POCKETFOUNDRY_Stamp(void)
 {
     static bool looked;
     static struct FrameStamp *stamp;
-    static Sint64 last_ns, second_ns, longest_ns;
-    Sint64 now_ns;
-    Uint32 longest_us = 0;
-    bool second;
 
     if (!looked) {
         const char *path = SDL_getenv("POCKETFOUNDRY_FRAMES");
@@ -449,6 +445,21 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
             }
         }
     }
+    return stamp;
+}
+
+#define FPSGO_UNOPENED (-1)
+#define FPSGO_NONE (-2)
+static int fpsgo = FPSGO_UNOPENED;
+
+void SDL_POCKETFOUNDRY_CountFrame(void)
+{
+    static Sint64 last_ns, second_ns, longest_ns;
+    struct FrameStamp *stamp = POCKETFOUNDRY_Stamp();
+    Sint64 now_ns;
+    Uint32 longest_us = 0;
+    bool second;
+
     if (stamp) {
         now_ns = (Sint64)POCKETFOUNDRY_Now();
         if (last_ns && now_ns - last_ns > longest_ns) {
@@ -477,148 +488,29 @@ void SDL_POCKETFOUNDRY_CountFrame(void)
 }
 
 /*
- * The game's glibc process can't link Android's libraries, but libhybris loads them as Mesa's Turnip patch does for
- * hardware buffers.
+ * Android's performance hints come from the app (GameHints.kt), for the game's threads: libandroid in the game brought
+ * about 200 of Android's libraries with it through libhybris, 75 MB of its memory on a vivo X200 Ultra.
  */
-typedef struct APerformanceHintManager APerformanceHintManager;
-typedef struct APerformanceHintSession APerformanceHintSession;
-
-#define HINT_THREADS_MAX 256
-#define HINT_THREADS_EVERY 300
-
-static struct
-{
-    APerformanceHintManager *(*get_manager)(void);
-    APerformanceHintSession *(*create)(APerformanceHintManager *, const int32_t *, size_t, int64_t);
-    int (*report)(APerformanceHintSession *, int64_t);
-    int (*update_target)(APerformanceHintSession *, int64_t);
-    int (*set_threads)(APerformanceHintSession *, const pid_t *, size_t); // Android 14
-    APerformanceHintSession *session;
-    int64_t target_ns;
-    Uint64 work_started_ns;
-    unsigned frames;
-    size_t thread_count;
-    pid_t threads[HINT_THREADS_MAX];
-} hints;
-
-static size_t POCKETFOUNDRY_Threads(pid_t *tids, size_t most)
-{
-    size_t count = 0;
-    struct dirent *entry;
-    DIR *dir = opendir("/proc/self/task");
-
-    if (!dir) {
-        return 0;
-    }
-    while (count < most && (entry = readdir(dir))) {
-        if (entry->d_name[0] != '.') {
-            tids[count++] = (pid_t)SDL_atoi(entry->d_name);
-        }
-    }
-    closedir(dir);
-    return count;
-}
-
-static int64_t POCKETFOUNDRY_Target(void)
-{
-    return (int64_t)(SDL_NS_PER_SECOND / (paced_fps ? paced_fps : GAME_UPS));
-}
-
-/* Android refuses a list of threads with one that has just ended. */
-static void POCKETFOUNDRY_JoinThreads(void)
-{
-    pid_t tids[HINT_THREADS_MAX];
-    size_t count;
-
-    if (!hints.set_threads) {
-        return;
-    }
-    count = POCKETFOUNDRY_Threads(tids, HINT_THREADS_MAX);
-    if (count == hints.thread_count && SDL_memcmp(tids, hints.threads, count * sizeof(pid_t)) == 0) {
-        return;
-    }
-    if (hints.set_threads(hints.session, tids, count) == 0) {
-        hints.thread_count = count;
-        SDL_memcpy(hints.threads, tids, count * sizeof(pid_t));
-    }
-}
-
-static void POCKETFOUNDRY_OpenHints(void)
-{
-    const char *path = SDL_getenv("POCKETFOUNDRY_HINTS");
-    void *common, *android = NULL;
-    void *(*android_open)(const char *, int) = NULL;
-    void *(*android_sym)(void *, const char *) = NULL;
-    APerformanceHintManager *manager;
-    int32_t self;
-
-    if (!path || !*path) {
-        return;
-    }
-    common = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
-    if (common) {
-        *(void **)&android_open = dlsym(common, "android_dlopen");
-        *(void **)&android_sym = dlsym(common, "android_dlsym");
-    }
-    if (android_open && android_sym) {
-        android = android_open("libandroid.so", RTLD_NOW);
-    }
-    if (!android) {
-        POCKETFOUNDRY_Log("Pocket Foundry performance hints: no libandroid through %s", path);
-        return;
-    }
-    *(void **)&hints.get_manager = android_sym(android, "APerformanceHint_getManager");
-    *(void **)&hints.create = android_sym(android, "APerformanceHint_createSession");
-    *(void **)&hints.report = android_sym(android, "APerformanceHint_reportActualWorkDuration");
-    *(void **)&hints.update_target = android_sym(android, "APerformanceHint_updateTargetWorkDuration");
-    *(void **)&hints.set_threads = android_sym(android, "APerformanceHint_setThreads");
-    manager = hints.get_manager ? hints.get_manager() : NULL;
-    if (!manager || !hints.create || !hints.report || !hints.update_target) {
-        POCKETFOUNDRY_Log("Pocket Foundry performance hints: Android has none here");
-        return;
-    }
-    // Factorio starts and ends threads as it loads, so a list of them made now may already be refused.
-    self = (int32_t)syscall(SYS_gettid);
-    hints.target_ns = POCKETFOUNDRY_Target();
-    hints.session = hints.create(manager, &self, 1, hints.target_ns);
-    if (!hints.session) {
-        POCKETFOUNDRY_Log("Pocket Foundry performance hints: Android refused a session");
-        return;
-    }
-    hints.thread_count = 1;
-    hints.threads[0] = self;
-    POCKETFOUNDRY_JoinThreads();
-    POCKETFOUNDRY_Log("Pocket Foundry performance hints: on, %d threads, a frame every %lld us",
-                      (int)hints.thread_count, (long long)SDL_NS_TO_US(hints.target_ns));
-}
+static Uint64 work_started_ns;
 
 void SDL_POCKETFOUNDRY_FrameWorked(void)
 {
-    static bool opened;
-    Uint64 now;
-    int64_t target;
+    struct FrameStamp *stamp = POCKETFOUNDRY_Stamp();
+    Uint64 now = POCKETFOUNDRY_Now();
+    Uint32 worked;
 
-    if (!opened) {
-        opened = true;
-        POCKETFOUNDRY_OpenHints();
-    }
-    if (!hints.session || !hints.work_started_ns) {
+    if (!stamp || !work_started_ns) {
         return;
     }
-    now = POCKETFOUNDRY_Now();
-    target = POCKETFOUNDRY_Target();
-    if (target != hints.target_ns) {
-        hints.target_ns = target;
-        hints.update_target(hints.session, target);
-    }
+    __atomic_store_n(&stamp->target_ns, (Sint64)(SDL_NS_PER_SECOND / (paced_fps ? paced_fps : GAME_UPS)),
+                     __ATOMIC_RELAXED);
     // A frame longer than a second is a load or a pause.
-    if (now - hints.work_started_ns < SDL_NS_PER_SECOND) {
-        hints.report(hints.session, (int64_t)(now - hints.work_started_ns));
+    if (now - work_started_ns >= SDL_NS_PER_SECOND) {
+        return;
     }
-    if (++hints.frames >= HINT_THREADS_EVERY) {
-        hints.frames = 0;
-        POCKETFOUNDRY_JoinThreads();
-    }
+    worked = __atomic_load_n(&stamp->worked, __ATOMIC_RELAXED);
+    __atomic_store_n(&stamp->work_ns[worked % WORK_KEPT], (Sint64)(now - work_started_ns), __ATOMIC_RELAXED);
+    __atomic_store_n(&stamp->worked, worked + 1, __ATOMIC_RELEASE);
 }
 
 /*
@@ -698,9 +590,7 @@ void SDL_POCKETFOUNDRY_FrameSwapped(void)
         POCKETFOUNDRY_Fpsgo(FPSGO_DEQUEUE, 1);
         POCKETFOUNDRY_Fpsgo(FPSGO_DEQUEUE, 0);
     }
-    if (hints.session) {
-        hints.work_started_ns = POCKETFOUNDRY_Now();
-    }
+    work_started_ns = POCKETFOUNDRY_Now();
 }
 
 #endif

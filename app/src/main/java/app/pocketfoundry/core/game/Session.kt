@@ -129,7 +129,7 @@ object Session {
     fun checkDriver(context: Context, driver: String, onStep: (String, Float) -> Unit = { _, _ -> }): CheckRecord =
         outOfGame {
             val paths = Paths(context)
-            checkNow(context, paths, driver, GameEnvironment.of(context, paths, driver), onStep)
+            checkNow(context, paths, driver, GameEnvironment.of(context, driver), onStep)
         }
 
     private fun <T> outOfGame(work: () -> T): T = synchronized(setup) {
@@ -153,7 +153,7 @@ object Session {
         while (true) {
             Drivers.prepare(context) { name, percent -> onStep("Downloading $name", percent / 100f) }
             val driver = Drivers.chosen(context)
-            val environment = GameEnvironment.of(context, paths, driver)
+            val environment = GameEnvironment.of(context, driver)
             if (DriverCheck.needed(context, paths, driver, environment)) {
                 val found = checkNow(context, paths, driver, environment, onStep)
                 val next = Drivers.chosen(context)
@@ -168,7 +168,7 @@ object Session {
                 }
             }
             val other = Recommender.toTime(context) ?: return driver
-            checkNow(context, paths, other, GameEnvironment.of(context, paths, other), onStep)
+            checkNow(context, paths, other, GameEnvironment.of(context, other), onStep)
             val faster = Drivers.chosen(context)
             if (faster == driver) return driver
             Log.i(TAG, "${Drivers.name(context, faster)} drew the speed test faster: chosen")
@@ -273,6 +273,7 @@ object Session {
         synchronized(lock) { this.game = game }
         LastRun.launched(context, driver)
         ScreenLog.add("game started")
+        if (!testing) GameHints.start(context, paths.frames, started.pid)
         if (!testing) GameResults.start(context, paths, driver, input)
         synchronized(lock) {
             lastGame = null
@@ -285,7 +286,7 @@ object Session {
     }
 
     private fun withCheck(context: Context, paths: Paths, driver: String, testing: Boolean): DriverCheck.Applied {
-        val environment = GameEnvironment.of(context, paths, driver)
+        val environment = GameEnvironment.of(context, driver)
         if (testing) return DriverCheck.Applied(environment)
         val applied = DriverCheck.applied(context, paths, driver, environment)
         if (applied.opens) return applied
