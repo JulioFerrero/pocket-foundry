@@ -229,6 +229,8 @@ static long rss_mb(void) {
 }
 
 // Shared file pages keep their data when they leave the page tables, so this is safe while the game writes them.
+// A block freed after the copy is unmapped and its addresses can go to the game's anonymous memory, which a madvise
+// would empty: each block is looked up again and dropped under the lock, which free takes before it unmaps.
 static void drop(void) {
     pthread_mutex_lock(&lock);
     const int n = nblocks;
@@ -236,8 +238,12 @@ static void drop(void) {
     pthread_mutex_unlock(&lock);
     const long before = rss_mb();
     long bytes = 0;
-    for (int i = 0; i < n; i++)
-        if (!madvise((void*)dropping[i].start, dropping[i].len, MADV_DONTNEED)) bytes += (long)dropping[i].len;
+    for (int i = 0; i < n; i++) {
+        pthread_mutex_lock(&lock);
+        const int at = find(dropping[i].start);
+        if (at >= 0 && !madvise((void*)blocks[at].start, blocks[at].len, MADV_DONTNEED)) bytes += (long)blocks[at].len;
+        pthread_mutex_unlock(&lock);
+    }
     static long next_log = 30;
     const long elapsed = (long)(time(NULL) - started);
     if (elapsed >= next_log) {
