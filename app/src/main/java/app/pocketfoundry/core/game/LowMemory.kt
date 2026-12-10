@@ -2,6 +2,7 @@ package app.pocketfoundry.core.game
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.StatFs
 import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.readOrEmpty
@@ -39,6 +40,22 @@ object LowMemory {
         }
     }
 
+    /**
+     * The game's decoded sounds and fallback fonts go to files that leave its RAM once loaded (pocketfoundry-cold.c):
+     * 252 MB of the base game, written once a start. Files a game that died left behind would only fill the storage.
+     */
+    fun coldMemory(context: Context, paths: Paths): Map<String, String> {
+        if (!on(context) || !paths.coldMemory.exists()) return emptyMap()
+        paths.coldFiles.deleteRecursively()
+        if (!paths.coldFiles.mkdirs()) return emptyMap()
+        val free = runCatching { StatFs(paths.coldFiles.path).availableBytes }.getOrDefault(0L)
+        return coldEnvironment(paths, free)
+    }
+
+    internal fun coldEnvironment(paths: Paths, freeBytes: Long): Map<String, String> =
+        if (freeBytes < COLD_ROOM) emptyMap()
+        else mapOf("LD_PRELOAD" to paths.coldMemory.path, COLD to paths.coldFiles.path)
+
     internal fun info(gameVersion: String): JSONObject = JSONObject()
         .put("name", MOD)
         .put("version", "1.0.0")
@@ -50,5 +67,8 @@ object LowMemory {
         .put("dependencies", JSONArray().put("base"))
 
     const val MOD = "pocketfoundry-low-memory"
+    internal const val COLD = "POCKETFOUNDRY_COLD"
     private const val BELOW = 3L shl 30
+    /** The files plus room to spare: a write with the storage full would end the game. */
+    internal const val COLD_ROOM = 1L shl 30
 }

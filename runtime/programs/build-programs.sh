@@ -27,5 +27,8 @@ $CC $CFLAGS -fPIC -c "$RUNTIME/programs/pocketfoundry-low.c" -o "$OBJ/pocketfoun
 # The game has its own C++ library: ours goes in hidden.
 $CXX -shared -o "$LIB/libpocketfoundry-low.so" "$OBJ"/*.o -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL \
     -Wl,--version-script="$RUNTIME/programs/pocketfoundry-low.map" -ldl -lpthread
+# It reads the game's stack to see who asks for the memory, through frame pointers.
+$CC $CFLAGS -fPIC -shared -fno-omit-frame-pointer -ftls-model=initial-exec -o "$LIB/libpocketfoundry-cold.so" \
+    "$RUNTIME/programs/pocketfoundry-cold.c" -ldl -lpthread
 $STRIP "$BIN"/* "$LIB"/*
 echo "built: $(file -b "$BIN/pocketfoundry-wm")"

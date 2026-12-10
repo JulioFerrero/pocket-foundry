@@ -24,6 +24,7 @@ class Paths(val files: File, nativeLibs: File) {
     val hybris = File(lib, "hybris")
     val hybrisLinker = File(hybris, "libhybris/linker")
     val glLayer = File(lib, "libpocketfoundry-low.so")
+    val coldMemory = File(lib, "libpocketfoundry-cold.so")
     val hybrisIcd = File(hybris, "hybris_icd.json")
 
     fun program(name: String) = File(prefix, "bin/$name")
@@ -32,8 +33,8 @@ class Paths(val files: File, nativeLibs: File) {
     val speedTest = program("pocketfoundry-speedtest")
     val speedTestSdl = program("pocketfoundry-speedtest-sdl")
 
-    val shipped get() = listOf(xkb, xLocales, gconv, sdl, eglVendors, drirc, hybris, hybrisIcd, glLayer, windowManager,
-                                    driverCheck, speedTest, speedTestSdl)
+    val shipped get() = listOf(xkb, xLocales, gconv, sdl, eglVendors, drirc, hybris, hybrisIcd, glLayer, coldMemory,
+                               windowManager, driverCheck, speedTest, speedTestSdl)
 
     /** No /tmp on Android. */
     val xSocket = File(tmp, ".X11-unix/X$DISPLAY")
@@ -44,6 +45,8 @@ class Paths(val files: File, nativeLibs: File) {
     val frameRate = File(tmp, "pocketfoundry-frame-rate")
     val frames = File(tmp, "pocketfoundry-frames")
     val gpuMemory = File(tmp, "pocketfoundry-gpu-memory")
+    /** Out of backups: the game's sounds and fonts, written again at every start. */
+    val coldFiles = File(files.parentFile, "no_backup/cold")
     /** In Android's cache folder, which it may empty when storage runs low: the layer makes the blocks again. */
     val astcCache = File(files.parentFile, "cache/astc")
 
