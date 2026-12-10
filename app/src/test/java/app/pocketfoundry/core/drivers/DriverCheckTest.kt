@@ -6,6 +6,7 @@ import app.pocketfoundry.core.drivers.DriverCheck.Result
 import app.pocketfoundry.core.system.FakePrefs
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -237,6 +238,30 @@ class DriverCheckTest {
                      saved(*plays, "swReadback" to "0").summary)
     }
 
+    @Test fun `the tiler setting whose big passes kept the GPU goes to the game, over the driver's own`() {
+        val found = saved("off" to "", "textures" to "driver", "tiler" to "1")
+        assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "1"),
+                     DriverCheck.withFindings(mapOf("PANVK_KBASE_TILER_IR" to "0"), found) { _, _ -> emptyMap() })
+        assertEquals("big drawing passes keep the GPU with incremental rendering on", saved(*plays, "tiler" to "1").summary)
+        assertEquals("big drawing passes lose the GPU with incremental rendering on and off",
+                     saved(*plays, "tilerLost" to true).summary)
+        assertEquals(true, saved(*plays, "tilerLost" to true).passed)
+    }
+
+    @Test fun `a driver with the tiler setting is checked again for its big passes, and only that one`() {
+        assertEquals(DriverCheck.version("0123456789abcdef", "", emptyMap()),
+                     DriverCheck.version("0123456789abcdef", "", emptyMap(), tiler = false))
+        assertNotEquals(DriverCheck.version("0123456789abcdef", "", emptyMap()),
+                        DriverCheck.version("0123456789abcdef", "", emptyMap(), tiler = true))
+    }
+
+    @Test fun `the big passes losing the GPU on purpose isn't a fault of the driver`() {
+        val lost = "MESA: error: zink: DEVICE LOST! (../src/gallium/drivers/zink/zink_screen.c:2709)\n"
+        val drew = "${CheckLog.MARK}off: \ndrivercheck: the picture is right\nspeed: 8.4 ms\n"
+        assertNull(DriverCheck.checkedFaults(drew + "${CheckLog.MARK}big drawing passes\n" + lost))
+        assertEquals(1, DriverCheck.checkedFaults(drew + lost + "${CheckLog.MARK}big drawing passes\n" + lost)?.count)
+    }
+
     @Test fun `a check that found nothing leaves the environment as it is`() {
         val environment = mapOf("HYBRIS_BC_TEXTURES" to "0")
         assertEquals(environment,
@@ -390,5 +415,7 @@ class DriverCheckTest {
         val speedOnly = CheckRecord("11 · 1", speedOnly = true, failed = true, drewNothing = true,
                                     why = "the speed test drew nothing in 40 s")
         assertEquals(speedOnly, CheckRecord.fromJson(JSONObject(speedOnly.toJson().toString())))
+        for (big in listOf(CheckRecord("11 · 1", tiler = "1"), CheckRecord("11 · 1", tilerLost = true)))
+            assertEquals(big, CheckRecord.fromJson(JSONObject(big.toJson().toString())))
     }
 }

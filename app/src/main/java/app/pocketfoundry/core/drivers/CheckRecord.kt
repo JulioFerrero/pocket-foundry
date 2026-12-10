@@ -21,6 +21,8 @@ data class CheckRecord(
     val atlasMb: Int = 0,
     val atlasOf: Int = 0,
     val swReadback: String? = null,
+    val tiler: String? = null,
+    val tilerLost: Boolean = false,
     val speed: List<SpeedTest.Measured>? = null,
     val memoryMb: Int = 0,
     val availableMb: Int = 0,
@@ -71,6 +73,8 @@ data class CheckRecord(
             "fast start off: the atlases come back wrong".takeIf { drew && !cache },
             swReadback?.let { "frames read back through ${if (it == "1") "cached" else "uncached"} memory" },
             "the CPU compresses: copied blocks read wrong".takeIf { passed && gpuCompression == false },
+            tiler?.let { "big drawing passes keep the GPU with incremental rendering ${if (it == "0") "off" else "on"}" },
+            "big drawing passes lose the GPU with incremental rendering on and off".takeIf { tilerLost },
         )
         val measured = listOfNotNull(
             formats.takeIf { it.isNotEmpty() },
@@ -98,6 +102,8 @@ data class CheckRecord(
         .put("atlasMb", atlasMb)
         .put("atlasOf", atlasOf)
         .putOpt("swReadback", swReadback)
+        .putOpt("tiler", tiler)
+        .put("tilerLost", tilerLost)
         .putOpt("speed", speed?.let(SpeedTest::toJson))
         .put("memory", memoryMb)
         .put("available", availableMb)
@@ -125,6 +131,8 @@ data class CheckRecord(
             atlasMb = json.optInt("atlasMb"),
             atlasOf = json.optInt("atlasOf"),
             swReadback = json.optString("swReadback").ifEmpty { null },
+            tiler = json.optString("tiler").ifEmpty { null },
+            tilerLost = json.optBoolean("tilerLost"),
             speed = json.optJSONArray("speed")?.let(SpeedTest::fromJson),
             memoryMb = json.optInt("memory"),
             availableMb = json.optInt("available"),

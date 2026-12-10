@@ -18,6 +18,12 @@ object DriverCheck {
      * probe ignore it.
      */
     internal const val SW_READBACK = "PANVK_WSI_SW_CACHED"
+    /**
+     * PanVK-kbase's tiler heap recycling and incremental rendering. Off, Factorio's sprite loading filled a Mali-G610's
+     * heap across its passes and lost the GPU, sooner with Light loading's smaller atlases; on, a Mali-G615 MC2 lost the
+     * GPU while playing. Which one keeps the GPU is found by drawing such passes.
+     */
+    internal const val TILER_IR = "PANVK_KBASE_TILER_IR"
 
     private const val NO_TIMELINES = "KHR_timeline_semaphore is required"
     private const val NO_CONFIGURATION = "drivercheck: no OpenGL configuration"
@@ -31,6 +37,9 @@ object DriverCheck {
     private const val TIMEOUT_S = 20L
     /** The atlases can go through the converter on the CPU: a few seconds on a fast phone. */
     private const val TEXTURES_TIMEOUT_S = 120L
+    /** A Mali's kernel driver gives up on a GPU that stopped after about 10 s. */
+    private const val BIG_PASSES_TIMEOUT_S = 30L
+    private const val BIG_PASSES = "big drawing passes"
     private const val REVISION = 11
     private val ANSWERS = setOf(RIGHT, WRONG)
     /**
@@ -126,6 +135,12 @@ object DriverCheck {
         return if (found.isEmpty()) null else CheckRecord.Faults(found.size, found.first())
     }
 
+    /** The tries before the last turned off what their faults came from, and the big passes lose the GPU on purpose. */
+    internal fun checkedFaults(log: String): CheckRecord.Faults? {
+        val checked = log.substring(0, log.indexOf(CheckLog.MARK + BIG_PASSES).takeIf { it >= 0 } ?: log.length)
+        return faults(checked.substring(checked.lastIndexOf(CheckLog.MARK + OFF).coerceAtLeast(0)))
+    }
+
     fun cacheMaker(context: Context, driver: String) = "$driver · ${version(context, driver)}"
 
     internal fun withFindings(environment: Map<String, String>, found: CheckRecord,
@@ -135,7 +150,8 @@ object DriverCheck {
         val withOff = hiding(base, found.off)
         val chosen = found.textures
         val withWay = if (chosen.isEmpty() || chosen == NO_WAY) withOff else withOff + way(chosen, withOff)
-        return found.swReadback?.let { withWay + (SW_READBACK to it) } ?: withWay
+        val withReadback = found.swReadback?.let { withWay + (SW_READBACK to it) } ?: withWay
+        return found.tiler?.let { withReadback + (TILER_IR to it) } ?: withReadback
     }
 
     private fun forGame(paths: Paths, driver: String, environment: Map<String, String>, found: CheckRecord) =
@@ -187,6 +203,7 @@ object DriverCheck {
             if (found is Found.Right) {
                 record = textures(withFindings(environment, record) { _, _ -> emptyMap() }, record)
                 if (record.passed) record = timeSpeed(environment, record)
+                if (record.passed) record = bigPasses(environment, record)
             }
             return keep(start, withMemory(record, CheckLog.since(paths, start)))
         }
@@ -247,6 +264,23 @@ object DriverCheck {
                 .minByOrNull { (_, measured) -> measured.sumOf { it.ms } } ?: timed.first()
             if (speed.isNotEmpty()) ScreenLog.add("speed test: ${SpeedTest.summary(speed)}")
             return record.copy(swReadback = readback, speed = speed)
+        }
+
+        private fun bigPasses(environment: Map<String, String>, record: CheckRecord): CheckRecord {
+            val game = forGame(paths, driver, environment, record)
+            val own = game[TILER_IR] ?: return record
+            onStep(BIG_PASSES, 0.9f)
+            CheckLog.note(paths, BIG_PASSES)
+            for (value in listOf(own, if (own == "0") "1" else "0")) {
+                val ran = CheckLog.runLogged(paths, driver, listOf(paths.driverCheck.path, "tiler"),
+                                             game + (TILER_IR to value), BIG_PASSES_TIMEOUT_S, ANSWERS)
+                if (ran.exit?.status == RIGHT) {
+                    ScreenLog.add("driver check: $BIG_PASSES keep the GPU with $TILER_IR=$value")
+                    return record.copy(tiler = value)
+                }
+            }
+            ScreenLog.add("driver check: $BIG_PASSES lose the GPU with $TILER_IR at 0 and at 1")
+            return record.copy(tilerLost = true)
         }
 
         private fun timeOnly(environment: Map<String, String>): CheckRecord {
@@ -316,9 +350,8 @@ object DriverCheck {
         return record.copy(memoryMb = total.toInt(), availableMb = available.toInt())
     }
 
-    /** The tries before the last turned off what their faults came from. */
     private fun withFaults(record: CheckRecord, log: String): CheckRecord {
-        val found = faults(log.substring(log.lastIndexOf(CheckLog.MARK + OFF).coerceAtLeast(0))) ?: return record
+        val found = checkedFaults(log) ?: return record
         ScreenLog.add("driver check: the GPU faulted ${found.count} times: ${found.first}")
         return record.copy(faults = found)
     }
@@ -355,8 +388,9 @@ object DriverCheck {
 
     private fun version(context: Context, driver: String) =
         version(Runtime.version(context), if (Drivers.isPhone(driver)) Gpu.driverVersion.orEmpty() else "",
-                Drivers.overrides(context, driver))
+                Drivers.overrides(context, driver), TILER_IR in Drivers.environment(context, driver))
 
-    internal fun version(runtime: String, phoneDriver: String, overrides: Map<String, String>) =
-        listOf(REVISION, runtime, phoneDriver, overrides).joinToString(" · ")
+    /** Only drivers with the tiler setting are checked again for the big passes. */
+    internal fun version(runtime: String, phoneDriver: String, overrides: Map<String, String>, tiler: Boolean = false) =
+        listOfNotNull(REVISION, runtime, phoneDriver, overrides, BIG_PASSES.takeIf { tiler }).joinToString(" · ")
 }

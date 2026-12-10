@@ -691,6 +691,86 @@ static int check_cells(const Drawn *drawn)
     return right;
 }
 
+#define TILER_TILES 128
+#define TILER_SIZE (TILER_TILES * 16)
+#define TEXT(x) #x
+#define NUMBER(x) TEXT(x)
+#define TILER_LAYERS 128
+#define TILER_PASSES 16
+#define TILER_TRIANGLES (TILER_TILES * TILER_TILES * TILER_LAYERS)
+
+static const char *TILER_VERTEX_SHADER =
+    "#version 330 core\n"
+    "const int TILES = " NUMBER(TILER_TILES) ";\n"
+    "void main() {\n"
+    "    int tile = (gl_VertexID / 3) % (TILES * TILES);\n"
+    "    vec2 corner = vec2[3](vec2(-0.4, -0.4), vec2(0.4, -0.4), vec2(0.0, 0.4))[gl_VertexID % 3];\n"
+    "    vec2 at = (vec2(tile % TILES, tile / TILES) + 0.5 + corner) / float(TILES);\n"
+    "    gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+
+static const char *TILER_FRAGMENT_SHADER =
+    "#version 330 core\n"
+    "uniform vec4 color;\n"
+    "out vec4 fragment;\n"
+    "void main() { fragment = color; }\n";
+
+// Factorio loads its sprites into many framebuffers between flushes, and PanVK-kbase without its tiler heap recycling
+// (PANVK_KBASE_TILER_IR) filled the heap across those passes until the GPU was lost. Sixteen passes of two million
+// small triangles in one submit, about a gigabyte of tiler data, do the same in a second or two.
+static int tiler(void)
+{
+    GLuint targets[2], framebuffers[2], empty;
+    glGenFramebuffers(2, framebuffers);
+    for (int t = 0; t < 2; t++) {
+        targets[t] = texture();
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, TILER_SIZE, TILER_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[t]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, targets[t], 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            say("tiler: the pictures couldn't be made");
+            return 2;
+        }
+        glViewport(0, 0, TILER_SIZE, TILER_SIZE);
+        glClearColor(0, 0, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    GLuint drawing = program(TILER_VERTEX_SHADER, TILER_FRAGMENT_SHADER);
+    if (!drawing) {
+        say("tiler: the shaders didn't compile");
+        return 2;
+    }
+    glGenVertexArrays(1, &empty);
+    glBindVertexArray(empty);
+    glUseProgram(drawing);
+    GLint color = glGetUniformLocation(drawing, "color");
+    glUniform4f(color, 1, 0, 0, 1);
+    for (int pass = 0; pass < TILER_PASSES; pass++) {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[pass % 2]);
+        glDrawArrays(GL_TRIANGLES, 0, 3 * TILER_TRIANGLES);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[0]);
+    glUniform4f(color, 0, 1, 0, 1);
+    glDrawArrays(GL_TRIANGLES, 0, 3 * TILER_TILES * TILER_TILES / 2);
+    static unsigned char row[TILER_SIZE][4];
+    int wrong = 0;
+    for (int y = 8; y < TILER_SIZE && !wrong; y += 16 * 37) {
+        glReadPixels(0, y, TILER_SIZE, 1, GL_RGBA, GL_UNSIGNED_BYTE, row);
+        for (int x = 8; x < TILER_SIZE; x += 16) {
+            const int green = y < TILER_SIZE / 2;
+            const unsigned char *got = row[x];
+            if (got[0] != (green ? 0 : 255) || got[1] != (green ? 255 : 0) || got[2] != 0) {
+                say("tiler: the picture is %d,%d,%d at %d,%d", got[0], got[1], got[2], x, y);
+                wrong = 1;
+                break;
+            }
+        }
+    }
+    if (glGetError() != GL_NO_ERROR) wrong = 1;
+    say("tiler: %s", wrong ? "the picture is wrong" : "the picture is right");
+    return wrong;
+}
+
 int main(int argc, char **argv)
 {
     on_crash("drivercheck");
@@ -707,6 +787,11 @@ int main(int argc, char **argv)
         return 2;
     }
     memory();
+    if (argc > 1 && !strcmp(argv[1], "tiler")) {
+        int result = tiler();
+        glx_close(&glx);
+        return result;
+    }
     if (argc > 1 && !strcmp(argv[1], "textures")) {
         int result = textures();
         glx_close(&glx);
