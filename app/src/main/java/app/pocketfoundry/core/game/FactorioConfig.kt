@@ -50,7 +50,7 @@ object FactorioConfig {
                             compression, textures(uncompressed, prefs.getBoolean(UNCOMPRESSED_APPLIED, true)),
                             effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
                             noGpuMemory = Route.of(paths, driver).gles,
-                            lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false))
+                            lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false), lowMemory = LowMemory.on(context))
         for ((key, value) in DebugEnv.read(context, "config")) {
             val section = key.substringBefore('.', "")
             if (section.isNotEmpty()) config = setIni(config, section, key.substringAfter('.'), value)
@@ -105,7 +105,7 @@ object FactorioConfig {
 
     internal fun update(ini: String, readData: String, writeData: String, keyboard: Boolean, spriteQuality: SpriteQuality,
                         compression: Compression, textures: String?, effects: Boolean?, atlasCache: Boolean,
-                        noGpuMemory: Boolean = false, lowVram: Boolean = false): String {
+                        noGpuMemory: Boolean = false, lowVram: Boolean = false, lowMemory: Boolean = false): String {
         var config = if (ini.startsWith("; version=")) ini else VERSION_HEADER
         config = setIni(config, "path", "read-data", readData)
         config = setIni(config, "path", "write-data", writeData)
@@ -132,6 +132,10 @@ object FactorioConfig {
             config = setIni(config, "graphics", "max-texture-size", "8192")
             config = setIni(config, "graphics", "texture-streaming", "false")
         }
+        // Loading, Factorio draws sprites into framebuffers as big as its largest atlas and reads them back through
+        // buffers as big: at 8192, 96 MB and 64 more. At 4096 the GPU memory's peak on the Mali route (a desktop run
+        // with Low sprites) went from 318 MB to 204, with the same 164 in play and the same picture.
+        if (lowMemory) config = setIni(config, "graphics", "max-texture-size", "4096")
         return config
     }
 

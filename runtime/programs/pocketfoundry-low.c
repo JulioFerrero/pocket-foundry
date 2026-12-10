@@ -111,6 +111,9 @@ static void* real_gl(const char* name) {
 
 static int halving;
 static const char* memory_file;
+// MobileGlues keeps the game's icons, an RGBA atlas 8192 wide, as ASTC, a quarter of what the game asks for, and BC1
+// atlases as ASTC 4x4, twice: the textures it says it made are counted in place of the game's calls.
+static size_t (*driver_texture_bytes)(void);
 static int astc_on;
 static void astc_start(const char* dir);
 
@@ -121,6 +124,7 @@ __attribute__((constructor)) static void open_real(void) {
     egl_library = dlopen(egl && *egl ? egl : "libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
     if (!gl_library) say_layer("no OpenGL library: %s", dlerror());
     if (gl_library) real_glXGetProcAddressARB = dlsym(gl_library, "glXGetProcAddressARB");
+    if (gl_library) driver_texture_bytes = (__typeof__(driver_texture_bytes))dlsym(gl_library, "mg_texture_bytes");
     if (egl_library) real_eglGetProcAddress = dlsym(egl_library, "eglGetProcAddress");
 #define RESOLVE_EGL(name) forward_##name = egl_library ? dlsym(egl_library, #name) : NULL; \
     if (!forward_##name && real_eglGetProcAddress) forward_##name = real_eglGetProcAddress(#name);
@@ -140,8 +144,9 @@ __attribute__((constructor)) static void open_real(void) {
     }
     const char* file = getenv("POCKETFOUNDRY_GPU_MEMORY");
     memory_file = file && *file ? strdup(file) : NULL;
-    say_layer("in front of %s and %s, GPU memory counted%s%s", gl && *gl ? gl : "libGL.so.1",
-              egl && *egl ? egl : "libEGL.so.1", memory_file ? " into " : "", memory_file ? memory_file : "");
+    say_layer("in front of %s and %s, GPU memory counted%s%s%s", gl && *gl ? gl : "libGL.so.1",
+              egl && *egl ? egl : "libEGL.so.1", memory_file ? " into " : "", memory_file ? memory_file : "",
+              driver_texture_bytes ? ", textures as the driver made them" : "");
     if (halving) say("on");
 }
 
@@ -386,15 +391,19 @@ static void* write_memory(void* unused) {
         pthread_mutex_lock(&count_lock);
         const struct tally t = texture_tally, b = buffer_tally, r = renderbuffer_tally;
         pthread_mutex_unlock(&count_lock);
-        const int64_t total = t.bytes + b.bytes + r.bytes;
+        const int64_t made = driver_texture_bytes ? (int64_t)driver_texture_bytes() : t.bytes;
+        const int64_t total = made + b.bytes + r.bytes;
         if (memory_file && total != written) {
             if (publish(total)) written = total;
             else if (!failed++) say_layer("%s can't be written: %s", memory_file, strerror(errno));
         }
         if (second % 10 == 0 && total >> 20 != logged >> 20) {
-            say_layer("GPU memory counted: %lld MB, textures %lld MB in %d, buffers %lld MB in %d, renderbuffers %lld MB "
-                      "in %d", (long long)total >> 20, (long long)t.bytes >> 20, t.objects, (long long)b.bytes >> 20,
-                      b.objects, (long long)r.bytes >> 20, r.objects);
+            char asked[48] = "";
+            if (driver_texture_bytes)
+                snprintf(asked, sizeof asked, " (the game asked for %lld MB)", (long long)t.bytes >> 20);
+            say_layer("GPU memory counted: %lld MB, textures %lld MB in %d%s, buffers %lld MB in %d, renderbuffers %lld "
+                      "MB in %d", (long long)total >> 20, (long long)made >> 20, t.objects, asked,
+                      (long long)b.bytes >> 20, b.objects, (long long)r.bytes >> 20, r.objects);
             logged = total;
         }
     }

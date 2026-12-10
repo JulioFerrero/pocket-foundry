@@ -12,9 +12,9 @@ import java.io.File
 class FactorioConfigTest {
     private fun update(ini: String, keyboard: Boolean = false, compression: Compression = Compression.GPU,
                        textures: String? = null, effects: Boolean? = null, atlasCache: Boolean = true,
-                       noGpuMemory: Boolean = false, lowVram: Boolean = false) =
+                       noGpuMemory: Boolean = false, lowVram: Boolean = false, lowMemory: Boolean = false) =
         FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, SpriteQuality.MEDIUM, compression, textures, effects,
-                              atlasCache, noGpuMemory, lowVram)
+                              atlasCache, noGpuMemory, lowVram, lowMemory)
 
     private fun value(ini: String, section: String, key: String) = ini.lines()
         .dropWhile { it != "[$section]" }.drop(1).takeWhile { !it.startsWith("[") }
@@ -26,6 +26,11 @@ class FactorioConfigTest {
         assertEquals("false", value(hidden, "graphics", "texture-streaming"))
         assertNull(value(update(""), "graphics", "max-texture-size"))
         assertNull(value(update(""), "graphics", "texture-streaming"))
+    }
+
+    @Test fun `a phone under 3 GB keeps atlases at most 4096 wide, on any route`() {
+        assertEquals("4096", value(update("", lowMemory = true), "graphics", "max-texture-size"))
+        assertEquals("4096", value(update("", noGpuMemory = true, lowMemory = true), "graphics", "max-texture-size"))
     }
 
     @Test fun `setIni adds a missing section at the end`() {
