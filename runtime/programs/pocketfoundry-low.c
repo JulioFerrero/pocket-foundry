@@ -334,10 +334,57 @@ static void forget_groups(GLuint texture) {
         }
 }
 
+/*
+ * Adreno's OpenGL ES takes a compressed upload that ends in part of a block only when it reaches both the right and the
+ * bottom edge, in any format, its own BC too (a vivo X200 Ultra's Adreno 830). An atlas 4092 tall is 2046 at half, and
+ * the game's pieces along its bottom went missing. The last row and column of blocks are kept here, and go up from the
+ * piece to the corner.
+ */
+struct edges {
+    GLuint texture;
+    int level;
+    uint8_t* row;
+    uint8_t* column;
+    struct edges* next;
+};
+
+static struct edges* edge_list;
+
+static struct edges* edges_of(GLuint texture, int level, int across, int down, int size, int row, int column) {
+    for (struct edges* e = edge_list; e; e = e->next)
+        if (e->texture == texture && e->level == level) return e;
+    struct edges* e = calloc(1, sizeof *e);
+    if (!e) return NULL;
+    e->row = row ? calloc((size_t)across, (size_t)size) : NULL;
+    e->column = column ? calloc((size_t)down, (size_t)size) : NULL;
+    if ((row && !e->row) || (column && !e->column)) {
+        free(e->row);
+        free(e->column);
+        free(e);
+        return NULL;
+    }
+    e->texture = texture, e->level = level, e->next = edge_list;
+    edge_list = e;
+    return e;
+}
+
+static void forget_edges(GLuint texture) {
+    for (struct edges** e = &edge_list; *e;) {
+        if ((*e)->texture == texture) {
+            struct edges* gone = *e;
+            *e = gone->next;
+            free(gone->row);
+            free(gone->column);
+            free(gone);
+        } else
+            e = &(*e)->next;
+    }
+}
+
 static void forget(GLuint id) {
     pthread_mutex_lock(&lock);
     struct texture* t = texture_of(id, 0);
-    if (t && t->half) forget_groups(id);
+    if (t && t->half) forget_groups(id), forget_edges(id);
     if (t) memset(t, 0, sizeof *t);
     pthread_mutex_unlock(&lock);
 }
@@ -648,7 +695,7 @@ static int start_texture(GLuint id, GLenum format, GLsizei width, GLsizei height
         pthread_mutex_unlock(&lock);
         return 0;
     }
-    if (t->half) forget_groups(id);
+    if (t->half) forget_groups(id), forget_edges(id);
     memset(t, 0, sizeof *t);
     if (half) {
         t->half = 1, t->codec = codec, t->format = format, t->width = width, t->height = height;
@@ -671,13 +718,55 @@ static int start_texture(GLuint id, GLenum format, GLsizei width, GLsizei height
     return kept;
 }
 
-static void write_blocks(const struct texture* t, int level, int x, int y, int width, int height, const uint8_t* data) {
+static void send_blocks(const struct texture* t, int level, int x, int y, int width, int height, const uint8_t* data) {
     const GLsizei w = level_size(t->width / 2, level), h = level_size(t->height / 2, level);
     const GLsizei px = x * 4, py = y * 4;
     const GLsizei pw = (x + width) * 4 > w ? w - px : width * 4, ph = (y + height) * 4 > h ? h - py : height * 4;
     if (pw <= 0 || ph <= 0) return;
     real_glCompressedTexSubImage2D(GL_TEXTURE_2D, level, px, py, pw, ph, t->format,
                                    width * height * block_bytes(t->codec), data);
+}
+
+static void write_blocks(GLuint id, const struct texture* t, int level, int x, int y, int width, int height,
+                         const uint8_t* data) {
+    const GLsizei w = level_size(t->width / 2, level), h = level_size(t->height / 2, level);
+    const int across = blocks(w), down = blocks(h), size = block_bytes(t->codec);
+    const int row = (h & 3) && y + height == down, column = (w & 3) && x + width == across;
+    if (!row && !column) {
+        send_blocks(t, level, x, y, width, height, data);
+        return;
+    }
+    const int corner = x + width == across && y + height == down;
+    uint8_t* rest = malloc((size_t)(row ? across - x : down - y) * size);
+    pthread_mutex_lock(&lock);
+    struct edges* e = rest ? edges_of(id, level, across, down, size, h & 3, w & 3) : NULL;
+    if (e && row) memcpy(e->row + (size_t)x * size, data + (size_t)(height - 1) * width * size, (size_t)width * size);
+    if (e && column)
+        for (int r = 0; r < height; r++)
+            memcpy(e->column + (size_t)(y + r) * size, data + ((size_t)r * width + width - 1) * size, size);
+    if (e && !corner) {
+        if (row) memcpy(rest, e->row + (size_t)x * size, (size_t)(across - x) * size);
+        else memcpy(rest, e->column + (size_t)y * size, (size_t)(down - y) * size);
+    }
+    pthread_mutex_unlock(&lock);
+    if (!e || corner) {
+        send_blocks(t, level, x, y, width, height, data);
+    } else if (row) {
+        if (height > 1) send_blocks(t, level, x, y, width, height - 1, data);
+        send_blocks(t, level, x, down - 1, across - x, 1, rest);
+    } else {
+        uint8_t* left = width > 1 ? malloc((size_t)(width - 1) * height * size) : NULL;
+        if (left) {
+            for (int r = 0; r < height; r++)
+                memcpy(left + (size_t)r * (width - 1) * size, data + (size_t)r * width * size, (size_t)(width - 1) * size);
+            send_blocks(t, level, x, y, width - 1, height, left);
+            free(left);
+        } else if (width > 1) {
+            send_blocks(t, level, x, y, width, height, data);
+        }
+        send_blocks(t, level, across - 1, y, 1, down - y, rest);
+    }
+    free(rest);
 }
 
 struct upload {
@@ -768,7 +857,7 @@ static int upload_half(GLuint id, const struct texture* t, int level, const stru
             halve_blocks(t->codec, four, out + ((size_t)(gy - gy0) * w + (gx - gx0)) * u->size);
         }
     const double written = now();
-    write_blocks(t, level, gx0, gy0, w, h, out);
+    write_blocks(id, t, level, gx0, gy0, w, h, out);
     free(out);
     pthread_mutex_lock(&lock);
     write_seconds += now() - written;
