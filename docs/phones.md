@@ -87,6 +87,12 @@ From players' reports, the game results players share, and tests on the vivo and
 |---|---|---|---|
 | AYN Thor | Adreno 740 | Turnip | 60 on a big factory |
 
+#### Blackview
+
+| Phone | GPU | Driver | FPS |
+|---|---|---|---|
+| Blackview BL9000 Pro | Mali-G77 | Phone's OpenGL ES | 30, its 30 FPS setting |
+
 #### Fairphone
 
 | Phone | GPU | Driver | FPS |
@@ -119,12 +125,15 @@ From players' reports, the game results players share, and tests on the vivo and
 | HONOR 90 | Adreno 644 | Turnip | 60 |
 | HONOR 200 | Adreno 720 | Turnip | 59–60, Medium sprites |
 | HONOR 400 | Adreno 720 | Turnip | 60, High sprites |
+| HONOR Magic7 Lite | Adreno 710 | Turnip | 60, Medium sprites |
+|  |  | Freedreno | 35, Medium sprites |
 | HONOR WIN | Adreno 840 | Turnip | 60, High sprites |
 
 #### Huawei
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
+| Huawei MatePad Pro (2019) | Mali-G76 | PanVK 1.2.9 | 17, its 30 FPS setting |
 | HUAWEI nova 5T | Mali-G76 | Phone's OpenGL ES | 53–60 |
 | HUAWEI nova 9 | Adreno 642L | Turnip | 59, Low sprites |
 | HUAWEI nova 12i | Adreno 610 | Phone's OpenGL ES | 20–54, Medium sprites |
@@ -141,6 +150,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
 | Infinix GT 30 Pro | Mali-G615 | Phone's OpenGL ES | 57 |
+| Infinix HOT 20S | Mali-G57 | PanVK-kbase 26.3.1 | 39–50, Low sprites |
 | Infinix HOT 50 Pro | Mali-G57 | Phone's OpenGL ES | 36–60 |
 | Infinix Hot 60i | Mali-G52 | Phone's Vulkan | [35–52, Medium sprites](https://github.com/JulioFerrero/pocket-foundry/issues/1) |
 | Infinix NOTE 30 | Mali-G57 | Phone's OpenGL ES | 52–60 |
@@ -160,6 +170,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Motorola Edge 40 Neo | Mali-G610 | Phone's OpenGL ES | 60, Medium sprites |
 | Motorola Edge 60 Pro | Mali-G615 | PanVK-kbase 26.3.1 | 50–59 |
 |  |  | Phone's OpenGL ES | 58 |
+| Motorola Signature 27 | Adreno 850 | Turnip | 60, High sprites |
 
 #### Nothing
 
@@ -167,6 +178,7 @@ From players' reports, the game results players share, and tests on the vivo and
 |---|---|---|---|
 | CMF Phone 2 Pro | Mali-G615 | Phone's OpenGL ES | 60, Low sprites |
 | Nothing Phone (1) | Adreno 642L | Freedreno |  |
+| Nothing Phone (2) | Adreno 730 | Turnip | 60, High sprites |
 | Nothing Phone (2a) | Mali-G610 | Phone's OpenGL ES | 60, Medium sprites |
 
 #### nubia, REDMAGIC
@@ -229,6 +241,9 @@ From players' reports, the game results players share, and tests on the vivo and
 | Galaxy A14 | Mali-G52 | Phone's OpenGL ES | 30 |
 | Galaxy A14 5G | Mali-G68 | Phone's OpenGL ES | 20–60 |
 | Galaxy A15 | Mali-G57 | Phone's OpenGL ES | 60 |
+| Galaxy A16 | Mali-G57 | PanVK-kbase 26.3.1 | 40, Low sprites |
+| Galaxy A22 5G | Mali-G57 | Phone's OpenGL ES | 46, Medium sprites |
+|  |  | PanVK-kbase 26.3.1 | 39, Low sprites |
 | Galaxy A34 5G | Mali-G68 | Phone's Vulkan | 57–60 |
 |  |  | Phone's OpenGL ES | [22–60, Medium sprites, Space Age](https://github.com/JulioFerrero/pocket-foundry/issues/53) |
 | Galaxy A36 5G | Adreno 710 | Turnip | 60, Medium sprites |
@@ -311,6 +326,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
 | POCO 26077PC53G | Adreno 840 | Phone's OpenGL ES | 60 |
+| POCO F1 | Adreno 630 | Turnip | 59–60, Medium sprites |
 | POCO F3 | Adreno 650 | Turnip | [30–60, High sprites](https://github.com/JulioFerrero/pocket-foundry/issues/92) |
 | POCO F5 | Adreno 725 | Turnip | 60, High sprites |
 | POCO F5 Pro | Adreno 730 | Turnip | [60](https://github.com/JulioFerrero/pocket-foundry/issues/20) |
@@ -335,6 +351,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Redmi 12 | Mali-G52 | Phone's OpenGL ES | 45–60 |
 | Redmi 12C | Mali-G52 | Phone's OpenGL ES | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/71) |
 | Redmi 13C | Mali-G52 | Phone's OpenGL ES | [60](https://github.com/JulioFerrero/pocket-foundry/issues/78) |
+| Redmi 15C | Mali-G52 | Phone's OpenGL ES | 44, Low sprites |
 | Redmi K50 | Mali-G610 | Phone's OpenGL ES | 58–59 |
 | Redmi K50i | Mali-G610 | Phone's Vulkan | 30, its 30 FPS setting |
 | Redmi K80 | Adreno 750 | Turnip | 60, High sprites |
@@ -355,6 +372,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Redmi Pad | Mali-G57 | Phone's OpenGL ES | 30 |
 |  |  | PanVK-kbase 26.3.1 | 28 |
 | Redmi Pad 2 | Mali-G57 | Phone's OpenGL ES | 58–60 |
+| Redmi Turbo 3 | Adreno 735 | Turnip | 60, High sprites |
 | Redmi Turbo 4 | Mali-G720 | Phone's OpenGL ES | 60 |
 | Xiaomi 11T | Mali-G77 | Phone's OpenGL ES | 48, Medium sprites |
 |  |  | PanVK-kbase RC3 | [60, High sprites](https://github.com/JulioFerrero/pocket-foundry/issues/55) |
@@ -387,17 +405,19 @@ From players' reports, the game results players share, and tests on the vivo and
 | Adreno 613 | WIKO SNP-AN00 |
 | Adreno 618 | Redmi Note 10 Pro, Redmi Note 12 Pro 4G, Xiaomi Mi Note 10 |
 | Adreno 619 | POCO X5 5G |
+| Adreno 630 | POCO F1 |
 | Adreno 640 | Xiaomi Mi 9T Pro |
 | Adreno 642L | HUAWEI nova 9, Nothing Phone (1), POCO X5 Pro 5G, realme GT Master Edition |
 | Adreno 644 | HONOR 90 |
 | Adreno 650 | Galaxy S20 FE, POCO F3, realme GT Neo 3T, Retroid Pocket Flip 2, Xiaomi Mi 10T Pro, Xiaomi Pad 6 |
 | Adreno 660 | Galaxy S21 FE, realme GT |
-| Adreno 710 | Galaxy A36 5G, POCO M8 5G, POCO X6 |
+| Adreno 710 | Galaxy A36 5G, HONOR Magic7 Lite, POCO M8 5G, POCO X6 |
 | Adreno 720 | HONOR 200, HONOR 400 |
 | Adreno 722 | Retroid Pocket Duo |
 | Adreno 725 | POCO F5, Redmi Note 12 Turbo |
-| Adreno 730 | Galaxy S22, Galaxy Tab S8, POCO F5 Pro, realme GT 2 Pro, Xperia 5 IV |
+| Adreno 730 | Galaxy S22, Galaxy Tab S8, Nothing Phone (2), POCO F5 Pro, realme GT 2 Pro, Xperia 5 IV |
 | Adreno 732 | Xiaomi Pad 7 |
+| Adreno 735 | Redmi Turbo 3 |
 | Adreno 740 | AYN Thor, Galaxy S23, Galaxy S23 Ultra, Galaxy Tab S9, POCO F6 Pro, Retroid Pocket 6, Xiaomi 13 |
 | Adreno 750 | Galaxy S24, Galaxy S24 Ultra, Lenovo Legion Tab Gen 3, OnePlus 12, OnePlus Ace 3 Pro, Poco F7 Pro, REDMAGIC 9 Pro, Redmi K80 |
 | Adreno 810 | Fairphone 6, iQOO Z10 5G |
@@ -406,13 +426,13 @@ From players' reports, the game results players share, and tests on the vivo and
 | Adreno 830 | Galaxy S25, Galaxy S25 Ultra, iQOO Neo10 Pro+, iQOO Neo11, vivo X200 Ultra, Xiaomi 15 |
 | Adreno 831 | XREAL Android XR Puck |
 | Adreno 840 | Galaxy S26 Ultra, Galaxy Z Fold8 Ultra, Galaxy Z Fold (SM-F971U1), HONOR WIN, OnePlus 15, POCO 26077PC53G, POCO F9 Ultra |
-| Adreno 850 | REDMAGIC 12 Pro |
-| Mali-G52 | Galaxy A05, Galaxy A14, Infinix Hot 60i, realme C25s, Redmi 9, Redmi 9 Prime, Redmi 10X 4G, Redmi 12, Redmi 12C, Redmi 13C, Redmi Note 9, Tecno Spark 30, vivo Y33s |
-| Mali-G57 | Galaxy A15, Galaxy XCover7, Infinix HOT 50 Pro, Infinix NOTE 30, Lenovo Idea Tab, nubia Neo 2 5G, Poco M6 Pro 4G, realme 11, realme C53, realme C61, realme C71, Redmi Note 10T 5G, Redmi Note 11S, Redmi Note 11T 5G, Redmi Note 12S, Redmi Note 14 4G, Redmi Pad, Redmi Pad 2, Tecno Camon 20 Pro, Tecno Pova 6 Neo, Ulefone Armor 33 |
+| Adreno 850 | Motorola Signature 27, REDMAGIC 12 Pro |
+| Mali-G52 | Galaxy A05, Galaxy A14, Infinix Hot 60i, realme C25s, Redmi 9, Redmi 9 Prime, Redmi 10X 4G, Redmi 12, Redmi 12C, Redmi 13C, Redmi 15C, Redmi Note 9, Tecno Spark 30, vivo Y33s |
+| Mali-G57 | Galaxy A15, Galaxy A16, Galaxy A22 5G, Galaxy XCover7, Infinix HOT 20S, Infinix HOT 50 Pro, Infinix NOTE 30, Lenovo Idea Tab, nubia Neo 2 5G, Poco M6 Pro 4G, realme 11, realme C53, realme C61, realme C71, Redmi Note 10T 5G, Redmi Note 11S, Redmi Note 11T 5G, Redmi Note 12S, Redmi Note 14 4G, Redmi Pad, Redmi Pad 2, Tecno Camon 20 Pro, Tecno Pova 6 Neo, Ulefone Armor 33 |
 | Mali-G68 | Galaxy A14 5G, Galaxy A34 5G, Galaxy A54, IIIF150 Raptor 5G, realme 10 Pro+, Redmi Note 12 Pro 5G |
 | Mali-G72 | Galaxy Tab S6 Lite |
-| Mali-G76 | Galaxy S10, Galaxy S10e, HUAWEI nova 5T, Huawei P30, Redmi Note 10S |
-| Mali-G77 | Galaxy S20, Xiaomi 11T |
+| Mali-G76 | Galaxy S10, Galaxy S10e, Huawei MatePad Pro (2019), HUAWEI nova 5T, Huawei P30, Redmi Note 10S |
+| Mali-G77 | Blackview BL9000 Pro, Galaxy S20, Xiaomi 11T |
 | Mali-G78 | Pixel 6, Pixel 6a |
 | Mali-G610 | Motorola Edge 40 Neo, Nothing Phone (2a), Redmi K50, Redmi K50i, Redmi Note 13 Pro+, Xiaomi 13T |
 | Mali-G615 | CMF Phone 2 Pro, Infinix GT 30 Pro, Motorola Edge 60 Pro, Poco X6 Pro, POCO X7, realme 13+ 5G, realme 16 Pro, realme P4 5G, Tecno Camon 50 Ultra, Tecno Pova 7 Ultra 5G, Xiaomi 14T |

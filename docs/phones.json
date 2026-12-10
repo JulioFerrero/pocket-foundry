@@ -2258,6 +2258,161 @@
           "date": "2026-12-07"
         }
       ]
+    },
+    {
+      "phone": "Redmi Turbo 3",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 735",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 15C",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "44, Low sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F1",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 630",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "59–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Nothing Phone (2)",
+      "brand": "Nothing",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR Magic7 Lite",
+      "brand": "Honor",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        },
+        {
+          "driver": "Freedreno",
+          "result": "35, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "Motorola Signature 27",
+      "brand": "Motorola",
+      "gpu": "Adreno 850",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Huawei MatePad Pro (2019)",
+      "brand": "Huawei",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "PanVK 1.2.9",
+          "result": "17, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix HOT 20S",
+      "brand": "Infinix",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "39–50, Low sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A16",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "40, Low sprites",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A22 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "46, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-10"
+        },
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "39, Low sprites",
+          "source": "shared",
+          "date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "phone": "Blackview BL9000 Pro",
+      "brand": "Blackview",
+      "gpu": "Mali-G77",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-09"
+        }
+      ]
     }
   ]
 }
