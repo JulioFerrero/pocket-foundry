@@ -218,7 +218,7 @@ static long rss_mb(void) {
 }
 
 // Shared file pages keep their data when they leave the page tables, so this is safe while the game writes them.
-static void drop(long round) {
+static void drop(void) {
     pthread_mutex_lock(&lock);
     const int n = nblocks;
     memcpy(dropping, blocks, sizeof blocks[0] * (size_t)n);
@@ -227,19 +227,25 @@ static void drop(long round) {
     long bytes = 0;
     for (int i = 0; i < n; i++)
         if (!madvise((void*)dropping[i].start, dropping[i].len, MADV_DONTNEED)) bytes += (long)dropping[i].len;
-    if (round == 1 || round % 20 == 0)
+    static long next_log = 30;
+    const long elapsed = (long)(time(NULL) - started);
+    if (elapsed >= next_log) {
+        next_log = elapsed < 600 ? 600 : elapsed + 600;
         fprintf(stderr, "Cold memory: %d blocks, %ld MB, out of the game's RAM at %ld s: RSS %ld -> %ld MB\n", n,
-                bytes >> 20, (long)(time(NULL) - started), before, rss_mb());
+                bytes >> 20, elapsed, before, rss_mb());
+    }
 }
 
 static void* dropper(void* unused) {
     (void)unused;
     const char* every = getenv("POCKETFOUNDRY_COLD_DROP");
-    const int gap = every ? atoi(every) : 30;
+    // The game decodes its sounds in its first seconds, while its sprites load: dropped every 30 s, they held 350 MB
+    // more until the first drop and the peak while loading was 1175 MB, not 873, on a vivo X200 Ultra.
+    const int gap = every ? atoi(every) : 2;
     if (gap <= 0) return NULL;
-    for (long round = 1;; round++) {
+    for (;;) {
         sleep((unsigned)gap);
-        drop(round);
+        drop();
     }
     return NULL;
 }
