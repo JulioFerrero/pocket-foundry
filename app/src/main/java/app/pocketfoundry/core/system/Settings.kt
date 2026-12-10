@@ -50,17 +50,18 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var askedBluetooth by prefs.bool("askedBluetooth", false)
 
     var frameRate by prefs.int("frameRate", 60)
-    /** The game's decoded sounds and fonts in files out of its RAM (pocketfoundry-cold.c). */
-    var soundsOnStorage by prefs.bool(SOUNDS_ON_STORAGE, true)
+    /** The game's decoded sounds and fonts in files out of its RAM (pocketfoundry-cold.c), written at each start. */
+    var soundsOnStorage by prefs.bool(SOUNDS_ON_STORAGE, false)
     /** Sprites loaded on one thread into atlases at most 4096 wide. */
     var lightLoading by prefs.bool(LIGHT_LOADING, false)
     var smoothScaling by prefs.bool(SMOOTH_SCALING, false)
     var animatedButtons by prefs.bool(ANIMATED_BUTTONS, true)
     var phoneDefaultsSet by prefs.bool("phoneDefaultsSet", false)
+    var soundsByRam by prefs.bool("soundsByRam", false)
 
     fun setPhoneDefaults(phone: Phone, onlyUnset: Boolean) = prefs.edit {
         fun put(key: String, value: Boolean) { if (!onlyUnset || !prefs.contains(key)) putBoolean(key, value) }
-        put(SOUNDS_ON_STORAGE, true)
+        put(SOUNDS_ON_STORAGE, phone.small)
         put(LIGHT_LOADING, phone.small)
         put(SMOOTH_SCALING, phone.small)
         put(ANIMATED_BUTTONS, !phone.small)

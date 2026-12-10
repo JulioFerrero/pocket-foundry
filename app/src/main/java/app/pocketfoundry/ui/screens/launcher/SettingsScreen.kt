@@ -178,7 +178,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         dropdownSetting("Sprite quality", sprites),
         setting("Graphics", graphics),
         noteSetting("Light loading", "less memory, slower to load", lightLoading),
-        noteSetting("Sounds on storage", "less memory, needs 1 GB free", soundsOnStorage),
+        noteSetting("Sounds on storage", "less memory, writes to storage at each start", soundsOnStorage),
         setting("Driver", driver, CONTROL_WIDTH, SMALL_HEIGHT))
 
     private fun interfacePage() = page(

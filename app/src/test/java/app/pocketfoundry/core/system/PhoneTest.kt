@@ -32,10 +32,10 @@ class PhoneTest {
         assertFalse(settings.animatedButtons)
     }
 
-    @Test fun `a bigger phone keeps its sounds on storage and the rest as it was`() {
+    @Test fun `a bigger phone keeps its sounds in memory and the rest as it was`() {
         val settings = Settings(FakePrefs())
         settings.setPhoneDefaults(big, onlyUnset = true)
-        assertTrue(settings.soundsOnStorage)
+        assertFalse(settings.soundsOnStorage)
         assertFalse(settings.lightLoading)
         assertFalse(settings.smoothScaling)
         assertTrue(settings.animatedButtons)
@@ -50,6 +50,24 @@ class PhoneTest {
         settings.setPhoneDefaults(small, onlyUnset = false)
         assertTrue(settings.soundsOnStorage)
         assertFalse(settings.animatedButtons)
+    }
+
+    @Test fun `a bigger phone that 0_9_7-beta_11 gave sounds on storage gets them back in memory, once`() {
+        val upgraded = Settings(FakePrefs("phoneDefaultsSet" to true, "soundsOnStorage" to true))
+        Phone.setDefaultsOnce(upgraded, big)
+        assertFalse(upgraded.soundsOnStorage)
+        upgraded.soundsOnStorage = true
+        Phone.setDefaultsOnce(upgraded, big)
+        assertTrue(upgraded.soundsOnStorage)
+
+        val smallUpgraded = Settings(FakePrefs("phoneDefaultsSet" to true, "soundsOnStorage" to true))
+        Phone.setDefaultsOnce(smallUpgraded, small)
+        assertTrue(smallUpgraded.soundsOnStorage)
+
+        val fresh = Settings(FakePrefs())
+        Phone.setDefaultsOnce(fresh, big)
+        assertFalse(fresh.soundsOnStorage)
+        assertTrue(fresh.phoneDefaultsSet)
     }
 
     @Test fun `a small phone's game starts at half resolution or coarser`() {

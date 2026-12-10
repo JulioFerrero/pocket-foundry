@@ -22,10 +22,14 @@ class Phone(val ramBytes: Long, val lowRam: Boolean, val cores: Int) {
             return Phone(info.totalMem, am.isLowRamDevice, java.lang.Runtime.getRuntime().availableProcessors())
         }
 
-        fun setDefaultsOnce(context: Context) {
-            val settings = Settings(context)
+        fun setDefaultsOnce(context: Context) = setDefaultsOnce(Settings(context), of(context))
+
+        internal fun setDefaultsOnce(settings: Settings, phone: Phone) {
+            // 0.9.7-beta.11 put the sounds on storage on every phone, 360 MB written at each start.
+            if (settings.phoneDefaultsSet && !settings.soundsByRam && !phone.small) settings.soundsOnStorage = false
+            settings.soundsByRam = true
             if (settings.phoneDefaultsSet) return
-            settings.setPhoneDefaults(of(context), onlyUnset = true)
+            settings.setPhoneDefaults(phone, onlyUnset = true)
             settings.phoneDefaultsSet = true
         }
     }
