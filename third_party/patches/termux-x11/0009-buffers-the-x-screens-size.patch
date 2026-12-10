@@ -1,0 +1,67 @@
+Termux:X11 draws into buffers the X screen's size, not the view's, when it scales the picture up bilinear.
+
+Scaled up bilinear, the picture looks the same when the compositor scales it instead. The view's three buffers at a
+Xiaomi 12T's 2712 x 1220 held 40 MB of the app's memory, at an X screen of 807 x 363 3.7 MB. The renderer's viewport
+is in the buffer's pixels and the one it reports back for touches in the view's. Nearest-neighbour stays at the view's
+size: the compositor's scaling would blur it.
+
+Upstream: no.
+Drop: never.
+
+diff --git a/lorie/src/main/java/com/termux/x11/LorieView.java b/lorie/src/main/java/com/termux/x11/LorieView.java
+--- a/lorie/src/main/java/com/termux/x11/LorieView.java
++++ b/lorie/src/main/java/com/termux/x11/LorieView.java
+@@ -69,6 +69,8 @@
+     private final MainActivity activity = MainActivity.findActivity(getContext());
+     private Callback mCallback;
+     private final Point p = new Point();
++    private int bufferW, bufferH;   // the surface's buffers, 0 while they follow the view's size
++    private float bufferToViewX = 1.f, bufferToViewY = 1.f;
+     private final Rect contentInsets = new Rect();
+     private final Rect availableRect = new Rect();
+     private final Rect viewport = new Rect();
+@@ -449,7 +451,8 @@
+     private void setRendererViewport(int viewportLeft, int viewportTop, int viewportWidth, int viewportHeight,
+                                             float sourceLeft, float sourceTop, float sourceWidth, float sourceHeight) {
+         MainActivity.handler.post(() -> {
+-            inputViewport.set(viewportLeft, viewportTop, viewportLeft + viewportWidth, viewportTop + viewportHeight);
++            inputViewport.set(Math.round(viewportLeft * bufferToViewX), Math.round(viewportTop * bufferToViewY),
++                    Math.round((viewportLeft + viewportWidth) * bufferToViewX), Math.round((viewportTop + viewportHeight) * bufferToViewY));
+             inputSourceLeft = sourceLeft;
+             inputSourceTop = sourceTop;
+             inputSourceWidth = sourceWidth;
+@@ -512,6 +515,23 @@
+ 
+         if (!dimensionsFrozen)
+             getDimensionsFromSettings(availableW, availableH);
++
++        // Scaled up bilinear anyway, the picture is the same from buffers the X screen's size that the compositor
++        // scales: the view's own three at 2712 x 1220 held 40 MB.
++        int scale = "scaled".equals(prefs.displayResolutionMode.get()) && !"nearest".equals(prefs.displayFilteringMode.get())
++                ? Math.max(100, prefs.displayScale.get()) : 100;
++        int wantW = scale > 100 ? Math.max(1, surfaceW * 100 / scale) : 0, wantH = scale > 100 ? Math.max(1, surfaceH * 100 / scale) : 0;
++        if (wantW != bufferW || wantH != bufferH) {
++            bufferW = wantW;
++            bufferH = wantH;
++            if (wantW == 0)
++                getHolder().setSizeFromLayout();
++            else
++                getHolder().setFixedSize(wantW, wantH);
++        }
++        float toBufferX = bufferW == 0 ? 1.f : bufferW / (float) surfaceW, toBufferY = bufferH == 0 ? 1.f : bufferH / (float) surfaceH;
++        bufferToViewX = 1.f / toBufferX;
++        bufferToViewY = 1.f / toBufferY;
+ 
+         int drawW = availableW;
+         int drawH = availableH;
+@@ -538,7 +558,9 @@
+             inputSourceWidth = p.x;
+             inputSourceHeight = p.y;
+         }
+-        setViewport(mNativeContext, viewport.left, viewport.top, viewport.width(), viewport.height(), p.x, p.y, hiddenBottom);
++        setViewport(mNativeContext, Math.round(viewport.left * toBufferX), Math.round(viewport.top * toBufferY),
++                Math.round(viewport.width() * toBufferX), Math.round(viewport.height() * toBufferY), p.x, p.y,
++                Math.round(hiddenBottom * toBufferY));
+ 
+         updateInputTransform();
+         if (!dimensionsFrozen)
