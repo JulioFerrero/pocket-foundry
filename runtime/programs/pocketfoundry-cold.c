@@ -1,8 +1,9 @@
 // What the game decodes once and then rarely reads, its sounds and their files and its fallback fonts, about 256 MB of
 // the base game's 2.1 on a desktop test (2026-12-10), lives in unlinked files instead of anonymous memory. Every
-// POCKETFOUNDRY_COLD_DROP seconds those pages leave the game's page tables: Android counts neither them nor swap for
-// them, the kernel drops them under pressure without writing them anywhere, and a page the game reads again is a minor
-// fault from the page cache. A minute of walking with sounds playing brought back 9 MB.
+// POCKETFOUNDRY_COLD_DROP seconds those pages leave the game's page tables, and Android counts neither them nor swap for
+// them. They are a file's dirty pages: the kernel writes them to the storage, once a start, and can then drop them under
+// pressure; a page the game reads again is a minor fault from the page cache, or a read from the storage. A minute of
+// walking with sounds playing brought back 9 MB.
 //
 // Preloaded: the game asks for this memory long before any library of ours could be loaded.
 #define _GNU_SOURCE
@@ -27,7 +28,6 @@ extern void* __libc_calloc(size_t, size_t);
 extern void* __libc_realloc(void*, size_t);
 extern void* __libc_memalign(size_t, size_t);
 
-#define PAGE 4096u
 #define MAX_BLOCKS 65536
 #define MAX_SITES 16
 #define MAX_RANGES 64
@@ -55,6 +55,17 @@ static long seq;
 static time_t started;
 static __thread int inside;
 static __thread uintptr_t stack_hi;
+static size_t page;
+
+// Android 15 phones can run 16 KB pages, and the game's libraries ask for memory before this library's constructor.
+static size_t page_size(void) {
+    size_t size = __atomic_load_n(&page, __ATOMIC_RELAXED);
+    if (!size) {
+        size = (size_t)sysconf(_SC_PAGESIZE);
+        __atomic_store_n(&page, size, __ATOMIC_RELAXED);
+    }
+    return size;
+}
 
 static int find(uintptr_t start) {
     int lo = 0, hi = nblocks - 1;
@@ -109,11 +120,11 @@ static int from_a_site(void) {
 }
 
 static void* cold(size_t size) {
-    if (!on || inside || size < PAGE) return NULL;
+    if (!on || inside || size < page_size()) return NULL;
     inside = 1;
     void* p = NULL;
     if (!from_a_site()) goto out;
-    const size_t len = (size + PAGE - 1) & ~(size_t)(PAGE - 1);
+    const size_t len = (size + page_size() - 1) & ~(page_size() - 1);
     char path[480];
     // The game runs itself again after a mod change, and a game that died between open and unlink leaves its file.
     snprintf(path, sizeof path, "%s/%d-%ld", dir, getpid(), __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED));
@@ -151,7 +162,7 @@ out:
 }
 
 static size_t ours(void* p, int take, size_t* len) {
-    if (!p || ((uintptr_t)p & (PAGE - 1)) || !nblocks) return 0;
+    if (!p || ((uintptr_t)p & (page_size() - 1)) || !nblocks) return 0;
     pthread_mutex_lock(&lock);
     const int at = find((uintptr_t)p);
     size_t size = 0;
@@ -198,7 +209,7 @@ void* reallocarray(void* p, size_t a, size_t b) {
     return realloc(p, n);
 }
 static void* aligned(size_t align, size_t n) {
-    void* p = align <= PAGE ? cold(n) : NULL;
+    void* p = align <= page_size() ? cold(n) : NULL;
     return p ? p : __libc_memalign(align, n);
 }
 void* memalign(size_t a, size_t n) { return aligned(a, n); }
@@ -209,8 +220,8 @@ int posix_memalign(void** out, size_t a, size_t n) {
     *out = p;
     return 0;
 }
-void* valloc(size_t n) { return aligned(PAGE, n); }
-void* pvalloc(size_t n) { return aligned(PAGE, (n + PAGE - 1) & ~(size_t)(PAGE - 1)); }
+void* valloc(size_t n) { return aligned(page_size(), n); }
+void* pvalloc(size_t n) { return aligned(page_size(), (n + page_size() - 1) & ~(page_size() - 1)); }
 size_t malloc_usable_size(void* p) {
     static size_t (*real)(void*);
     const size_t size = ours(p, 0, NULL);
@@ -260,15 +271,20 @@ static void* dropper(void* unused) {
     // more until the first drop and the peak while loading was 1175 MB, not 873, on a vivo X200 Ultra.
     const int gap = every ? atoi(every) : 2;
     if (gap <= 0) return NULL;
+    const int longest = gap > 64 ? gap : 64;
+    int wait = gap;
     for (;;) {
         struct timespec until;
         clock_gettime(CLOCK_REALTIME, &until);
-        until.tv_sec += gap;
+        until.tv_sec += wait;
         pthread_mutex_lock(&drop_lock);
         while (__atomic_load_n(&since_drop, __ATOMIC_RELAXED) < DROP_BYTES &&
                pthread_cond_timedwait(&drop_now, &drop_lock, &until) != ETIMEDOUT) {}
         pthread_mutex_unlock(&drop_lock);
-        __atomic_store_n(&since_drop, 0, __ATOMIC_RELAXED);
+        // Loaded, the game makes no new blocks, and a drop every 2 s for the rest of the game only woke the CPU: with
+        // nothing new the wait doubles up to a minute, still dropping what the game reads again.
+        if (__atomic_exchange_n(&since_drop, 0, __ATOMIC_RELAXED)) wait = gap;
+        else wait = wait * 2 < longest ? wait * 2 : longest;
         drop();
     }
     return NULL;
