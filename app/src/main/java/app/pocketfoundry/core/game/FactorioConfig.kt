@@ -136,6 +136,10 @@ object FactorioConfig {
         // buffers as big: at 8192, 96 MB and 64 more. At 4096 the GPU memory's peak on the Mali route (a desktop run
         // with Low sprites) went from 318 MB to 204, with the same 164 in play and the same picture.
         if (lowMemory) config = setIni(config, "graphics", "max-texture-size", "4096")
+        // Its sprite loader decodes files ahead on each thread: with the atlases from its cache, the 151 sprites
+        // outside them held 295 MB at once on 7 threads. On 1 the peak while loading was 531 MB on a vivo X200 Ultra,
+        // on 2 it was 573, and the load took 13.4 s, 1 s more.
+        if (lowMemory) config = setIni(config, "graphics", "max-sprite-loading-threads", "1")
         return config
     }
 

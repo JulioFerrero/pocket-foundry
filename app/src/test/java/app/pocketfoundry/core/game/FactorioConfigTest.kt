@@ -33,6 +33,11 @@ class FactorioConfigTest {
         assertEquals("4096", value(update("", noGpuMemory = true, lowMemory = true), "graphics", "max-texture-size"))
     }
 
+    @Test fun `a phone under 3 GB loads sprites on one thread`() {
+        assertEquals("1", value(update("", lowMemory = true), "graphics", "max-sprite-loading-threads"))
+        assertEquals(null, value(update(""), "graphics", "max-sprite-loading-threads"))
+    }
+
     @Test fun `setIni adds a missing section at the end`() {
         assertEquals("; version=13\n[general]\nlocale=\n\n[graphics]\na=1\n",
                      FactorioConfig.setIni("; version=13\n[general]\nlocale=\n", "graphics", "a", "1"))
