@@ -7,6 +7,7 @@ import app.pocketfoundry.core.drivers.DriverCheck
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Drivers.Compression
 import app.pocketfoundry.core.drivers.Route
+import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
@@ -45,11 +46,15 @@ object FactorioConfig {
         val uncompressed = compression == Compression.NONE || compression == Compression.ASTC
         val old = if (paths.config.exists()) paths.config.readText() else ""
         // Factorio derives its paths from its executable (here the loader).
-        val config = update(old, paths.gameReadData.path, paths.gameData.path, keyboard, settings.spriteQuality,
+        var config = update(old, paths.gameReadData.path, paths.gameData.path, keyboard, settings.spriteQuality,
                             compression, textures(uncompressed, prefs.getBoolean(UNCOMPRESSED_APPLIED, true)),
                             effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
                             noGpuMemory = Route.of(paths, driver).gles,
                             lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false))
+        for ((key, value) in DebugEnv.read(context, "config")) {
+            val section = key.substringBefore('.', "")
+            if (section.isNotEmpty()) config = setIni(config, section, key.substringAfter('.'), value)
+        }
         paths.config.parentFile?.mkdirs()
         paths.config.writeText(config)
         prefs.edit {

@@ -251,7 +251,8 @@ object Session {
         val testProgram = DebugEnv.read(context, "test")["program"]?.takeIf { it.matches(TOOL_NAME) }
         val testing = testProgram != null
         val command = if (testProgram != null) listOf(paths.program(testProgram).path)
-                      else listOf(paths.gameBinary.path, "--config", paths.config.path) + gameArgs
+                      else listOf(paths.gameBinary.path, "--config", paths.config.path) + gameArgs +
+                          DebugEnv.read(context, "args")["extra"].orEmpty().split(' ').filter { it.isNotEmpty() }
         val applied = withCheck(context, paths, driver, testing)
         // The game's config and its UI scale follow the graphics and resolution.
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
