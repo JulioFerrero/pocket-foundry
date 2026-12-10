@@ -75,11 +75,24 @@ static uintptr_t top_of_stack(void) {
     return stack_hi;
 }
 
+// A phone with pointer authentication signs return addresses into the bits above its address size, 39 on a vivo X200
+// Ultra, where a mask for 48 bits left them on and the game's sounds, 132 MB, stayed in its RAM. XPACLRI strips them
+// on any address size, and is a no-op on a CPU without it.
+static uintptr_t unsigned_return(uintptr_t ret) {
+#if defined(__aarch64__)
+    register uintptr_t lr __asm__("x30") = ret;
+    __asm__("hint #7" : "+r"(lr));
+    return lr;
+#else
+    return ret;
+#endif
+}
+
 static int from_a_site(void) {
     const uintptr_t hi = top_of_stack();
     uintptr_t* fp = __builtin_frame_address(0);
     for (int n = 0; fp && n < 24 && (uintptr_t)(fp + 2) <= hi; n++) {
-        const uintptr_t ret = fp[1] & 0x0000ffffffffffffULL;
+        const uintptr_t ret = unsigned_return(fp[1]);
         for (int r = 0; r < nranges; r++)
             if (ret >= ranges[r].lo && ret < ranges[r].hi) return 1;
         uintptr_t* next = (uintptr_t*)fp[0];
