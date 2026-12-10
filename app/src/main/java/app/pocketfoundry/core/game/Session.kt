@@ -258,7 +258,6 @@ object Session {
         if (!testing) GraphicsDefaults.useSpeedTest(context, driver)
         val compression = FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
         if (!testing) GameFilesProvider.unnumberMods(paths.mods).forEach { ScreenLog.add(it) }
-        if (!testing) LowMemory.writeMod(context, paths)
         val route = Route.of(paths, driver)
         val environment =
             GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW,
