@@ -7,10 +7,15 @@ import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ProgressInputStream
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
+import app.pocketfoundry.core.game.FactorioSums.Verdict
 import app.pocketfoundry.core.system.untarXz
 import org.json.JSONObject
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 
 object GameImport {
     fun installedVersion(context: Context): String? {
@@ -34,16 +39,52 @@ object GameImport {
         val started = System.nanoTime()
         val staging = paths.gameStaging
         staging.deleteRecursively()
-        try {
-            ProgressInputStream(Uris.open(context, uri), Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
-            refusal(paths, staging)?.let { throw IOException(it) }
-            replace(paths, staging)
-        } catch (e: Exception) {
-            staging.deleteRecursively()
-            throw e
+        val digest = MessageDigest.getInstance("SHA-256")
+        Uris.open(context, uri).use { raw ->
+            val file = DigestInputStream(raw, digest)
+            try {
+                ProgressInputStream(KeptOpen(file), Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
+                refusal(paths, staging)?.let { throw Refused(it) }
+                replace(paths, staging)
+            } catch (e: Exception) {
+                staging.deleteRecursively()
+                throw explained(e, verdict(context, uri, file, digest))
+            }
+            verdict(context, uri, file, digest)
         }
         Log.i(TAG, "Imported the game in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
+
+    // The archive's end, or a failure, comes before the file's: the rest is read here for its hash.
+    private class KeptOpen(input: InputStream) : FilterInputStream(input) {
+        override fun close() {}
+    }
+
+    private fun verdict(context: Context, uri: Uri, file: InputStream, digest: MessageDigest): Verdict = try {
+        val buffer = ByteArray(1 shl 16)
+        while (file.read(buffer) >= 0) continue
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        FactorioSums.load(context).verdict(sha, Uris.displayName(context, uri))
+            .also { Log.i(TAG, "The imported file's SHA-256 is $sha: $it") }
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't check the imported file against Factorio's sums", e)
+        Verdict.Unknown
+    }
+
+    class Refused(message: String) : IOException(message)
+
+    /** A refusal is about which file it is, and a full phone about the phone: the file's sums change neither. */
+    internal fun explained(error: Exception, verdict: Verdict): Exception = when {
+        error is Refused || error.storageFull() -> error
+        verdict is Verdict.Official -> IOException("The import failed on Pocket Foundry's side: report it from Logs. " +
+            "The file is Factorio's own ${verdict.name}, undamaged (${error.message?.trimEnd('.') ?: error}).", error)
+        verdict is Verdict.Damaged -> IOException("This download is damaged: download it again. It doesn't match " +
+            "Factorio's own ${verdict.name}.", error)
+        else -> error
+    }
+
+    private fun Throwable.storageFull(): Boolean =
+        generateSequence(this) { it.cause }.any { it.message.orEmpty().contains("ENOSPC") }
 
     /** The old game is moved aside, not deleted, until the new one is in place: a failed move would lose it. */
     internal fun replace(paths: Paths, staging: File, move: (File, File) -> Boolean = File::renameTo) {
