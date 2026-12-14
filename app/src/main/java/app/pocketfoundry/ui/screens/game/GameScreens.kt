@@ -34,6 +34,7 @@ import app.pocketfoundry.core.stats.batteryTemperature
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.ui.controller.InputRouter
 import app.pocketfoundry.ui.controller.PointerGestures
+import app.pocketfoundry.ui.controller.TypingIntent
 import app.pocketfoundry.core.system.mainHandler
 import app.pocketfoundry.ui.kit.Backdrop
 import app.pocketfoundry.ui.kit.MATCH
@@ -108,7 +109,7 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
         CpuBoost.start(activity)
         val screen = screens[activity]
         screen?.resume()
-        if (InputBridge.textInputOn) screen?.keyboardOnFocus(activity)
+        screen?.keyboardBackOnResume(activity)
         screen?.border?.apply()
         screen?.showOverlay(activity)
         if (editorRequested) {
@@ -136,11 +137,15 @@ object GameScreens : Application.ActivityLifecycleCallbacks {
 }
 
 private const val KEYBOARD_BACK_MS = 300L
+/** A slow phone's Factorio can take a second to open the box a tap or a button asked for. */
+private const val TYPING_AFTER_INPUT_MS = 2000L
 
 private class GameScreen(activity: MainActivity) {
     private val input = Session.input
     private val settings = Settings(activity)
     private var keyboardBack = Runnable {}
+    private val typing = TypingIntent(TYPING_AFTER_INPUT_MS)
+    private var keyboardUp = false
     private val overlay = OverlayView(activity, StatsSampler(FrameCounter(Paths(activity).frames), gamePid = { Session.gamePid },
                                                              temperature = { batteryTemperature(activity.applicationContext) },
                                                              gpuMemory = Paths(activity).gpuMemory))
@@ -163,7 +168,7 @@ private class GameScreen(activity: MainActivity) {
                                                                   Gravity.TOP or Gravity.START))
         overlay.shown = false
         view.onKeyboard = { activity.lorieView.toggleKeyboardVisible() }
-        InputBridge.onTextInput = { typing -> mainHandler.post { showKeyboard(activity, typing) } }
+        InputBridge.onTextInput = { on -> mainHandler.post { textInput(activity, on) } }
         keyboardBack = Runnable { if (InputBridge.textInputOn) showKeyboard(activity, true) }
         if (input == Input.KEYS) {
             val keys = KeyOut { code, down ->
@@ -184,7 +189,8 @@ private class GameScreen(activity: MainActivity) {
         takeKeysFirst(activity) { event -> InputUse.key(event); pads.key(event) }
         activity.window.callback = InputRouter(activity.window.callback, view, gestures, pads::key, pads::motion, launcher,
                                                panelOpen = { view.panelOpen }, closePanel = view::closePanel,
-                                               onGameTouch = ::keyboardAfterTouch)
+                                               onGameTouch = ::keyboardAfterTouch,
+                                               onInput = { typing.input(SystemClock.uptimeMillis()) })
     }
 
     fun showOverlay(activity: MainActivity) = overlay.show(settings, activity.dpi(settings.border))
@@ -211,8 +217,14 @@ private class GameScreen(activity: MainActivity) {
         mainHandler.postDelayed(keyboardBack, KEYBOARD_BACK_MS)
     }
 
+    private fun textInput(activity: MainActivity, on: Boolean) {
+        if (on && !typing.asked(SystemClock.uptimeMillis())) return
+        showKeyboard(activity, on)
+    }
+
     // Android drops a keyboard asked for before the window has focus, which comes after onResume.
-    fun keyboardOnFocus(activity: MainActivity) {
+    fun keyboardBackOnResume(activity: MainActivity) {
+        if (!InputBridge.textInputOn || !keyboardUp) return
         val lorie = activity.lorieView
         if (lorie.hasWindowFocus()) return showKeyboard(activity, true)
         lorie.viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
@@ -225,6 +237,7 @@ private class GameScreen(activity: MainActivity) {
     }
 
     fun showKeyboard(activity: MainActivity, visible: Boolean) {
+        keyboardUp = visible
         if (input == Input.KEYBOARD || keyboardConnected(activity)) return
         activity.lorieView.setKeyboardVisible(visible)
     }

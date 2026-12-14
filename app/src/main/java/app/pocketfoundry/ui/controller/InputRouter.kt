@@ -18,6 +18,7 @@ class InputRouter(
     private val panelOpen: () -> Boolean,
     private val closePanel: () -> Unit,
     private val onGameTouch: () -> Unit,
+    private val onInput: () -> Unit,
 ) : Window.Callback by target {
 
     // A HashSet would allocate.
@@ -37,6 +38,7 @@ class InputRouter(
         }
         // A set's name is typed on the phone keyboard.
         if (panelOpen()) return target.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) onInput()
         if (keyFirst(event)) return true
         // A mouse's back button is a right click in the game.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(InputDevice.SOURCE_MOUSE)) {
@@ -52,6 +54,8 @@ class InputRouter(
             if (claimed != 0 || forwarded != 0) onCancel()
             return target.dispatchTouchEvent(event)
         }
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) onInput()
         // Termux:X11 handles a mouse as a mouse: the gestures would take it for a finger.
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return target.dispatchTouchEvent(event)
         controller.getLocationInWindow(location)
