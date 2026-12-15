@@ -13,6 +13,7 @@ import androidx.core.graphics.withTranslation
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 class Blueprint(private val welcome: Boolean) : Drawing() {
@@ -81,8 +82,13 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
     }
 
     private var time = 0.0
+    // The import counts in whole percents, a second apart on a fast download, and a part was built in two of them:
+    // it came in by halves. The parts follow this instead, which glides after the count.
+    private var shown = 0f
 
     override fun draw(canvas: Canvas, width: Int, height: Int, time: Double) {
+        val elapsed = (time - this.time).coerceIn(0.0, 0.1)
+        shown = if (percent < shown) percent.toFloat() else shown + (percent - shown) * (1 - exp(-elapsed / 0.5)).toFloat()
         this.time = time
         canvas.withSave {
             cover(canvas, width, height, W, H)
@@ -110,7 +116,7 @@ class Blueprint(private val welcome: Boolean) : Drawing() {
 
     private fun built(step: Int): Float =
         if (welcome) easeOut(((time - welcomeAt(step) - 0.8) / 0.45).toFloat())
-        else ((percent - (2 + 2 * step)) / 2f).coerceIn(0f, 1f)
+        else easeOut(((shown - (2 + 2 * step)) / 2f).coerceIn(0f, 1f))
 
     private fun ghost(step: Int, dashes: PathEffect): Paint? {
         val t = ((time - welcomeAt(step)) / 1.1).toFloat()

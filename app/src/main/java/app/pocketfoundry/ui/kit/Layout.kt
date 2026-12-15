@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.InputType
 import android.text.TextUtils
@@ -30,6 +31,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -200,10 +202,22 @@ fun groove(context: Context) = View(context).apply {
 
 private class BarView(context: Context) : View(context) {
     var fraction = 0f
-        set(value) { field = value.coerceIn(0f, 1f); invalidate() }
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            if (field < shown) shown = field
+            invalidate()
+        }
+    // Progress comes in whole percents, a second apart on a download: the bar glides between them.
+    private var shown = 0f
+    private var drawnAt = 0L
     private val paint = Paint()
 
     override fun onDraw(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val elapsed = (now - drawnAt).coerceIn(0L, 100L) / 1000f
+        drawnAt = now
+        shown += (fraction - shown) * (1 - exp(-elapsed / 0.3f))
+        if (fraction - shown > 0.0005f) postInvalidateOnAnimation() else shown = fraction
         val w = width.toFloat()
         val h = height.toFloat()
         val edge = context.dp(3f)
@@ -211,7 +225,7 @@ private class BarView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.color = 0xE6000000.toInt()
         canvas.drawRect(0f, 0f, w, context.dp(2f), paint)
-        val x = w * fraction
+        val x = w * shown
         if (x <= 0) return
         paint.color = Factorio.BAR
         canvas.drawRect(0f, 0f, x, h, paint)
