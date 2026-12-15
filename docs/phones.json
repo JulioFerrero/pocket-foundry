@@ -1110,6 +1110,13 @@
           "source": "issue",
           "date": "2026-11-08",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/71"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30–45",
+          "source": "issue",
+          "date": "2026-12-13",
+          "link": "https://github.com/JulioFerrero/pocket-foundry/issues/118"
         }
       ]
     },

@@ -349,7 +349,8 @@ From players' reports, the game results players share, and tests on the vivo and
 | Redmi 10C | Adreno 610 | Turnip | 55–60, Medium sprites |
 | Redmi 10X 4G | Mali-G52 | Phone's OpenGL ES | 30, its 30 FPS setting |
 | Redmi 12 | Mali-G52 | Phone's OpenGL ES | 45–60 |
-| Redmi 12C | Mali-G52 | Phone's OpenGL ES | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/71) |
+| Redmi 12C | Mali-G52 | Phone's OpenGL ES | [30–45](https://github.com/JulioFerrero/pocket-foundry/issues/118) |
+|  |  | Phone's OpenGL ES | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/71) |
 | Redmi 13C | Mali-G52 | Phone's OpenGL ES | [60](https://github.com/JulioFerrero/pocket-foundry/issues/78) |
 | Redmi 15C | Mali-G52 | Phone's OpenGL ES | 44, Low sprites |
 | Redmi K50 | Mali-G610 | Phone's OpenGL ES | 58–59 |
