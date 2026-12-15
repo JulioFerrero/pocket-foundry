@@ -132,7 +132,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         add(label(launcher, " ${launcher.appVersion()} · GPL-3.0 · ", 13f, Factorio.FAINT))
         add(link(launcher, "GitHub", GITHUB, 13f))
     }
-    private val importAgain = button(launcher, "Import game", size = 15f, onClick = launcher::pickGame)
+    private val importAgain = button(launcher, "Import game", size = 15f, onClick = launcher::getGame)
     private val driver = button(launcher, "", size = 15f) { DriverDialog(launcher).show() }.capped(1).apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setPadding(launcher.dpi(14), 0, launcher.dpi(14), 0)

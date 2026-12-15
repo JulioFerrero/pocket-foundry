@@ -61,6 +61,16 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|smallestScreenSize"
             android:exported="false" />
 
+        <!-- factorio.com's login page; turned, it would load again and lose what the player typed. -->
+        <activity
+            android:name=".ui.screens.launcher.SignInActivity"
+            android:label="factorio.com"
+            android:theme="@style/Theme.PocketFoundry.Launcher"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|smallestScreenSize"
+            android:exported="false" />
+
         <activity
             android:name=".ui.screens.launcher.LogActivity"
             android:label="Logs"

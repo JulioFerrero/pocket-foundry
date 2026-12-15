@@ -42,7 +42,9 @@ import app.pocketfoundry.ui.screens.launcher.FirstRunQuestions
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
 import app.pocketfoundry.ui.screens.launcher.ImportScreen
 import app.pocketfoundry.ui.screens.launcher.MemoryWarningDialog
+import app.pocketfoundry.ui.screens.launcher.DOWNLOAD
 import app.pocketfoundry.ui.screens.launcher.SettingsScreen
+import app.pocketfoundry.ui.screens.launcher.SignInActivity
 import app.pocketfoundry.ui.screens.launcher.WelcomeScreen
 import app.pocketfoundry.ui.screens.layout.LayoutActivity
 import app.pocketfoundry.ui.stage.Stage
@@ -98,6 +100,9 @@ class LauncherActivity : FullScreenActivity() {
 
     // Android may recreate the activity while the picker is open.
     private val gamePicker = registerForActivityResult(StartActivityForResult()) { result -> picked(result)?.let(::importGame) }
+    private val signIn = registerForActivityResult(StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) importGame { importing.download(it) }
+    }
     private val filesPicker = registerForActivityResult(StartActivityForResult()) { result ->
         val callback = onPicked.also { onPicked = null }
         picked(result)?.let { callback?.invoke(it) }
@@ -261,6 +266,16 @@ class LauncherActivity : FullScreenActivity() {
 
     fun pickGame() = gamePicker.launch(openDocument())
 
+    fun downloadGame() = signIn.launch(Intent(this, SignInActivity::class.java))
+
+    fun getGame() {
+        val file = button(this, "Import file", size = 15f) { host.close(); pickGame() }
+        val download = button(this, "Download", Tone.GREEN, Arrow.RIGHT) { host.close(); downloadGame() }
+        host.show("Import game", 460, "Back", file, download) {
+            message("A new version of Factorio, or another one.", DOWNLOAD)
+        }
+    }
+
     fun pickOldSaves(ask: Intent) = oldSavesPicker.launch(ask)
 
     private fun openDocument(mimeTypes: List<String> = emptyList(), multiple: Boolean = false) =
@@ -280,11 +295,13 @@ class LauncherActivity : FullScreenActivity() {
         return picked.takeIf { result.resultCode == RESULT_OK && it.isNotEmpty() }
     }
 
-    private fun importGame(picked: List<Uri>) {
+    private fun importGame(picked: List<Uri>) = importGame { importing.start(picked.first(), it) }
+
+    private fun importGame(start: (onFinished: (String?) -> Unit) -> Unit) {
         importingNow = true
         settingsOpen = false
         error = null
-        importing.start(picked.first()) { failure ->
+        start { failure ->
             importingNow = false
             error = failure
             refresh()

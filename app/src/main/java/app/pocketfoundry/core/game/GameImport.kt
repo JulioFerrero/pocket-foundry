@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ProgressInputStream
+import app.pocketfoundry.core.system.ResumingInputStream
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
 import app.pocketfoundry.core.game.FactorioSums.Verdict
@@ -34,23 +35,31 @@ object GameImport {
         return if (paths.game.exists()) refusal(paths, paths.game) else null
     }
 
-    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit) {
+    /** A Factorio .tar.xz: picked on the phone, or read as it downloads. */
+    class Source(val name: String?, val size: Long, val downloaded: Boolean = false, val open: () -> InputStream)
+
+    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit) =
+        import(context, Source(Uris.displayName(context, uri), Uris.size(context, uri)) { Uris.open(context, uri) }, onPercent)
+
+    fun import(context: Context, source: Source, onPercent: (Int) -> Unit) {
         val paths = Paths(context)
         val started = System.nanoTime()
         val staging = paths.gameStaging
         staging.deleteRecursively()
         val digest = MessageDigest.getInstance("SHA-256")
-        Uris.open(context, uri).use { raw ->
+        source.open().use { raw ->
             val file = DigestInputStream(raw, digest)
             try {
-                ProgressInputStream(KeptOpen(file), Uris.size(context, uri), onPercent).use { untarXz(it, staging, strip = 1) }
+                ProgressInputStream(KeptOpen(file), source.size, onPercent).use { untarXz(it, staging, strip = 1) }
                 refusal(paths, staging)?.let { throw Refused(it) }
                 replace(paths, staging)
             } catch (e: Exception) {
                 staging.deleteRecursively()
-                throw explained(e, verdict(context, uri, file, digest))
+                // It came from Factorio's own server over TLS: reading the rest of it for the sums would only wait.
+                throw explained(e, if (source.downloaded) Verdict.Official(source.name.orEmpty())
+                                   else verdict(context, source.name, file, digest))
             }
-            verdict(context, uri, file, digest)
+            verdict(context, source.name, file, digest)
         }
         Log.i(TAG, "Imported the game in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
@@ -60,11 +69,11 @@ object GameImport {
         override fun close() {}
     }
 
-    private fun verdict(context: Context, uri: Uri, file: InputStream, digest: MessageDigest): Verdict = try {
+    private fun verdict(context: Context, name: String?, file: InputStream, digest: MessageDigest): Verdict = try {
         val buffer = ByteArray(1 shl 16)
         while (file.read(buffer) >= 0) continue
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        FactorioSums.load(context).verdict(sha, Uris.displayName(context, uri))
+        FactorioSums.load(context).verdict(sha, name)
             .also { Log.i(TAG, "The imported file's SHA-256 is $sha: $it") }
     } catch (e: Exception) {
         Log.w(TAG, "Couldn't check the imported file against Factorio's sums", e)
@@ -75,7 +84,7 @@ object GameImport {
 
     /** A refusal is about which file it is, and a full phone about the phone: the file's sums change neither. */
     internal fun explained(error: Exception, verdict: Verdict): Exception = when {
-        error is Refused || error.storageFull() -> error
+        error is Refused || error is ResumingInputStream.Failed || error.storageFull() -> error
         verdict is Verdict.Official -> IOException("The import failed on Pocket Foundry's side: report it from Logs. " +
             "The file is Factorio's own ${verdict.name}, undamaged (${error.message?.trimEnd('.') ?: error}).", error)
         verdict is Verdict.Damaged -> IOException("This download is damaged: download it again. It doesn't match " +
