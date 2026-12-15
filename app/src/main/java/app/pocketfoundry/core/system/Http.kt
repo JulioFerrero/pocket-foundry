@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.system
 
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -51,7 +52,11 @@ object Http {
                 if (range?.groupValues?.get(1)?.toLong() != from) throw IOException("${URL(url).host} sent another part")
                 range.groupValues[2].toLong()
             }
-            return connection.inputStream to size
+            // A close would read on to keep the connection for another request. Android's disconnect closes the socket,
+            // which also ends a read waiting on another thread; the JDK's waits for that read.
+            return object : FilterInputStream(connection.inputStream) {
+                override fun close() = connection.disconnect()
+            } to size
         } catch (e: IOException) {
             connection.disconnect()
             throw e

@@ -2,6 +2,7 @@ package app.pocketfoundry.core.game
 
 import android.content.Context
 import android.util.Log
+import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Http
 import app.pocketfoundry.core.system.ResumingInputStream
 import app.pocketfoundry.core.system.TAG
@@ -42,9 +43,10 @@ object FactorioDownload {
         throw GameImport.Refused(NOT_OWNED)
     }
 
-    fun download(context: Context, cookies: String?, onName: (String) -> Unit, onPercent: (Int) -> Unit) {
+    fun download(context: Context, cookies: String?, onName: (String) -> Unit, onPercent: (Int) -> Unit, cancel: Cancel) {
         if (cookies.isNullOrEmpty()) throw GameImport.Refused(SIGNED_OUT)
         var file = find(cookies)
+        cancel.check()
         Log.i(TAG, "Downloading ${file.name} from factorio.com")
         onName(file.name)
         val stream = ResumingInputStream({ from ->
@@ -60,7 +62,7 @@ object FactorioDownload {
                 }
                 Http.stream(file.url, from)
             }
-        }).start()
-        GameImport.import(context, GameImport.Source(file.name, stream.size, downloaded = true) { stream }, onPercent)
+        }, cancel = cancel).start()
+        GameImport.import(context, GameImport.Source(file.name, stream.size, downloaded = true) { stream }, onPercent, cancel)
     }
 }

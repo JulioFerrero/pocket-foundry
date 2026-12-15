@@ -9,6 +9,7 @@ import app.pocketfoundry.core.drivers.Gpu
 import app.pocketfoundry.core.drivers.Recommender
 import app.pocketfoundry.core.game.FactorioDownload
 import app.pocketfoundry.core.game.GameImport
+import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
 import app.pocketfoundry.LauncherActivity
@@ -19,6 +20,7 @@ import app.pocketfoundry.ui.kit.Factorio
 import app.pocketfoundry.ui.kit.GuiSprites
 import app.pocketfoundry.ui.kit.Progress
 import app.pocketfoundry.ui.kit.Tone
+import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.button
@@ -70,43 +72,61 @@ class WelcomeScreen(private val launcher: LauncherActivity) {
     }
 }
 
-const val DOWNLOAD = "Download signs in to factorio.com, through Steam if you bought it there, and brings your copy."
+const val DOWNLOAD = "Tap Download and sign in to factorio.com, through Steam if you bought it there: your copy installs itself."
 
 class ImportScreen(private val launcher: LauncherActivity, private val onProgress: (Int) -> Unit) {
     private val progress = Progress(launcher).apply { text.ellipsize = TextUtils.TruncateAt.MIDDLE }
     private val title = heading(launcher, "")
+    private val stop = button(launcher, "Cancel", Tone.RED, Arrow.LEFT) { cancel() }
     private var file = ""
+    private var cancel = Cancel()
 
-    val view: View = panel(launcher, title) { add(progress.view) }
+    val view: View = panel(launcher, title) {
+        add(progress.view)
+        add(stop, WRAP, BUTTON_HEIGHT, top = 8)
+    }
 
-    fun start(uri: Uri, onFinished: (error: String?) -> Unit) =
-        run("Importing Factorio", Uris.displayName(launcher, uri) ?: "Factorio", onFinished) { onPercent ->
-            GameImport.import(launcher, uri, onPercent)
+    fun start(uri: Uri, onFinished: (imported: Boolean, error: String?) -> Unit) =
+        run("Importing Factorio", Uris.displayName(launcher, uri) ?: "Factorio", onFinished) { onPercent, cancel ->
+            GameImport.import(launcher, uri, onPercent, cancel)
         }
 
-    fun download(onFinished: (error: String?) -> Unit) {
+    fun download(onFinished: (imported: Boolean, error: String?) -> Unit) {
         val cookies = SignInActivity.cookies()
-        val finished = { error: String? -> SignInActivity.signOut(); onFinished(error) }
-        run("Downloading Factorio", "factorio.com", finished) { onPercent ->
+        val finished = { imported: Boolean, error: String? -> SignInActivity.signOut(); onFinished(imported, error) }
+        run("Downloading Factorio", "factorio.com", finished) { onPercent, cancel ->
             val named = { name: String -> launcher.runOnUiThread { file = name; show(0) } }
-            FactorioDownload.download(launcher, cookies, named, onPercent)
+            FactorioDownload.download(launcher, cookies, named, onPercent, cancel)
         }
     }
 
-    private fun run(title: String, file: String, onFinished: (error: String?) -> Unit, work: ((Int) -> Unit) -> Unit) {
+    private fun run(title: String, file: String, onFinished: (imported: Boolean, error: String?) -> Unit,
+                    work: ((Int) -> Unit, Cancel) -> Unit) {
+        val cancel = Cancel().also { this.cancel = it }
         this.title.text = title
         this.file = file
+        stop.isEnabled = true
+        stop.shown = true
         show(0)
-        background("import", { work { percent -> launcher.runOnUiThread { show(percent) } } }) { result ->
+        background("import", { work({ percent -> launcher.runOnUiThread { show(percent) } }, cancel) }) { result ->
             val failure = result.exceptionOrNull()
             if (failure != null) {
+                if (cancel.asked) return@background onFinished(false, null)
                 Log.w(TAG, "The import failed", failure)
-                return@background onFinished(failure.message ?: "The import failed.")
+                return@background onFinished(false, failure.message ?: "The import failed.")
             }
+            stop.shown = false
             GuiSprites.reload()
             show(100)
-            view.postDelayed({ onFinished(null) }, 2500)
+            view.postDelayed({ onFinished(true, null) }, 2500)
         }
+    }
+
+    private fun cancel() {
+        title.text = "Cancelling"
+        stop.isEnabled = false
+        // Asking cuts the download's connection, and Android refuses network calls on the main thread.
+        background("cancel", cancel::ask) {}
     }
 
     private fun show(value: Int) {

@@ -3,11 +3,13 @@ package app.pocketfoundry.core.game
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ProgressInputStream
 import app.pocketfoundry.core.system.ResumingInputStream
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
+import app.pocketfoundry.core.system.cancelledBy
 import app.pocketfoundry.core.game.FactorioSums.Verdict
 import app.pocketfoundry.core.system.untarXz
 import org.json.JSONObject
@@ -38,23 +40,24 @@ object GameImport {
     /** A Factorio .tar.xz: picked on the phone, or read as it downloads. */
     class Source(val name: String?, val size: Long, val downloaded: Boolean = false, val open: () -> InputStream)
 
-    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit) =
-        import(context, Source(Uris.displayName(context, uri), Uris.size(context, uri)) { Uris.open(context, uri) }, onPercent)
+    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit, cancel: Cancel = Cancel()) = import(context,
+        Source(Uris.displayName(context, uri), Uris.size(context, uri)) { Uris.open(context, uri) }, onPercent, cancel)
 
-    fun import(context: Context, source: Source, onPercent: (Int) -> Unit) {
+    fun import(context: Context, source: Source, onPercent: (Int) -> Unit, cancel: Cancel = Cancel()) {
         val paths = Paths(context)
         val started = System.nanoTime()
         val staging = paths.gameStaging
         staging.deleteRecursively()
         val digest = MessageDigest.getInstance("SHA-256")
         source.open().use { raw ->
-            val file = DigestInputStream(raw, digest)
+            val file = DigestInputStream(raw.cancelledBy(cancel), digest)
             try {
                 ProgressInputStream(KeptOpen(file), source.size, onPercent).use { untarXz(it, staging, strip = 1) }
                 refusal(paths, staging)?.let { throw Refused(it) }
                 replace(paths, staging)
             } catch (e: Exception) {
                 staging.deleteRecursively()
+                if (cancel.asked) throw Cancel.Cancelled()
                 // It came from Factorio's own server over TLS: reading the rest of it for the sums would only wait.
                 throw explained(e, if (source.downloaded) Verdict.Official(source.name.orEmpty())
                                    else verdict(context, source.name, file, digest))

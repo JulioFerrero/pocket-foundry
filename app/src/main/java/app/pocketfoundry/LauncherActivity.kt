@@ -192,7 +192,7 @@ class LauncherActivity : FullScreenActivity() {
             Dropdown.dismissOpen() -> {}
             host.isOpen -> host.close()
             settingsOpen -> showSettings(false)
-            importingNow || loading -> {}            // an import or a download can't be cancelled
+            importingNow || loading -> {}            // only the import's own Cancel stops it: a stray Back would lose GBs
             else -> return false
         }
         return true
@@ -297,15 +297,15 @@ class LauncherActivity : FullScreenActivity() {
 
     private fun importGame(picked: List<Uri>) = importGame { importing.start(picked.first(), it) }
 
-    private fun importGame(start: (onFinished: (String?) -> Unit) -> Unit) {
+    private fun importGame(start: (onFinished: (Boolean, String?) -> Unit) -> Unit) {
         importingNow = true
         settingsOpen = false
         error = null
-        start { failure ->
+        start { imported, failure ->
             importingNow = false
             error = failure
             refresh()
-            if (failure == null && settings.driverDownloads == Settings.Consent.ASK) questions.askDriverDownloads()
+            if (imported && settings.driverDownloads == Settings.Consent.ASK) questions.askDriverDownloads()
         }
         refresh()
     }

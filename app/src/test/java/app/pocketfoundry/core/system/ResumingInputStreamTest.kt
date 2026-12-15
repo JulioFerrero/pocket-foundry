@@ -5,11 +5,14 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 class ResumingInputStreamTest {
     private val file = ByteArray(100_000) { (it * 31 + 7).toByte() }
@@ -58,6 +61,31 @@ class ResumingInputStreamTest {
         var connections = 0
         val input = stream { from -> server(breaks = 1, size = if (++connections == 1) 100_000 else 99_999)(from) }.start()
         assertThrows(ResumingInputStream.NotResumable::class.java) { input.readBytes() }
+    }
+
+    @Test fun `a cancel cuts a read that waits on the network`() {
+        val cancel = Cancel()
+        val input = ResumingInputStream({ stalled() to file.size.toLong() }, cancel = cancel).start()
+        thread { Thread.sleep(50); cancel.ask() }
+        assertThrows(Cancel.Cancelled::class.java) { input.readBytes() }
+    }
+
+    @Test fun `a cancel ends the wait between tries`() {
+        val cancel = Cancel()
+        val input = ResumingInputStream({ throw IOException("Unreachable") }, cancel = cancel)
+        thread { Thread.sleep(50); cancel.ask() }
+        val started = System.nanoTime()
+        assertThrows(Cancel.Cancelled::class.java) { input.start() }
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 1000)
+    }
+
+    private fun stalled() = object : InputStream() {
+        val closed = CountDownLatch(1)
+        override fun read(): Int {
+            closed.await()
+            throw IOException("Socket closed")
+        }
+        override fun close() = closed.countDown()
     }
 
     @Test fun `an early end counts as a break`() {

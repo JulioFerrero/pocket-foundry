@@ -9,9 +9,14 @@ import java.io.InputStream
  * that use its site.
  */
 class ResumingInputStream(private val open: (from: Long) -> Pair<InputStream, Long>, private val tries: Int = 5,
-                          private val wait: (Long) -> Unit = Thread::sleep) : InputStream() {
-    private var input: InputStream? = null
+                          private val cancel: Cancel = Cancel(), private val wait: (Long) -> Unit = cancel::sleep) :
+    InputStream() {
+    @Volatile private var input: InputStream? = null
     private var position = 0L
+
+    init {
+        cancel.onAsk { input?.close() }
+    }
 
     var size = -1L
         private set
@@ -31,6 +36,7 @@ class ResumingInputStream(private val open: (from: Long) -> Pair<InputStream, Lo
     }
 
     override fun read(b: ByteArray, off: Int, len: Int): Int = attempt {
+        cancel.check()
         val read = (input ?: connect()).read(b, off, len)
         if (read < 0 && position < size) throw IOException("The download stopped at $position of $size bytes")
         if (read > 0) position += read
@@ -50,6 +56,7 @@ class ResumingInputStream(private val open: (from: Long) -> Pair<InputStream, Lo
             } catch (e: IOException) {
                 runCatching { input?.close() }
                 input = null
+                if (cancel.asked) throw Cancel.Cancelled()
                 val final = e is NotResumable || (e is Http.Status && !e.worthRetrying)
                 if (final || ++failures >= tries) throw if (e is NotResumable) e else Stopped(e)
                 wait(2000L shl (failures - 1))
