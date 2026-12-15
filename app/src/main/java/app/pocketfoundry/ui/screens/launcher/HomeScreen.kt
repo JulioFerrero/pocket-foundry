@@ -66,6 +66,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val card = SaveCard(launcher)
     private val recentSaves = Fitting(launcher)
     private val recentTitle = label(launcher, "Recent", 13f, Factorio.MUTED, 600)
+    private val noSaves = label(launcher, "No saves yet: tap Main menu to start a new game in Factorio.", 13f, Factorio.MUTED)
     private val recent = column(launcher, gap = 2) {
         // A word alone was too small to hit.
         add(row(launcher) {
@@ -76,6 +77,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
             background = pressable()
             setOnClickListener { SavesDialog(launcher).show() }
         }, top = 2)
+        add(noSaves.apply { pad(6, 3) })
         add(recentSaves, height = 0, weight = 1f)
     }
     private var recentOf: List<String>? = null
@@ -117,6 +119,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         card.update(save, inGame)
         recent.shown = !inGame
         inGameGap.shown = inGame
+        noSaves.shown = saves.isEmpty()
         if (!inGame) showRecent(saves.drop(1), idle)
 
         val ending = Session.lastGame?.takeIf { error == null && !inGame }
