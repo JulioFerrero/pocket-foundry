@@ -37,3 +37,7 @@
 	path = runtime/astc/src
 	url = https://github.com/ARM-software/astc-encoder
 	shallow = true
+[submodule "third_party/javasteam"]
+	path = third_party/javasteam
+	url = https://github.com/Longi94/JavaSteam
+	shallow = true

@@ -72,6 +72,15 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'org.apache.commons:commons-compress:1.28.0'
+    implementation 'in.dragonbra:javasteam'
+    // JavaSteam's own, for the Steam messages' types it hands out.
+    compileOnly 'com.google.protobuf:protobuf-java:4.36.2'
+    // OkHttp 5.4 and later on Android need compileSdk 37.
+    constraints {
+        for (okhttp in ['okhttp', 'okhttp-android', 'okhttp-coroutines']) {
+            implementation("com.squareup.okhttp3:$okhttp") { version { strictly '5.3.2' } }
+        }
+    }
     testImplementation 'junit:junit:4.13.2'
     // Android's org.json is a stub in local tests: every method throws.
     testImplementation 'org.json:json:20240303'

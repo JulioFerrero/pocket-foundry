@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -28,6 +29,22 @@ object Http {
         connect(url, timeoutMs, headers + ("Content-Type" to contentType), body) {}
     }
 
+    /** [write] puts exactly [length] bytes in the body. */
+    fun send(url: String, method: String, headers: Map<String, String>, length: Long, write: (OutputStream) -> Unit) {
+        val connection = open(url, TIMEOUT_MS, headers).apply {
+            requestMethod = method
+            doOutput = true
+            setFixedLengthStreamingMode(length)
+        }
+        try {
+            connection.outputStream.use(write)
+            val code = connection.responseCode
+            if (code !in 200..299) throw Status(URL(url).host, code)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** Where [url] sends the request on to, or null if it answers itself. */
     fun redirect(url: String, headers: Map<String, String> = emptyMap()): String? {
         val connection = open(url, TIMEOUT_MS, headers).apply { instanceFollowRedirects = false }
@@ -42,8 +59,8 @@ object Http {
     }
 
     /** [url]'s body from byte [from] on, and the whole file's size. */
-    fun stream(url: String, from: Long): Pair<InputStream, Long> {
-        val connection = open(url, TIMEOUT_MS, if (from > 0) mapOf("Range" to "bytes=$from-") else emptyMap())
+    fun stream(url: String, from: Long, headers: Map<String, String> = emptyMap()): Pair<InputStream, Long> {
+        val connection = open(url, TIMEOUT_MS, headers + if (from > 0) mapOf("Range" to "bytes=$from-") else emptyMap())
         try {
             val code = connection.responseCode
             if (code != if (from > 0) 206 else 200) throw Status(URL(url).host, code)

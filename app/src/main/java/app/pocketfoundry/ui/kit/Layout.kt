@@ -207,32 +207,52 @@ private class BarView(context: Context) : View(context) {
             if (field < shown) shown = field
             invalidate()
         }
+    var sweeping = false
+        set(value) { field = value; invalidate() }
     // Progress comes in whole percents, a second apart on a download: the bar glides between them.
     private var shown = 0f
     private var drawnAt = 0L
     private val paint = Paint()
 
+    private fun track(canvas: Canvas) {
+        paint.color = 0xFF141314.toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.color = 0xE6000000.toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), context.dp(2f), paint)
+    }
+
+    private fun fill(canvas: Canvas, from: Float, to: Float) {
+        if (to <= from) return
+        val h = height.toFloat()
+        val edge = context.dp(3f)
+        paint.color = Factorio.BAR
+        canvas.drawRect(from, 0f, to, h, paint)
+        paint.color = 0xFFF9CF91.toInt()
+        canvas.drawRect(from, 0f, to, edge, paint)
+        paint.color = 0xFF7A4A10.toInt()
+        canvas.drawRect(from, h - edge, to, h, paint)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
+        if (sweeping) {
+            val w = width.toFloat()
+            val at = (now % SWEEP) / SWEEP.toFloat() * 1.4f - 0.4f
+            track(canvas)
+            fill(canvas, maxOf(0f, at * w), minOf(w, (at + 0.4f) * w))
+            postInvalidateOnAnimation()
+            return
+        }
         val elapsed = (now - drawnAt).coerceIn(0L, 100L) / 1000f
         drawnAt = now
         shown += (fraction - shown) * (1 - exp(-elapsed / 0.3f))
         if (fraction - shown > 0.0005f) postInvalidateOnAnimation() else shown = fraction
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val edge = context.dp(3f)
-        paint.color = 0xFF141314.toInt()
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.color = 0xE6000000.toInt()
-        canvas.drawRect(0f, 0f, w, context.dp(2f), paint)
-        val x = w * shown
-        if (x <= 0) return
-        paint.color = Factorio.BAR
-        canvas.drawRect(0f, 0f, x, h, paint)
-        paint.color = 0xFFF9CF91.toInt()
-        canvas.drawRect(0f, 0f, x, edge, paint)
-        paint.color = 0xFF7A4A10.toInt()
-        canvas.drawRect(0f, h - edge, x, h, paint)
+        track(canvas)
+        fill(canvas, 0f, width * shown)
+    }
+
+    private companion object {
+        const val SWEEP = 1600L
     }
 }
 
@@ -252,7 +272,18 @@ class Progress(context: Context) {
     fun show(text: CharSequence, done: Float) {
         this.text.text = text
         percent.text = "${(done * 100).roundToInt()}%"
+        percent.shown = true
+        bar.sweeping = false
         bar.fraction = done
+    }
+
+    /** For a wait of no known length. */
+    fun busy(text: CharSequence) {
+        this.text.text = text
+        // Hidden, it would take its height from the row.
+        percent.visibility = View.INVISIBLE
+        bar.fraction = 0f
+        bar.sweeping = true
     }
 }
 

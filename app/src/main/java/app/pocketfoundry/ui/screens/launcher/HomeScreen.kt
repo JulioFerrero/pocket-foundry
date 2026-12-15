@@ -38,6 +38,7 @@ import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.withNote
 import app.pocketfoundry.ui.screens.saves.SavePicture
 import app.pocketfoundry.ui.screens.saves.SavesDialog
+import app.pocketfoundry.ui.screens.saves.SteamCloudDialog
 import app.pocketfoundry.ui.screens.saves.savedAgo
 import app.pocketfoundry.ui.screens.saves.whenSaved
 import app.pocketfoundry.ui.screens.saves.whenSavedShort
@@ -49,6 +50,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val continueSave = button(launcher, "Continue", Tone.GREEN, size = 17f) { Saves.newest(paths)?.let(launcher::play) }
     private val resume = button(launcher, "Resume", Tone.GREEN, size = 17f, onClick = launcher::showGame)
     private val mainMenu = button(launcher, "Main menu") { launcher.play(null) }
+    private val steamCloud = button(launcher, "Steam Cloud") { SteamCloudDialog(launcher).show() }
     private val settings = button(launcher, "Settings") { launcher.showSettings(true) }
     private val logs = button(launcher, "Logs") { LogActivity.open(launcher) }
     private val quit = button(launcher, "Quit", Tone.RED, Arrow.LEFT) { confirmQuit() }
@@ -88,7 +90,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
             add(stack(launcher, Frame.DEEP, padding = 8, gap = 4) {
                 for (button in listOf(continueSave, resume)) add(button, height = BUTTON_HEIGHT)
                 add(groove, height = 3)
-                for (button in listOf(mainMenu, settings, logs, report)) add(button, height = 40)
+                for (button in listOf(mainMenu, steamCloud, settings, logs, report)) add(button, height = 40)
                 add(recent, height = 0, weight = 1f)
                 inGameGap = spacer()
                 add(quit, WRAP, 40)
@@ -113,8 +115,9 @@ class HomeScreen(private val launcher: LauncherActivity) {
         quit.shown = inGame
         groove.shown = inGame || save != null
         mainMenu.shown = !inGame
+        steamCloud.shown = !inGame
         val idle = busy == null
-        for (b in listOf(continueSave, mainMenu, settings)) b.isEnabled = idle
+        for (b in listOf(continueSave, mainMenu, steamCloud, settings)) b.isEnabled = idle
         for (b in listOf(resume, quit)) b.isEnabled = idle && Session.live
         card.update(save, inGame)
         recent.shown = !inGame

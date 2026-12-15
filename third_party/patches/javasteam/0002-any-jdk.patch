@@ -1,0 +1,47 @@
+JavaSteam builds with the JDK that runs Gradle, for Java 17, instead of asking for a JDK 17 toolchain.
+
+F-Droid's build server (Debian trixie) has JDK 21 only, so the toolchain wasn't there, and Gradle went to download one
+through the foojay resolver: a JDK fetched in the middle of the build, which F-Droid's builds shouldn't do. Java and
+Kotlin target 17 as before. javac still forks with its 2 GB heap: the toolchain was what made it fork.
+
+Upstream: maybe; the toolchain is their choice for their own builds.
+
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 14a553a..738df8f 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -30,18 +30,20 @@ repositories {
+ 
+ java {
+     withSourcesJar()
++    sourceCompatibility = JavaVersion.VERSION_17
++    targetCompatibility = JavaVersion.VERSION_17
+ }
+ 
+ kotlin {
+     compilerOptions {
+         jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.get()))
+     }
+-    jvmToolchain(17)
+ }
+ 
+-// The JDK 17 toolchain makes javac run in a forked worker (512 MB heap by default),
++// javac runs in a forked worker (512 MB heap by default),
+ // which is too small for the huge generated protobuf sources.
+ tasks.withType<JavaCompile>().configureEach {
++    options.isFork = true
+     options.forkOptions.memoryMaximumSize = "2g"
+ }
+ 
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 8e02387..4bf05a8 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,7 +1,3 @@
+-plugins {
+-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+-}
+-
+ rootProject.name = "javasteam"
+ 
+ include(":javasteam-cs")

@@ -1,0 +1,169 @@
+JavaSteam signs in on Android with the platform's own crypto when no SpongyCastle or BouncyCastle is bundled.
+
+Android has no org.bouncycastle provider class (its own BC is renamed), so CryptoHelper's start failed with a
+ClassNotFoundException and every sign-in with it. Android's providers have every algorithm JavaSteam uses: Conscrypt
+the RSA and AES ciphers, its BC the RSA OAEP one. Asking for no provider by name lets Android pick, so SEC_PROV is null
+there, and cipher() and digest() take its place at each use.
+
+Upstream: yes, Pocket Foundry would rather not bundle a 9 MB library for one RSA encryption.
+
+diff --git a/src/main/java/in/dragonbra/javasteam/steam/authentication/SteamAuthentication.kt b/src/main/java/in/dragonbra/javasteam/steam/authentication/SteamAuthentication.kt
+index 627044a..0e2c750 100644
+--- a/src/main/java/in/dragonbra/javasteam/steam/authentication/SteamAuthentication.kt
++++ b/src/main/java/in/dragonbra/javasteam/steam/authentication/SteamAuthentication.kt
+@@ -167,7 +167,7 @@ class SteamAuthentication(private val steamClient: SteamClient) {
+         val rsaPublicKeySpec = RSAPublicKeySpec(publicModulus, publicExponent)
+         val publicKey = KeyFactory.getInstance("RSA").generatePublic(rsaPublicKeySpec)
+ 
+-        val cipher = Cipher.getInstance("RSA/None/PKCS1Padding", CryptoHelper.SEC_PROV).apply {
++        val cipher = CryptoHelper.cipher("RSA/None/PKCS1Padding").apply {
+             init(Cipher.ENCRYPT_MODE, publicKey)
+         }
+ 
+diff --git a/src/main/java/in/dragonbra/javasteam/steam/cdn/DepotChunk.kt b/src/main/java/in/dragonbra/javasteam/steam/cdn/DepotChunk.kt
+index 8d4f9ac..dcba9e8 100644
+--- a/src/main/java/in/dragonbra/javasteam/steam/cdn/DepotChunk.kt
++++ b/src/main/java/in/dragonbra/javasteam/steam/cdn/DepotChunk.kt
+@@ -43,7 +43,7 @@ object DepotChunk {
+ 
+         // first 16 bytes of input is the ECB encrypted IV
+         val keySpec = SecretKeySpec(depotKey, "AES")
+-        val ecbCipher = Cipher.getInstance("AES/ECB/NoPadding", CryptoHelper.SEC_PROV)
++        val ecbCipher = CryptoHelper.cipher("AES/ECB/NoPadding")
+         ecbCipher.init(Cipher.DECRYPT_MODE, keySpec)
+ 
+         val iv = ByteArray(16)
+@@ -51,7 +51,7 @@ object DepotChunk {
+ 
+         require(iv.size == ivBytesRead) { "Failed to decrypt depot chunk iv (${iv.size} != $ivBytesRead)" }
+ 
+-        val aes = Cipher.getInstance("AES/CBC/PKCS7Padding", CryptoHelper.SEC_PROV)
++        val aes = CryptoHelper.cipher("AES/CBC/PKCS7Padding")
+         aes.init(Cipher.DECRYPT_MODE, keySpec, IvParameterSpec(iv))
+ 
+         // With CBC and padding, the decrypted size will always be smaller
+diff --git a/src/main/java/in/dragonbra/javasteam/types/DepotManifest.kt b/src/main/java/in/dragonbra/javasteam/types/DepotManifest.kt
+index 485190b..284c678 100644
+--- a/src/main/java/in/dragonbra/javasteam/types/DepotManifest.kt
++++ b/src/main/java/in/dragonbra/javasteam/types/DepotManifest.kt
+@@ -128,8 +128,8 @@ class DepotManifest {
+         require(encryptionKey.size == 32) { "Decrypt filnames used with non 32 byte key!" }
+ 
+         // This was originally copy-pasted in the SteamKit2 source from CryptoHelper.SymmetricDecrypt to avoid allocating Aes instance for every filename
+-        val ecbCipher = Cipher.getInstance("AES/ECB/NoPadding", CryptoHelper.SEC_PROV)
+-        val aes = Cipher.getInstance("AES/CBC/PKCS7Padding", CryptoHelper.SEC_PROV)
++        val ecbCipher = CryptoHelper.cipher("AES/ECB/NoPadding")
++        val aes = CryptoHelper.cipher("AES/CBC/PKCS7Padding")
+         val secretKey = SecretKeySpec(encryptionKey, "AES")
+ 
+         val iv = ByteArray(16)
+@@ -408,7 +408,7 @@ class DepotManifest {
+         val uniqueChunks = hashSetOf<ByteArrayKey>()
+ 
+         // Reuse instance.
+-        val sha1Digest = MessageDigest.getInstance("SHA-1", CryptoHelper.SEC_PROV)
++        val sha1Digest = CryptoHelper.digest("SHA-1")
+ 
+         files.forEach { file ->
+             val protofile = ContentManifestPayload.FileMapping.newBuilder().apply {
+diff --git a/src/main/java/in/dragonbra/javasteam/util/crypto/CryptoHelper.java b/src/main/java/in/dragonbra/javasteam/util/crypto/CryptoHelper.java
+index 0808378..19c6fdc 100644
+--- a/src/main/java/in/dragonbra/javasteam/util/crypto/CryptoHelper.java
++++ b/src/main/java/in/dragonbra/javasteam/util/crypto/CryptoHelper.java
+@@ -27,8 +27,20 @@ public class CryptoHelper {
+ 
+     private static final Logger logger = LogManager.getLogger(CryptoHelper.class);
+ 
++    /**
++     * The security provider's name, or null on Android without SpongyCastle or BouncyCastle: then the platform's own.
++     * Use {@link #cipher(String)} and {@link #digest(String)}, which take either.
++     */
+     public static final String SEC_PROV;
+ 
++    public static Cipher cipher(String transformation) throws NoSuchAlgorithmException, NoSuchProviderException, NoSuchPaddingException {
++        return SEC_PROV == null ? Cipher.getInstance(transformation) : Cipher.getInstance(transformation, SEC_PROV);
++    }
++
++    public static MessageDigest digest(String algorithm) throws NoSuchAlgorithmException, NoSuchProviderException {
++        return SEC_PROV == null ? MessageDigest.getInstance(algorithm) : MessageDigest.getInstance(algorithm, SEC_PROV);
++    }
++
+     static {
+         try {
+             if (Utils.getOSType() == EOSType.AndroidUnknown) {
+@@ -39,10 +51,15 @@ public class CryptoHelper {
+                     Security.insertProviderAt(provider.getDeclaredConstructor().newInstance(), 1);
+                     androidSecProv = "SC";
+                 } catch (Exception e) {
+-                    // Try BouncyCastle as fallback
+-                    var provider = (Class<? extends Provider>) Class.forName("org.bouncycastle.jce.provider.BouncyCastleProvider");
+-                    Security.insertProviderAt(provider.getDeclaredConstructor().newInstance(), 1);
+-                    androidSecProv = "BC";
++                    try {
++                        // Try BouncyCastle as fallback
++                        var provider = (Class<? extends Provider>) Class.forName("org.bouncycastle.jce.provider.BouncyCastleProvider");
++                        Security.insertProviderAt(provider.getDeclaredConstructor().newInstance(), 1);
++                        androidSecProv = "BC";
++                    } catch (ClassNotFoundException missing) {
++                        // Neither is bundled: Android's own providers (Conscrypt, its BC) have every algorithm used here.
++                        androidSecProv = null;
++                    }
+                 }
+ 
+                 SEC_PROV = androidSecProv;
+@@ -93,7 +110,7 @@ public class CryptoHelper {
+             throw new IllegalArgumentException("input is null");
+         }
+ 
+-        MessageDigest sha = MessageDigest.getInstance("SHA-1", SEC_PROV);
++        MessageDigest sha = digest("SHA-1");
+         return sha.digest(input);
+     }
+ 
+@@ -175,7 +192,7 @@ public class CryptoHelper {
+                 logger.debug("SymmetricDecrypt used with non 32 byte key!");
+             }
+ 
+-            Cipher cipher = Cipher.getInstance("AES/ECB/NoPadding", SEC_PROV);
++            Cipher cipher = cipher("AES/ECB/NoPadding");
+ 
+             // first 16 bytes of input is the ECB encrypted IV
+             iv.setValue(new byte[16]);
+@@ -189,7 +206,7 @@ public class CryptoHelper {
+             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"));
+             iv.setValue(cipher.doFinal(cryptedIv));
+ 
+-            cipher = Cipher.getInstance("AES/CBC/PKCS7Padding", SEC_PROV);
++            cipher = cipher("AES/CBC/PKCS7Padding");
+ 
+             // decrypt the remaining ciphertext in cbc with the decrypted IV
+             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv.getValue()));
+@@ -234,13 +251,13 @@ public class CryptoHelper {
+             }
+ 
+             // encrypt iv using ECB and provided key
+-            Cipher cipher = Cipher.getInstance("AES/ECB/NoPadding", SEC_PROV);
++            Cipher cipher = cipher("AES/ECB/NoPadding");
+             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"));
+ 
+             final byte[] cryptedIv = cipher.doFinal(iv);
+ 
+             // encrypt input plaintext with CBC using the generated (plaintext) IV and the provided key
+-            cipher = Cipher.getInstance("AES/CBC/PKCS7Padding", SEC_PROV);
++            cipher = cipher("AES/CBC/PKCS7Padding");
+             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
+ 
+             final byte[] cipherText = cipher.doFinal(input);
+diff --git a/src/main/java/in/dragonbra/javasteam/util/crypto/RSACrypto.kt b/src/main/java/in/dragonbra/javasteam/util/crypto/RSACrypto.kt
+index bd99db2..5ddd082 100644
+--- a/src/main/java/in/dragonbra/javasteam/util/crypto/RSACrypto.kt
++++ b/src/main/java/in/dragonbra/javasteam/util/crypto/RSACrypto.kt
+@@ -21,7 +21,7 @@ class RSACrypto(key: ByteArray?) {
+         val publicKeySpec = RSAPublicKeySpec(keys[0], keys[1])
+         val factory = KeyFactory.getInstance("RSA")
+         val rsaKey = factory.generatePublic(publicKeySpec)
+-        Cipher.getInstance("RSA/None/OAEPWithSHA1AndMGF1Padding", CryptoHelper.SEC_PROV).also {
++        CryptoHelper.cipher("RSA/None/OAEPWithSHA1AndMGF1Padding").also {
+             it.init(Cipher.ENCRYPT_MODE, rsaKey)
+         }
+     } catch (e: BerDecodeException) {

@@ -30,7 +30,7 @@ sources=$(deps --sources | awk -v q="'" '
 
 # In the submodules F-Droid's scanner flags text it takes for binaries by their names (glibc's Hurd linker scripts, a
 # test ld.so.conf and its info directory, libhybris's symbol lists), test data (charsets, time zones, freedreno traces)
-# and a file of SDL's Xcode folder; the build needs none of it.
+# and a file of SDL's Xcode folder, and JavaSteam's recorded Steam messages; the build needs none of it.
 cat <<EOF
 AntiFeatures:
   NonFreeDep:
@@ -69,6 +69,7 @@ $sources
       - sed -i -e 's/-Xmx4g/-Xmx2g/' ../gradle.properties
     scandelete:
       - runtime
+      - third_party/javasteam/src/test/resources
     build: ../runtime/build.sh --here all
     ndk: $ndk
 

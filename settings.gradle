@@ -23,3 +23,8 @@ project(':lorie').projectDir = file('third_party/termux-x11/lorie')
 include ':shell-loader:stub'
 project(':shell-loader').projectDir = file('third_party/shell-loader-parent')
 project(':shell-loader:stub').projectDir = file('third_party/termux-x11/shell-loader/stub')
+
+// JavaSteam's last release predates its rewrite of Steam Cloud's calls: it's built here from the pinned source.
+includeBuild('third_party/javasteam') {
+    dependencySubstitution { substitute module('in.dragonbra:javasteam') using project(':') }
+}
