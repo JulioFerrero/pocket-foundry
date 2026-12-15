@@ -18,7 +18,6 @@ class StatsSampler(
     private val frames: FrameCounter,
     private val gamePid: () -> Int?,
     private val temperature: () -> Float?,
-    private val gpuLoad: GpuLoad? = GpuLoad.find(),
     private val gpuMemory: File? = null,
     private val cpu: CpuUse = CpuUse.ofThisPhone(),
     private val cores: Cores = Cores.ofThisPhone(),
@@ -61,7 +60,6 @@ class StatsSampler(
         Stat.CORES -> busiestCore(pid, nowNs)
         Stat.CLOCK -> fastestClockGhz()
         Stat.RAM -> gameMb(pid)
-        Stat.GPU -> if (pid != null) gpuLoad?.read() else null
         Stat.TEMP -> batteryCelsius()
     }
 

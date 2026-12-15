@@ -32,7 +32,7 @@ class LayoutActivity : FullScreenActivity(scaled = false) {
         }
         val backdrop = Backdrop(this)
         val overlay = OverlayView(this, StatsSampler(FrameCounter(Paths(this).frames), gamePid = { null },
-                                                     temperature = { null }, gpuLoad = null)).apply { keys = input == Input.KEYS }
+                                                     temperature = { null })).apply { keys = input == Input.KEYS }
         view = ControllerView(this, input, overlay) { overlay.sprites = it }
         view.onEditorDone = ::finish
         setContentView(FrameLayout(this).apply {

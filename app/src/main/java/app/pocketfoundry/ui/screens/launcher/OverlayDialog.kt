@@ -5,7 +5,6 @@ import android.widget.FrameLayout
 import app.pocketfoundry.LauncherActivity
 import app.pocketfoundry.core.game.FrameRate
 import app.pocketfoundry.core.stats.Cores
-import app.pocketfoundry.core.stats.GpuLoad
 import app.pocketfoundry.core.stats.Stat
 import app.pocketfoundry.core.stats.StatsSampler.Cluster
 import app.pocketfoundry.core.stats.StatsSampler.Row
@@ -45,7 +44,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         settings.overlayStyle = Overlay.entries[it]
         refresh()
     }
-    private val gpuShared = GpuLoad.find() != null
     private var refreshing = false
     private val checks = Stat.entries.associateWith { stat ->
         checkBox(launcher, false) { on -> if (!refreshing) choose(stat, on) }
@@ -78,7 +76,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         Stat.CORES -> "load on each core"
         Stat.CLOCK -> "each core's speed"
         Stat.RAM -> "used and free"
-        Stat.GPU -> if (gpuShared) "graphics load" else "not on this phone"
         Stat.TEMP -> "battery"
     }
 
@@ -95,7 +92,6 @@ class OverlayDialog(private val launcher: LauncherActivity, private val changed:
         refreshing = true
         checks.forEach { (stat, box) -> box.isChecked = stat in stats }
         refreshing = false
-        checks.getValue(Stat.GPU).alpha = if (gpuShared) 1f else 0.4f
         val on = chosen != Overlay.OFF
         preview.shown = on
         off.shown = !on
@@ -147,7 +143,6 @@ private class ExampleStats : StatsSource {
                 Stat.CORES -> 74f + 8 * wave
                 Stat.CLOCK -> 2.8f
                 Stat.RAM -> 2150f + 40 * wave
-                Stat.GPU -> 58f + 9 * wave + 3 * wobble
                 Stat.TEMP -> 37f + 0.3f * wave
             })
             while (history.size > FrameRate.SAMPLES) history.removeFirst()

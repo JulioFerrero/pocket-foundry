@@ -20,6 +20,8 @@ class SettingsTest {
         assertEquals(listOf(Stat.FPS), Settings.overlayStatsOf(null, fpsCounter = true))
         assertEquals(Stat.DEFAULT, Settings.overlayStatsOf(null, fpsCounter = false))
         assertEquals(listOf(Stat.CPU, Stat.TEMP), Settings.overlayStatsOf("cpu,nonsense,temp", fpsCounter = true))
+        assertEquals(listOf(Stat.FPS, Stat.RAM), Settings.overlayStatsOf("fps,gpu,ram", fpsCounter = false))
+        assertEquals(Stat.DEFAULT, Settings.overlayStatsOf("gpu", fpsCounter = false))
     }
 
     @Test fun `an install from before graphicsChosen keeps the sprites the player set, as the player's choice`() {

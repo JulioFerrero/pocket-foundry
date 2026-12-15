@@ -98,40 +98,6 @@ class CoreLoad(private val cores: Int, private val clockTicks: Long) {
     }
 }
 
-/**
- * Phones keep the GPU's load in different files, Qualcomm's kgsl mostly, and an app may not read some of them.
- * MediaTek's block them all (a Xiaomi 12T).
- */
-class GpuLoad private constructor(private val file: File, private val parse: (String) -> Float?) {
-    fun read(): Float? = parse(file.readOrEmpty())
-
-    companion object {
-        private fun files(): List<Pair<File, (String) -> Float?>> = listOf(
-            File("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage") to ::percent,
-            File("/sys/class/kgsl/kgsl-3d0/gpubusy") to ::busyOfTotal,
-            File("/sys/class/misc/mali0/device/utilization") to ::percent,
-            File("/sys/kernel/gpu/gpu_busy") to ::percent,
-        ) + (File("/sys/class/devfreq").listFiles().orEmpty()
-            .filter { GPU_DEVICE.containsMatchIn(it.name) }
-            .map { File(it, "load") to ::percent })
-
-        fun find(): GpuLoad? = files().firstNotNullOfOrNull { (file, parse) -> GpuLoad(file, parse).takeIf { it.read() != null } }
-
-        private val GPU_DEVICE = Regex("kgsl|mali|gpu", RegexOption.IGNORE_CASE)
-        private val LEADING = Regex("""^\s*(\d+(?:\.\d+)?)""")
-
-        /** The files say "55 %", "55", or devfreq's "55@600000000Hz". */
-        internal fun percent(text: String): Float? =
-            LEADING.find(text)?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { it in 0f..100f }
-
-        internal fun busyOfTotal(text: String): Float? {
-            val numbers = text.trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
-            if (numbers.size < 2) return null
-            return if (numbers[1] > 0) (numbers[0] * 100f / numbers[1]).coerceIn(0f, 100f) else 0f
-        }
-    }
-}
-
 private const val USER_TICKS = 11
 private const val SYSTEM_TICKS = 12
 private const val PROCESSOR = 36

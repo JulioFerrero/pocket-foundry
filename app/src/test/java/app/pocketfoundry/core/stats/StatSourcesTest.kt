@@ -32,12 +32,4 @@ class StatSourcesTest {
         val loads = load.add(mapOf(1 to (180L to 3), 2 to (70L to 1), 3 to (500L to 2)), 1_000_000_000)!!
         assertEquals(listOf(0f, 20f, 0f, 80f), loads.toList())
     }
-
-    @Test fun `the GPU's load files read as phones write them`() {
-        assertEquals(55f, GpuLoad.percent("55 %\n"))
-        assertEquals(37f, GpuLoad.percent("37@585000000Hz"))
-        assertNull(GpuLoad.percent("busy"))
-        assertEquals(25f, GpuLoad.busyOfTotal("250000 1000000"))
-        assertEquals(0f, GpuLoad.busyOfTotal("0 0"))
-    }
 }

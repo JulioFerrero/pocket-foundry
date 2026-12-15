@@ -11,7 +11,7 @@ class StatsSamplerTest {
 
     private fun sampler(stats: List<Stat>, temperature: () -> Float? = { null }) =
         StatsSampler(FrameCounter(folder.root.resolve("none")), gamePid = { null }, temperature = temperature,
-                     gpuLoad = null, cpu = CpuUse(100, 8),
+                     cpu = CpuUse(100, 8),
                      cores = Cores(intArrayOf(0, 0, 1, 1), LongArray(4) { 2_000_000L }), clockTicks = 100)
             .also { it.stats = stats }
 

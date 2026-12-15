@@ -121,7 +121,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
             choiceOf(kept, if (fpsCounter) Overlay.PANEL else Overlay.OFF)
 
         internal fun overlayStatsOf(kept: String?, fpsCounter: Boolean) =
-            kept?.split(',')?.mapNotNull(Stat::of) ?: if (fpsCounter) listOf(Stat.FPS) else Stat.DEFAULT
+            kept?.split(',')?.mapNotNull(Stat::of)?.takeIf { it.isNotEmpty() } ?: if (fpsCounter) listOf(Stat.FPS) else Stat.DEFAULT
 
         fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("pocketfoundry", Context.MODE_PRIVATE)
 

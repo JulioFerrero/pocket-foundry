@@ -10,13 +10,12 @@ enum class Stat(val id: String, val label: String) {
     CORES("cores", "cores"),
     CLOCK("clock", "GHz"),
     RAM("ram", "RAM"),
-    GPU("gpu", "GPU"),
     /** The battery's is the only temperature every phone gives an app. */
     TEMP("temp", "°C");
 
     fun number(value: Float): String = when (this) {
         FPS, FRAME, TEMP -> value.roundToInt().toString()
-        CPU, CORES, GPU -> "${value.roundToInt()}%"
+        CPU, CORES -> "${value.roundToInt()}%"
         CLOCK -> String.format(Locale.ROOT, "%.1f", value)
         RAM -> megabytes(value)
     }
@@ -25,7 +24,7 @@ enum class Stat(val id: String, val label: String) {
         val usual = when (this) {
             FPS -> 60f
             FRAME -> 50f
-            CPU, CORES, GPU -> 100f
+            CPU, CORES -> 100f
             CLOCK, RAM -> outOf
             TEMP -> 50f
         }
@@ -37,11 +36,11 @@ enum class Stat(val id: String, val label: String) {
         FRAME -> value > 50f
         RAM -> phoneFreeMb != null && phoneFreeMb < LOW_FREE_MB
         TEMP -> value >= 45f
-        CPU, CORES, CLOCK, GPU -> false
+        CPU, CORES, CLOCK -> false
     }
 
     companion object {
-        val DEFAULT = listOf(FPS, CPU, RAM, GPU)
+        val DEFAULT = listOf(FPS, CPU, RAM)
         /** Under this much free, Android is about to close apps for memory. */
         private const val LOW_FREE_MB = 500f
 

@@ -98,7 +98,7 @@ internal class OverlayPaints(context: Context) {
         const val SPEEDS_DP = 10f
         private val WIDEST = mapOf(Stat.FPS to listOf("000"), Stat.FRAME to listOf("000"), Stat.CPU to listOf("100%"),
                                    Stat.CORES to listOf("100%"), Stat.CLOCK to listOf("0.0"),
-                                   Stat.RAM to listOf("0.0G", "000M"), Stat.GPU to listOf("100%"), Stat.TEMP to listOf("00"))
+                                   Stat.RAM to listOf("0.0G", "000M"), Stat.TEMP to listOf("00"))
         private val DETAILS = listOf("0.0G free", "000M free")
     }
 }
