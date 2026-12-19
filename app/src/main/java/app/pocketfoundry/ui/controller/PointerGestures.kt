@@ -162,7 +162,8 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
             else -> moveTo(x, y)
         }
         if (carrying) return
-        val doubleTap = SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
+        val doubleTap = settings.doubleTap &&
+            SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
             hypot(x - lastTapX, y - lastTapY) < doubleTapSlop
         if (doubleTap) {
             lastTapAt = 0
@@ -208,9 +209,13 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
 
     private fun tapped(x: Float, y: Float) {
         click(InputStub.BUTTON_LEFT)
-        lastTapAt = SystemClock.uptimeMillis()
-        lastTapX = x
-        lastTapY = y
+        if (settings.doubleTap) {
+            lastTapAt = SystemClock.uptimeMillis()
+            lastTapX = x
+            lastTapY = y
+        } else {
+            lastTapAt = 0
+        }
     }
 
     private fun twoFingerUp() {

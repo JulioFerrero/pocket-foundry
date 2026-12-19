@@ -117,6 +117,9 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         settings.touch = Touch.entries[it]
         trackpadSpeedRow.shown = settings.touch != Touch.DIRECT
     }
+    private val doubleTap = Choice(launcher, listOf("On", "Off"), width = 96) {
+        settings.doubleTap = it == DOUBLE_TAP_ON
+    }
     private val trackpadSpeed = Dropdown(launcher, Settings.TRACKPAD_SPEEDS.map(::speedName)) {
         settings.trackpadSpeed = Settings.TRACKPAD_SPEEDS[it]
     }
@@ -190,6 +193,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting("Controls", controls),
         setting("Touch", touch),
         trackpadSpeedRow,
+        setting("Double tap", doubleTap),
         dropdownSetting("Long press", longPress),
         checkSetting("Vibration", settings.vibration) { settings.vibration = it },
         noteSetting("Animated buttons", "more graphics memory", animatedButtons),
@@ -303,6 +307,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         graphics.selected = if (settings.lightGraphics) LIGHT else FULL
         touch.selected = settings.touch.ordinal
         controls.selected = settings.controls.ordinal
+        doubleTap.selected = if (settings.doubleTap) DOUBLE_TAP_ON else DOUBLE_TAP_OFF
         trackpadSpeed.selected = Settings.TRACKPAD_SPEEDS.indexOf(settings.trackpadSpeed).coerceAtLeast(0)
         trackpadSpeedRow.shown = settings.touch != Touch.DIRECT
         longPress.selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0)
@@ -333,6 +338,8 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         const val LIGHT = 1
         const val SHARP = 0
         const val SMOOTH = 1
+        const val DOUBLE_TAP_ON = 0
+        const val DOUBLE_TAP_OFF = 1
 
         fun speedName(percent: Int): String =
             (if (percent % 100 == 0) "${percent / 100}" else "${percent / 100.0}") + "×"
