@@ -14,6 +14,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var pauseInBackground by prefs.bool("pauseInBackground", true)
     var vibration by prefs.bool("vibration", true)
     var touch by prefs.choice("touch", Touch.BOX)
+    var doubleTap by prefs.bool("doubleTap", true)
     var controls by prefs.choice("controls", ScreenControls.GAMEPAD)
     var controllerButtons by prefs.string("controllerButtons", "{}")
     var trackpadSpeed by prefs.int("trackpadSpeed", 150)
