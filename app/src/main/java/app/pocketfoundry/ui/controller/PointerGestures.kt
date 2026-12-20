@@ -366,6 +366,11 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
         }
 
         override fun doubleTapped(): Boolean {
+            mainHandler.postDelayed(doubleTapHold, DOUBLE_TAP_HOLD_MS)
+            return false
+        }
+
+        override fun holdAfterDoubleTap(): Boolean {
             hold(PadButton.SOUTH)
             return true
         }
