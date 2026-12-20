@@ -53,7 +53,7 @@ object Keystore : Vault {
 
 /** The Steam sign-in and what the last sync left on both sides. */
 class SteamState(private val file: File, private val vault: Vault = Keystore) {
-    class Account(val name: String, val token: String, val guard: String?)
+    class Account(val name: String, val token: String)
 
     var account: Account? = null
     /** Steam ends any other session signed in with the same id: the PC's included. */
@@ -63,19 +63,40 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     val synced = HashMap<String, String>()
     /** SHA-1s of the phone's saves, by name, size and time: a save is tens of MB. */
     val hashes = HashMap<String, String>()
+    private val guards = HashMap<String, String>()
 
     init {
         val json = runCatching { JSONObject(file.readText()) }.getOrNull()
         if (json != null) {
+            json.optJSONObject("guards")?.let { g ->
+                g.keys().forEach { name -> vault.open(g.getString(name))?.let { guards[name] = it } }
+            }
             account = json.optJSONObject("account")?.let {
-                val token = vault.open(it.optString("token")) ?: return@let null
-                Account(it.getString("name"), token, it.optString("guard").ifEmpty { null }?.let(vault::open))
+                val name = it.getString("name")
+                it.optString("guard").ifEmpty { null }?.let(vault::open)?.let { guard -> keepGuard(name, guard) }
+                Account(name, vault.open(it.optString("token")) ?: return@let null)
             }
             loginId = json.optInt("loginId")
-            json.optJSONObject("synced")?.let { s -> s.keys().forEach { synced[it] = s.getString(it) } }
-            json.optJSONObject("hashes")?.let { h -> h.keys().forEach { hashes[it] = h.getString(it) } }
+            load(synced, json.optJSONObject("synced"))
+            load(hashes, json.optJSONObject("hashes"))
         }
         if (loginId == 0) loginId = Random.nextInt(1, Int.MAX_VALUE)
+    }
+
+    private fun load(into: HashMap<String, String>, json: JSONObject?) {
+        val clashes = HashSet<String>()
+        json?.keys()?.forEach { name ->
+            val key = CloudSaves.key(name)
+            val value = json.getString(name)
+            into.put(key, value)?.takeIf { it != value }?.let { clashes += key }
+        }
+        into.keys -= clashes
+    }
+
+    fun guard(name: String): String? = guards[name.lowercase()]
+
+    fun keepGuard(name: String, guard: String) {
+        guards[name.lowercase()] = guard
     }
 
     fun save() {
@@ -83,9 +104,8 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
             .put("loginId", loginId)
             .put("synced", JSONObject(synced as Map<*, *>))
             .put("hashes", JSONObject(hashes as Map<*, *>))
-        account?.let {
-            json.put("account", JSONObject().put("name", it.name).put("token", vault.seal(it.token)).put("guard", it.guard?.let(vault::seal)))
-        }
+            .put("guards", JSONObject(guards.mapValues { vault.seal(it.value) }))
+        account?.let { json.put("account", JSONObject().put("name", it.name).put("token", vault.seal(it.token))) }
         val part = File(file.path + ".part")
         part.writeText(json.toString())
         part.renameTo(file)
@@ -96,11 +116,16 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
         account = null
         synced.clear()
         hashes.clear()
+        guards.clear()
         save()
     }
 
     companion object {
+        @Volatile private var shared: SteamState? = null
+
         // Out of Android's backups, which couldn't open it anyway: the key stays on the phone.
-        fun of(context: Context) = SteamState(File(context.noBackupFilesDir, "steam.json"))
+        fun of(context: Context) = shared ?: synchronized(this) {
+            shared ?: SteamState(File(context.noBackupFilesDir, "steam.json")).also { shared = it }
+        }
     }
 }

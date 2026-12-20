@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.steam
 
 import android.os.Build
+import app.pocketfoundry.core.system.Cancel
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesAuthSteamclient.CAuthentication_Token_Revoke_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesAuthSteamclient.EAuthTokenRevokeAction
@@ -19,6 +20,7 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import java.io.Closeable
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -43,8 +45,10 @@ class SteamRefused(val result: EResult) : IOException("Steam said $result") {
     }
 }
 
+class SteamOffline(message: String) : IOException(message)
+
 /** One trip to Steam, the way its own client talks: connect, sign in, use it, close. */
-class SteamConnection : Closeable {
+class SteamConnection(cancel: Cancel? = null) : Closeable {
     private val client = SteamClient()
     private val callbacks = CallbackManager(client)
     private val connected = CompletableFuture<Unit>()
@@ -52,15 +56,19 @@ class SteamConnection : Closeable {
     @Volatile private var open = true
 
     init {
+        cancel?.check()
         callbacks.subscribe(ConnectedCallback::class.java) { connected.complete(Unit) }
         callbacks.subscribe(LoggedOnCallback::class.java) { loggedOn.complete(it) }
-        callbacks.subscribe(DisconnectedCallback::class.java) {
-            val lost = IOException("Steam closed the connection")
-            connected.completeExceptionally(lost)
-            loggedOn.completeExceptionally(lost)
+        callbacks.subscribe(DisconnectedCallback::class.java) { lost() }
+        thread(name = "pocketfoundry-steam", isDaemon = true) {
+            try {
+                while (open) callbacks.runWaitCallbacks(500)
+            } catch (e: CancellationException) {
+                if (open) throw e
+            }
         }
-        thread(name = "pocketfoundry-steam", isDaemon = true) { while (open) callbacks.runWaitCallbacks(500) }
         client.connect()
+        cancel?.onAsk(::close)
         try {
             await(connected)
         } catch (e: IOException) {
@@ -70,7 +78,7 @@ class SteamConnection : Closeable {
     }
 
     /** The password goes to Steam alone; what comes back signs in from now on. */
-    fun signIn(name: String, password: String, guardData: String?, guard: SteamGuard): SteamState.Account {
+    fun signIn(name: String, password: String, guardData: String?, guard: SteamGuard): Pair<SteamState.Account, String?> {
         val details = AuthSessionDetails().apply {
             username = name
             this.password = password
@@ -90,7 +98,7 @@ class SteamConnection : Closeable {
         val session = await(client.authentication.beginAuthSessionViaCredentials(details))
         // Waits on the player: an approval in the Steam app, or a code.
         val result = await(session.pollingWaitForResult(), APPROVAL_SECONDS)
-        return SteamState.Account(result.accountName, result.refreshToken, result.newGuardData ?: guardData)
+        return SteamState.Account(result.accountName, result.refreshToken) to result.newGuardData
     }
 
     /** Signs in with [account]'s token, and hands back the account with a renewed one when Steam gives it. */
@@ -108,7 +116,7 @@ class SteamConnection : Closeable {
             await(client.authentication.generateAccessTokenForApp(result.clientSteamID!!, account.token, true)).refreshToken
         }.getOrNull()
         return if (renewed.isNullOrEmpty() || renewed == account.token) account
-        else SteamState.Account(account.name, renewed, account.guard)
+        else SteamState.Account(account.name, renewed)
     }
 
     /** Steam stops taking [account]'s token, from this phone or anywhere it was copied to. */
@@ -126,6 +134,8 @@ class SteamConnection : Closeable {
 
     val unified: SteamUnifiedMessages get() = client.getHandler(SteamUnifiedMessages::class.java)!!
 
+    val cellId: Int get() = client.cellID ?: 0
+
     /** This sign-in's own number, once signed in. */
     val instance: Long get() = runCatching { loggedOn.getNow(null) }.getOrNull()?.clientInstanceId ?: 0L
 
@@ -133,7 +143,14 @@ class SteamConnection : Closeable {
 
     override fun close() {
         open = false
-        runCatching { client.disconnect() }
+        lost()
+        runCatching { client.close() }
+    }
+
+    private fun lost() {
+        val lost = SteamOffline("Steam closed the connection")
+        connected.completeExceptionally(lost)
+        loggedOn.completeExceptionally(lost)
     }
 
     companion object {
@@ -143,7 +160,9 @@ class SteamConnection : Closeable {
         fun <T> await(future: CompletableFuture<T>, seconds: Long = TIMEOUT_SECONDS): T = try {
             future.get(seconds, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
-            throw IOException("Steam didn't answer in $seconds seconds")
+            throw SteamOffline("Steam didn't answer in $seconds seconds")
+        } catch (e: CancellationException) {
+            throw SteamOffline("Steam closed the connection")
         } catch (e: ExecutionException) {
             when (val cause = e.cause) {
                 is AuthenticationException -> throw SteamRefused(cause.result ?: EResult.Fail)

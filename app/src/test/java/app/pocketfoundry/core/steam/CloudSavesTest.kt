@@ -44,7 +44,7 @@ class CloudSavesTest {
 
     private val vault = object : Vault {
         override fun seal(secret: String) = secret.reversed()
-        override fun open(sealed: String) = sealed.reversed().takeIf { it.startsWith("token") }
+        override fun open(sealed: String): String? = sealed.reversed()
     }
 
     @Test
@@ -66,7 +66,7 @@ class CloudSavesTest {
     @Test fun `the sign-in and the last sync survive a restart, and signing out forgets both`() {
         val file = File(Files.createTempDirectory("steam").toFile(), "steam.json")
         SteamState(file, vault).apply {
-            account = SteamState.Account("player", "token-1", null)
+            account = SteamState.Account("player", "token-1")
             synced["base.zip"] = "abc"
             save()
         }
@@ -74,7 +74,6 @@ class CloudSavesTest {
         val again = SteamState(file, vault)
         assertEquals("player", again.account?.name)
         assertEquals("token-1", again.account?.token)
-        assertNull(again.account?.guard)
         assertEquals("abc", again.synced["base.zip"])
         val id = again.loginId
         again.signOut()
@@ -88,13 +87,59 @@ class CloudSavesTest {
     @Test fun `a token that can't be opened any more means signing in again`() {
         val file = File(Files.createTempDirectory("steam").toFile(), "steam.json")
         SteamState(file, vault).apply {
-            account = SteamState.Account("player", "token-1", null)
+            account = SteamState.Account("player", "token-1")
             save()
         }
         val lostKey = object : Vault by vault {
             override fun open(sealed: String): String? = null
         }
         assertNull(SteamState(file, lostKey).account)
+    }
+
+    @Test fun `Steam Guard's device stays remembered when Steam signs the phone out, and Sign out forgets it`() {
+        val file = File(Files.createTempDirectory("steam").toFile(), "steam.json")
+        SteamState(file, vault).apply {
+            account = SteamState.Account("Player", "token-1")
+            keepGuard("Player", "guard-1")
+            save()
+        }
+        SteamState(file, vault).apply {
+            account = null
+            save()
+        }
+        with(SteamState(file, vault)) {
+            assertEquals("guard-1", guard("player"))
+            signOut()
+        }
+        assertNull(SteamState(file, vault).guard("player"))
+    }
+
+    @Test fun `guard data stored with the account before moves with the account name`() {
+        val file = File(Files.createTempDirectory("steam").toFile(), "steam.json")
+        file.writeText("""{"loginId":7,"account":{"name":"player","token":"1-nekot","guard":"1-draug"}}""")
+        with(SteamState(file, vault)) {
+            assertEquals("token-1", account?.token)
+            assertEquals("guard-1", guard("Player"))
+        }
+    }
+
+    @Test fun `a save's last sync is found whatever case either side spells it in`() {
+        val file = File(Files.createTempDirectory("steam").toFile(), "steam.json")
+        SteamState(file, vault).apply {
+            synced["Base.zip"] = "abc"
+            hashes["Base.zip"] = "10:20:abc"
+            synced["Twin.zip"] = "one"
+            synced["twin.zip"] = "two"
+            synced["Same.zip"] = "same"
+            synced["SAME.zip"] = "same"
+            save()
+        }
+        with(SteamState(file, vault)) {
+            assertEquals("abc", synced[CloudSaves.key("BASE.ZIP")])
+            assertEquals("10:20:abc", hashes[CloudSaves.key("base.zip")])
+            assertNull(synced[CloudSaves.key("twin.zip")])
+            assertEquals("same", synced[CloudSaves.key("same.zip")])
+        }
     }
 
     @Test fun `SHA-1s read as Steam writes them`() {

@@ -32,6 +32,8 @@ object CloudSaves {
     fun isSave(name: String) = GameFilesProvider.isPlainName(name) && !name.startsWith(".") &&
         name.endsWith(".zip", ignoreCase = true) && !name.endsWith(".tmp.zip", ignoreCase = true)
 
+    fun key(name: String) = name.lowercase()
+
     /** Sha-1s: null where the save isn't, and [synced] where both sides were at the last sync. */
     fun step(cloud: String?, phone: String?, synced: String?): Step = when {
         phone == cloud -> Step.SAME
