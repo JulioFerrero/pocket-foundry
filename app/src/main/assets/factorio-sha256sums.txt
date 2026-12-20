@@ -1,3 +1,9 @@
+af1a1de1d30d57e00a11f3335b0c5f3b7a0c6f8c7b2230e81b954e3edb603915  factorio_linux_2.1.28.tar.xz
+ca1d528028d85b03071cee0cfc85f70d4b0ae37735283194adf88fa49d8a67de  factorio_linux-arm64_2.1.28.tar.xz
+ac5e302a5ecd1c6933e4bfd861a7bb4c2539c0599cb717824da282f92937e528  factorio-space-age_linux_2.1.28.tar.xz
+50df57067d8809fc527cecd97878a42eccafc54bf4de6bf6bcf4e3e69352a897  factorio-space-age_linux-arm64_2.1.28.tar.xz
+5f207455970c4cfb9eee40c258c08122c7544a2b1f2bcf9d02bb94d901c33cbb  factorio-headless_linux_2.1.28.tar.xz
+6bae145cd0b43396a913be4c62f8e0d6b5a9a15fc4b90f169c76f962e5840fab  factorio-headless_linux-arm64_2.1.28.tar.xz
 72bbc11f08e84424e37444b8f6038693a69f24d28488c93a1ffd8d5f4e17ae44  factorio_linux_2.1.27.tar.xz
 17824fc60af0a9cee6a54101832f5687d478685d805e5b6f260e007c551f4cf8  factorio_linux-arm64_2.1.27.tar.xz
 81502a9662677a8442caecf0bdcbe3b2670d93c0e4a8e91694bece4b76523105  factorio-space-age_linux_2.1.27.tar.xz
