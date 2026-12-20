@@ -3312,12 +3312,14 @@ static void astc_start(const char* dir) {
     // A POCO X6 Pro restarts while ASTC is made for Medium sprites; fewer workers tell whether the load on every
     // core is why (#122).
     const char* workers = getenv("POCKETFOUNDRY_LOW_ASTC_THREADS");
-    astc_workers = workers && *workers ? strtol(workers, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN) - 1;
+    char* end = NULL;
+    long asked = workers && *workers ? strtol(workers, &end, 10) : 0;
+    astc_workers = (end && end != workers && !*end ? asked : sysconf(_SC_NPROCESSORS_ONLN)) - 1;
     if (astc_workers < 0) astc_workers = 0;
     if (astc_workers > 15) astc_workers = 15;
     astc_on = 1;
-    say_layer("ASTC: atlases from %d wide and sprites' own textures kept as ASTC 4x4 (%s, %ld workers), cached in %s",
-              ASTC_FROM, astc_effort, astc_workers, astc_dir);
+    say_layer("ASTC: atlases from %d wide and sprites' own textures kept as ASTC 4x4 (%s, %ld threads), cached in %s",
+              ASTC_FROM, astc_effort, astc_workers + 1, astc_dir);
 }
 
 #define DRAW(name, params, args) \
