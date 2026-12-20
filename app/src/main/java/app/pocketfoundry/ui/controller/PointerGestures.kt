@@ -162,8 +162,7 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
             else -> moveTo(x, y)
         }
         if (carrying) return
-        val doubleTap =
-            SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
+        val doubleTap = SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
             hypot(x - lastTapX, y - lastTapY) < doubleTapSlop
         if (doubleTap) {
             lastTapAt = 0

@@ -93,5 +93,4 @@ class SettingsTest {
         Settings(prefs, betaApp = true).betaDrivers = false
         assertEquals(false, Settings(prefs, betaApp = true).betaDrivers)
     }
-
 }

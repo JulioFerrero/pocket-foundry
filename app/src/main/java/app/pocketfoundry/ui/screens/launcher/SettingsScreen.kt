@@ -333,6 +333,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         const val LIGHT = 1
         const val SHARP = 0
         const val SMOOTH = 1
+
         fun speedName(percent: Int): String =
             (if (percent % 100 == 0) "${percent / 100}" else "${percent / 100.0}") + "×"
         const val FAST_START = "Fast start"
