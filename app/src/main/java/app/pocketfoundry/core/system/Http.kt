@@ -30,13 +30,16 @@ object Http {
     }
 
     /** [write] puts exactly [length] bytes in the body. */
-    fun send(url: String, method: String, headers: Map<String, String>, length: Long, write: (OutputStream) -> Unit) {
+    fun send(url: String, method: String, headers: Map<String, String>, length: Long, cancel: Cancel? = null,
+             write: (OutputStream) -> Unit) {
         val connection = open(url, TIMEOUT_MS, headers).apply {
             requestMethod = method
             doOutput = true
             setFixedLengthStreamingMode(length)
         }
+        cancel?.onAsk { connection.disconnect() }
         try {
+            cancel?.check()
             connection.outputStream.use(write)
             val code = connection.responseCode
             if (code !in 200..299) throw Status(URL(url).host, code)
@@ -46,9 +49,11 @@ object Http {
     }
 
     /** Where [url] sends the request on to, or null if it answers itself. */
-    fun redirect(url: String, headers: Map<String, String> = emptyMap()): String? {
+    fun redirect(url: String, headers: Map<String, String> = emptyMap(), cancel: Cancel? = null): String? {
         val connection = open(url, TIMEOUT_MS, headers).apply { instanceFollowRedirects = false }
+        cancel?.onAsk { connection.disconnect() }
         try {
+            cancel?.check()
             val code = connection.responseCode
             if (code in 300..399) return connection.getHeaderField("Location")?.let { URL(URL(url), it).toString() }
             if (code !in 200..299) throw Status(URL(url).host, code)
@@ -59,9 +64,12 @@ object Http {
     }
 
     /** [url]'s body from byte [from] on, and the whole file's size. */
-    fun stream(url: String, from: Long, headers: Map<String, String> = emptyMap()): Pair<InputStream, Long> {
+    fun stream(url: String, from: Long, headers: Map<String, String> = emptyMap(),
+               cancel: Cancel? = null): Pair<InputStream, Long> {
         val connection = open(url, TIMEOUT_MS, headers + if (from > 0) mapOf("Range" to "bytes=$from-") else emptyMap())
+        cancel?.onAsk { connection.disconnect() }
         try {
+            cancel?.check()
             val code = connection.responseCode
             if (code != if (from > 0) 206 else 200) throw Status(URL(url).host, code)
             val size = if (from == 0L) connection.contentLengthLong else {

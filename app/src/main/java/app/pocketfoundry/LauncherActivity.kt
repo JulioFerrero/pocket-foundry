@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -299,10 +300,12 @@ class LauncherActivity : FullScreenActivity() {
 
     private fun importGame(start: (onFinished: (Boolean, String?) -> Unit) -> Unit) {
         importingNow = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         settingsOpen = false
         error = null
         start { imported, failure ->
             importingNow = false
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             error = failure
             refresh()
             if (imported && settings.driverDownloads == Settings.Consent.ASK) questions.askDriverDownloads()

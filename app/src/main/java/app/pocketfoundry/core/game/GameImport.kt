@@ -40,10 +40,12 @@ object GameImport {
     /** A Factorio .tar.xz: picked on the phone, or read as it downloads. */
     class Source(val name: String?, val size: Long, val downloaded: Boolean = false, val open: () -> InputStream)
 
-    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit, cancel: Cancel = Cancel()) = import(context,
-        Source(Uris.displayName(context, uri), Uris.size(context, uri)) { Uris.open(context, uri) }, onPercent, cancel)
+    fun import(context: Context, uri: Uri, onPercent: (Int) -> Unit, cancel: Cancel = Cancel(), onPlacing: () -> Unit = {}) =
+        import(context, Source(Uris.displayName(context, uri), Uris.size(context, uri)) { Uris.open(context, uri) },
+               onPercent, cancel, onPlacing)
 
-    fun import(context: Context, source: Source, onPercent: (Int) -> Unit, cancel: Cancel = Cancel()) {
+    fun import(context: Context, source: Source, onPercent: (Int) -> Unit, cancel: Cancel = Cancel(),
+               onPlacing: () -> Unit = {}) {
         val paths = Paths(context)
         val started = System.nanoTime()
         val staging = paths.gameStaging
@@ -54,13 +56,15 @@ object GameImport {
             try {
                 ProgressInputStream(KeptOpen(file), source.size, onPercent).use { untarXz(it, staging, strip = 1) }
                 refusal(paths, staging)?.let { throw Refused(it) }
+                onPlacing()
+                cancel.check()
                 replace(paths, staging)
             } catch (e: Exception) {
                 staging.deleteRecursively()
                 if (cancel.asked) throw Cancel.Cancelled()
                 // It came from Factorio's own server over TLS: reading the rest of it for the sums would only wait.
-                throw explained(e, if (source.downloaded) Verdict.Official(source.name.orEmpty())
-                                   else verdict(context, source.name, file, digest))
+                throw explained(e) { if (source.downloaded) Verdict.Official(source.name.orEmpty())
+                                     else verdict(context, source.name, file, digest) }
             }
             verdict(context, source.name, file, digest)
         }
@@ -86,13 +90,17 @@ object GameImport {
     class Refused(message: String) : IOException(message)
 
     /** A refusal is about which file it is, and a full phone about the phone: the file's sums change neither. */
-    internal fun explained(error: Exception, verdict: Verdict): Exception = when {
-        error is Refused || error is ResumingInputStream.Failed || error.storageFull() -> error
-        verdict is Verdict.Official -> IOException("The import failed on Pocket Foundry's side: report it from Logs. " +
-            "The file is Factorio's own ${verdict.name}, undamaged (${error.message?.trimEnd('.') ?: error}).", error)
-        verdict is Verdict.Damaged -> IOException("This download is damaged: download it again. It doesn't match " +
-            "Factorio's own ${verdict.name}.", error)
-        else -> error
+    internal fun explained(error: Exception, verdict: () -> Verdict): Exception {
+        generateSequence<Throwable>(error) { it.cause }.filterIsInstance<IOException>()
+            .firstOrNull { it is Refused || it is ResumingInputStream.Failed }?.let { return it }
+        if (error.storageFull()) return error
+        return when (val it = verdict()) {
+            is Verdict.Official -> IOException("The import failed on Pocket Foundry's side: report it from Logs. " +
+                "The file is Factorio's own ${it.name}, undamaged (${error.message?.trimEnd('.') ?: error}).", error)
+            is Verdict.Damaged -> IOException("This download is damaged: download it again. It doesn't match " +
+                "Factorio's own ${it.name}.", error)
+            else -> error
+        }
     }
 
     private fun Throwable.storageFull(): Boolean =

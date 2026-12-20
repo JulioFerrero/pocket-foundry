@@ -29,12 +29,12 @@ object FactorioDownload {
 
     fun signedIn(cookies: String) = Http.redirect("$SITE$SIGNED_IN", mapOf("Cookie" to cookies)) == null
 
-    fun find(cookies: String): File {
+    fun find(cookies: String, cancel: Cancel): File {
         for (product in PACKAGES) {
             val to = try {
-                Http.redirect("$SITE/get-download/stable/$product/linux-arm64", mapOf("Cookie" to cookies))
+                Http.redirect("$SITE/get-download/stable/$product/linux-arm64", mapOf("Cookie" to cookies), cancel)
             } catch (e: Http.Status) {
-                if (e.code in 400..499) null else throw e
+                if (e.code == 403 || e.code == 404) null else throw e
             } ?: continue
             val url = URL(to)
             if (url.host == FILES) return File(to, url.path.substringAfterLast('/'))
@@ -43,26 +43,28 @@ object FactorioDownload {
         throw GameImport.Refused(NOT_OWNED)
     }
 
-    fun download(context: Context, cookies: String?, onName: (String) -> Unit, onPercent: (Int) -> Unit, cancel: Cancel) {
+    fun download(context: Context, cookies: String?, onName: (String) -> Unit, onPercent: (Int) -> Unit, cancel: Cancel,
+                 onPlacing: () -> Unit) {
         if (cookies.isNullOrEmpty()) throw GameImport.Refused(SIGNED_OUT)
-        var file = find(cookies)
+        var file = find(cookies, cancel)
         cancel.check()
         Log.i(TAG, "Downloading ${file.name} from factorio.com")
         onName(file.name)
         val stream = ResumingInputStream({ from ->
             try {
-                Http.stream(file.url, from)
+                Http.stream(file.url, from, cancel = cancel)
             } catch (e: Http.Status) {
                 // The link on dl.factorio.com is signed for a while only.
-                if (e.code !in 400..499) throw e
+                if (e.code !in 400..499 || e.worthRetrying) throw e
                 file = try {
-                    find(cookies)
+                    find(cookies, cancel)
                 } catch (refused: GameImport.Refused) {
                     throw ResumingInputStream.NotResumable(refused.message.orEmpty())
                 }
-                Http.stream(file.url, from)
+                Http.stream(file.url, from, cancel = cancel)
             }
         }, cancel = cancel).start()
-        GameImport.import(context, GameImport.Source(file.name, stream.size, downloaded = true) { stream }, onPercent, cancel)
+        GameImport.import(context, GameImport.Source(file.name, stream.size, downloaded = true) { stream }, onPercent,
+                          cancel, onPlacing)
     }
 }

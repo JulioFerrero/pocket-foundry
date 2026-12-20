@@ -80,6 +80,7 @@ class ImportScreen(private val launcher: LauncherActivity, private val onProgres
     private val stop = button(launcher, "Cancel", Tone.RED, Arrow.LEFT) { cancel() }
     private var file = ""
     private var cancel = Cancel()
+    private val placing = { launcher.runOnUiThread { stop.shown = false } }
 
     val view: View = panel(launcher, title) {
         add(progress.view)
@@ -88,15 +89,15 @@ class ImportScreen(private val launcher: LauncherActivity, private val onProgres
 
     fun start(uri: Uri, onFinished: (imported: Boolean, error: String?) -> Unit) =
         run("Importing Factorio", Uris.displayName(launcher, uri) ?: "Factorio", onFinished) { onPercent, cancel ->
-            GameImport.import(launcher, uri, onPercent, cancel)
+            GameImport.import(launcher, uri, onPercent, cancel, placing)
         }
 
     fun download(onFinished: (imported: Boolean, error: String?) -> Unit) {
         val cookies = SignInActivity.cookies()
-        val finished = { imported: Boolean, error: String? -> SignInActivity.signOut(); onFinished(imported, error) }
-        run("Downloading Factorio", "factorio.com", finished) { onPercent, cancel ->
+        SignInActivity.signOut()
+        run("Downloading Factorio", "factorio.com", onFinished) { onPercent, cancel ->
             val named = { name: String -> launcher.runOnUiThread { file = name; show(0) } }
-            FactorioDownload.download(launcher, cookies, named, onPercent, cancel)
+            FactorioDownload.download(launcher, cookies, named, onPercent, cancel, placing)
         }
     }
 

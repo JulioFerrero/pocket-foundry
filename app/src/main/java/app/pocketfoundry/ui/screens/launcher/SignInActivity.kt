@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -13,8 +14,10 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.core.net.toUri
 import app.pocketfoundry.core.game.FactorioDownload
+import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.BUTTON_HEIGHT
@@ -33,12 +36,20 @@ import app.pocketfoundry.ui.kit.row
 
 /** factorio.com's own login page, Steam's sign-in through it included: the session it leaves is FactorioDownload's. */
 class SignInActivity : FullScreenActivity() {
-    private val web by lazy { WebView(this) }
+    private lateinit var web: WebView
     private var done = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        web = try {
+            WebView(this)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No WebView to sign in with", e)
+            Toast.makeText(this, "This phone's WebView is missing or updating, so factorio.com's sign-in can't open: " +
+                "tap Import file and pick Factorio's Linux arm64 .tar.xz instead.", Toast.LENGTH_LONG).show()
+            return finish()
+        }
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.builtInZoomControls = true
@@ -53,7 +64,9 @@ class SignInActivity : FullScreenActivity() {
                     !request.isForMainFrame -> false
                     signedIn(url) -> true.also { finishSignedIn() }
                     allowed(url) -> false
-                    else -> true.also { openLink(url.toString()) }
+                    else -> true.also {
+                        if (url.scheme in listOf("http", "https") && request.hasGesture()) openLink(url.toString())
+                    }
                 }
             }
 
@@ -107,7 +120,13 @@ class SignInActivity : FullScreenActivity() {
     }
 
     override fun onDestroy() {
-        web.destroy()
+        if (::web.isInitialized) {
+            if (isFinishing) {
+                web.clearCache(true)
+                if (!done) signOut()
+            }
+            web.destroy()
+        }
         super.onDestroy()
     }
 

@@ -70,6 +70,12 @@ class ResumingInputStreamTest {
         assertThrows(Cancel.Cancelled::class.java) { input.readBytes() }
     }
 
+    @Test(timeout = 10_000) fun `a cancel as the connection opens isn't missed`() {
+        val cancel = Cancel()
+        val input = ResumingInputStream({ cancel.ask(); stalled() to file.size.toLong() }, cancel = cancel)
+        assertThrows(Cancel.Cancelled::class.java) { input.start().readBytes() }
+    }
+
     @Test fun `a cancel ends the wait between tries`() {
         val cancel = Cancel()
         val input = ResumingInputStream({ throw IOException("Unreachable") }, cancel = cancel)

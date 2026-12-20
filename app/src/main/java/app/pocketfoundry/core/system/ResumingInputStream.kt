@@ -14,10 +14,6 @@ class ResumingInputStream(private val open: (from: Long) -> Pair<InputStream, Lo
     @Volatile private var input: InputStream? = null
     private var position = 0L
 
-    init {
-        cancel.onAsk { input?.close() }
-    }
-
     var size = -1L
         private set
 
@@ -72,6 +68,8 @@ class ResumingInputStream(private val open: (from: Long) -> Pair<InputStream, Lo
         }
         size = total
         input = stream
+        cancel.onAsk { input?.close() }
+        cancel.check()
         return stream
     }
 }

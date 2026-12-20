@@ -1,11 +1,16 @@
 package app.pocketfoundry.core.game
 
 import app.pocketfoundry.core.game.FactorioSums.Verdict
+import app.pocketfoundry.core.system.Http
+import app.pocketfoundry.core.system.PrefetchInputStream
+import app.pocketfoundry.core.system.ResumingInputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 class FactorioSumsTest {
     private val demo = "c98da594e45a97f6e3f6257e3d3b4dff76074a7e7963c2d9383f57bb39249c3a"
@@ -50,16 +55,16 @@ class FactorioSumsTest {
     }
 
     @Test fun `a failure on Factorio's own file is ours`() {
-        val error = GameImport.explained(IOException("The .xz data is damaged (liblzma error 9)"),
-                                         Verdict.Official("factorio-demo_linux-arm64_2.1.23.tar.xz"))
+        val error = GameImport.explained(IOException("The .xz data is damaged (liblzma error 9)")) {
+                                         Verdict.Official("factorio-demo_linux-arm64_2.1.23.tar.xz") }
         assertEquals("The import failed on Pocket Foundry's side: report it from Logs. The file is Factorio's own " +
                      "factorio-demo_linux-arm64_2.1.23.tar.xz, undamaged (The .xz data is damaged (liblzma error 9)).",
                      error.message)
     }
 
     @Test fun `a damaged download is named and sent back for another`() {
-        val error = GameImport.explained(IOException("The .xz data is damaged (liblzma error 9)"),
-                                         Verdict.Damaged("factorio-demo_linux-arm64_2.1.23.tar.xz"))
+        val error = GameImport.explained(IOException("The .xz data is damaged (liblzma error 9)")) {
+                                         Verdict.Damaged("factorio-demo_linux-arm64_2.1.23.tar.xz") }
         assertEquals("This download is damaged: download it again. It doesn't match Factorio's own " +
                      "factorio-demo_linux-arm64_2.1.23.tar.xz.", error.message)
     }
@@ -67,10 +72,23 @@ class FactorioSumsTest {
     @Test fun `refusals, a full phone and unknown files keep their own message`() {
         val official = Verdict.Official("factorio-headless_linux-arm64_2.1.27.tar.xz")
         val refused = GameImport.Refused(GameImport.HEADLESS)
-        assertEquals(refused, GameImport.explained(refused, official))
+        assertEquals(refused, GameImport.explained(refused) { official })
         val full = IOException("write failed: ENOSPC (No space left on device)")
-        assertEquals(full, GameImport.explained(IOException("copy failed", full), official).cause)
+        assertEquals(full, GameImport.explained(IOException("copy failed", full)) { error("hashed") }.cause)
         val cut = IOException("The .xz file is cut short")
-        assertEquals(cut, GameImport.explained(cut, Verdict.Unknown))
+        assertEquals(cut, GameImport.explained(cut) { Verdict.Unknown })
+    }
+
+    @Test fun `a download that stops says so, through the unpack's read-ahead`() {
+        var connections = 0
+        val download = ResumingInputStream({
+            if (++connections > 1) throw Http.Status("dl.factorio.com", 404)
+            object : InputStream() {
+                override fun read(): Int = throw IOException("Connection reset")
+            } to 1000L
+        }, wait = {}).start()
+        val error = assertThrows(IOException::class.java) { PrefetchInputStream(download).use { it.readBytes() } }
+        val explained = GameImport.explained(error) { Verdict.Official("factorio_linux-arm64_2.1.27.tar.xz") }
+        assertTrue(explained is ResumingInputStream.Stopped)
     }
 }
