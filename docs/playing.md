@@ -8,7 +8,7 @@ Your finger is the cursor: touch the game where you want something to happen.
 | On the game | What it does |
 |---|---|
 | Tap | Moves the cursor there and acts on it, like A: places what you hold, opens what's there. In menus, it clicks. |
-| Double tap, keep the finger down and drag | Holds A along the way: a line of belts or pipes. |
+| Double tap, keep the finger down a moment, then drag | Holds A along the way: a line of belts or pipes. |
 | Long press | Mines what's under the finger (holds X); drag to keep mining. **Settings -> Long press** changes or disables it. |
 | Two-finger tap | B: closes a menu, goes back, dismisses a tutorial tip. |
 | Pinch | Zooms in and out. |

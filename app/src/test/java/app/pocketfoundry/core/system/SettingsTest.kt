@@ -94,10 +94,4 @@ class SettingsTest {
         assertEquals(false, Settings(prefs, betaApp = true).betaDrivers)
     }
 
-    @Test fun `double tap is on by default and keeps the player's choice`() {
-        val prefs = FakePrefs()
-        assertTrue(Settings(prefs).doubleTap)
-        Settings(prefs).doubleTap = false
-        assertFalse(Settings(prefs).doubleTap)
-    }
 }

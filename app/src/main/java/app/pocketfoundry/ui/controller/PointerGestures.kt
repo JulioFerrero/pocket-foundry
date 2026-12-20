@@ -162,7 +162,7 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
             else -> moveTo(x, y)
         }
         if (carrying) return
-        val doubleTap = settings.doubleTap &&
+        val doubleTap =
             SystemClock.uptimeMillis() - lastTapAt < doubleTapMs &&
             hypot(x - lastTapX, y - lastTapY) < doubleTapSlop
         if (doubleTap) {
@@ -209,13 +209,9 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
 
     private fun tapped(x: Float, y: Float) {
         click(InputStub.BUTTON_LEFT)
-        if (settings.doubleTap) {
-            lastTapAt = SystemClock.uptimeMillis()
-            lastTapX = x
-            lastTapY = y
-        } else {
-            lastTapAt = 0
-        }
+        lastTapAt = SystemClock.uptimeMillis()
+        lastTapX = x
+        lastTapY = y
     }
 
     private fun twoFingerUp() {
@@ -371,6 +367,11 @@ class PointerGestures(activity: MainActivity, input: Input, out: GestureOut, pri
         }
 
         override fun doubleTapped(): Boolean {
+            mainHandler.postDelayed(doubleTapHold, DOUBLE_TAP_HOLD_MS)
+            return false
+        }
+
+        override fun holdAfterDoubleTap(): Boolean {
             hold(PadButton.SOUTH)
             return true
         }
