@@ -27,13 +27,6 @@ tag)
         fail "$branch and origin/$branch differ: pull or push first."
     ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag already exists."
 
-    sums=app/src/main/assets/factorio-sha256sums.txt
-    if tools/factorio-sums.sh; then
-        git diff --quiet -- $sums || git commit -q -m "Factorio's file sums as of $(date -u +%F)" -- $sums
-    else
-        echo "$tag keeps the Factorio sums it has." >&2
-    fi
-
     code=$(prop gradle.properties versionCode)
     named=$(prop gradle.properties versionName)
     [ "$named" = "$version" ] || code=$((code + 1))
@@ -42,6 +35,13 @@ tag)
         news=fastlane/metadata/android/en-US/changelogs/$code.txt
         [ -f "$news" ] || fail "Write and commit $news first: what's new in $version, for F-Droid."
         [ "$(wc -m < "$news")" -le 500 ] || fail "$news is over F-Droid's 500 characters."
+    fi
+
+    sums=app/src/main/assets/factorio-sha256sums.txt
+    if tools/factorio-sums.sh; then
+        git diff --quiet -- $sums || git commit -q -m "Factorio's file sums as of $(date -u +%F)" -- $sums
+    else
+        echo "$tag keeps the Factorio sums it has." >&2
     fi
 
     if [ "$named" != "$version" ]; then
