@@ -1541,6 +1541,7 @@ struct astc_texture {
 static const char* astc_dir;
 static const char* astc_pins_path;
 static const char* astc_effort = "fastest";
+static long astc_workers;
 static int astc_failed;
 static pthread_mutex_t astc_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct astc_texture** astc_textures;
@@ -1646,8 +1647,7 @@ static void* pool_worker(void* unused) {
 static void pool_start(void) {
     if (pool_threads >= 0) return;
     pool_threads = 0;
-    const long cores = sysconf(_SC_NPROCESSORS_ONLN);
-    for (long i = 1; i < cores && i < 16; i++) {
+    for (long i = 0; i < astc_workers; i++) {
         pthread_t thread;
         if (!pthread_create(&thread, NULL, pool_worker, NULL)) {
             pthread_detach(thread);
@@ -3309,9 +3309,15 @@ static void astc_start(const char* dir) {
     const char* effort = getenv("POCKETFOUNDRY_LOW_ASTC_EFFORT");
     if (effort && *effort && low_astc_set_effort(effort)) astc_effort = effort;
     else low_astc_set_effort(astc_effort);
+    // A POCO X6 Pro restarts while ASTC is made for Medium sprites; fewer workers tell whether the load on every
+    // core is why (#122).
+    const char* workers = getenv("POCKETFOUNDRY_LOW_ASTC_THREADS");
+    astc_workers = workers && *workers ? strtol(workers, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN) - 1;
+    if (astc_workers < 0) astc_workers = 0;
+    if (astc_workers > 15) astc_workers = 15;
     astc_on = 1;
-    say_layer("ASTC: atlases from %d wide and sprites' own textures kept as ASTC 4x4 (%s), cached in %s", ASTC_FROM,
-              astc_effort, astc_dir);
+    say_layer("ASTC: atlases from %d wide and sprites' own textures kept as ASTC 4x4 (%s, %ld workers), cached in %s",
+              ASTC_FROM, astc_effort, astc_workers, astc_dir);
 }
 
 #define DRAW(name, params, args) \
