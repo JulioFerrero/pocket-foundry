@@ -20,8 +20,6 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 class Factory(private val graphics: File) : Drawing() {
-    override val fps = 30
-
     private class Belt(val y: Float, val east: Boolean, val full: Boolean, val icon: Bitmap) {
         val workers = arrayOfNulls<Inserter>(PER_SWING)
     }
@@ -79,14 +77,15 @@ class Factory(private val graphics: File) : Drawing() {
 
     // The game layers them back to front, row by row from the north, the inserter arms, wires and robots above.
     override fun draw(canvas: Canvas, width: Int, height: Int, time: Double) {
-        val f = (floor(time * fps).toLong() % LOOP).toInt()
+        val frames = time * FRAME_RATE % LOOP
+        val f = frames.toInt()
         canvas.drawColor(GROUND)
         canvas.withSave {
             cover(canvas, width, height, W.toFloat(), H.toFloat())
             for (i in GRASS.indices) put(canvas, grass, GRASS[i], i % GRASS_ACROSS * 4 + 2f, i / GRASS_ACROSS * 4 + 2f)
             for (x in ASSEMBLERS) put(canvas, amShadow, 0, x, ASSEMBLER_Y, shade)
             for (x in LABS) put(canvas, labShadow, 0, x, LAB_Y, shade)
-            for (belt in belts) drawBelt(canvas, belt, f)
+            for (belt in belts) drawBelt(canvas, belt, frames)
             for (s in gearInserters) drawPlatform(canvas, s)
             for (k in ASSEMBLERS.indices) {
                 put(canvas, amBase, 0, ASSEMBLERS[k], ASSEMBLER_Y)
@@ -100,19 +99,19 @@ class Factory(private val graphics: File) : Drawing() {
                 put(canvas, labPatch, 0, LABS[k], LAB_Y)
                 put(canvas, lab, (k * 13 + f * 33 / 96) % 33, LABS[k], LAB_Y)
             }
-            for (s in inserters) drawArm(canvas, s, f)
+            for (s in inserters) drawArm(canvas, s, frames)
             drawWires(canvas)
-            for (r in robots) drawRobot(canvas, r, f)
+            for (r in robots) drawRobot(canvas, r, frames)
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), vignette(width, height))
     }
 
-    private fun drawBelt(c: Canvas, belt: Belt, f: Int) {
+    private fun drawBelt(c: Canvas, belt: Belt, frames: Double) {
         // transport-belt.png's first row runs east, its second west.
-        val frame = (if (belt.east) 0 else 16) + 2 * f % 16
+        val frame = (if (belt.east) 0 else 16) + (2 * frames).toInt() % 16
         for (tx in -1..(W / TILE).toInt() + 1) put(c, beltAnim, frame, tx + 0.5f, belt.y)
-        val travel = SPEED * f
-        for (k in Math.floorDiv(-MARGIN - travel, GAP)..Math.floorDiv(W + MARGIN - travel, GAP)) {
+        val travel = (SPEED * frames).toFloat()
+        for (k in floor((-MARGIN - travel) / GAP).toInt()..floor((W + MARGIN - travel) / GAP).toInt()) {
             val along = k * GAP + travel
             if (!carries(belt, belt.workers[Math.floorMod(k, PER_SWING)], along)) continue
             val x = if (belt.east) along else W - along
@@ -121,15 +120,15 @@ class Factory(private val graphics: File) : Drawing() {
         }
     }
 
-    private fun carries(belt: Belt, worker: Inserter?, along: Int): Boolean {
+    private fun carries(belt: Belt, worker: Inserter?, along: Float): Boolean {
         if (worker == null) return belt.full
         return if (belt.full) along < worker.hand else along >= worker.hand
     }
 
     private fun drawPlatform(c: Canvas, s: Inserter) = put(c, platform, if (s.south) PLATFORM_SOUTH else PLATFORM_NORTH, s.x, s.y)
 
-    private fun drawArm(c: Canvas, s: Inserter, f: Int) {
-        val at = CYCLE * frac((f + s.phase) / CYCLE.toDouble()).toFloat()
+    private fun drawArm(c: Canvas, s: Inserter, frames: Double) {
+        val at = CYCLE * frac((frames + s.phase) / CYCLE).toFloat()
         val holding = at >= GRAB || at < DROP
         val swing = towardPickup(at)
         val angle = swing * PI
@@ -161,10 +160,10 @@ class Factory(private val graphics: File) : Drawing() {
         }
     }
 
-    private fun drawRobot(c: Canvas, r: Robot, f: Int) {
-        val travel = ((f.toFloat() / LOOP + r.phase) % 1) * (W + 6 * TILE)
+    private fun drawRobot(c: Canvas, r: Robot, frames: Double) {
+        val travel = frac(frames / LOOP + r.phase).toFloat() * (W + 6 * TILE)
         val x = if (r.direction == WEST) W + 3 * TILE - travel else travel - 3 * TILE
-        val bob = (3 * sin(2 * PI * (f / 48.0 + r.phase))).toFloat()
+        val bob = (3 * sin(2 * PI * (frames / 48 + r.phase))).toFloat()
         put(c, robotShadow, r.direction, x / TILE, r.y, shade)
         put(c, robot, 16 + r.direction, x / TILE, r.y - 0.9f + bob / TILE)   // the sheet's second row: in flight
     }
@@ -182,7 +181,7 @@ class Factory(private val graphics: File) : Drawing() {
     }
 
     /** The game's shifts are in util.by_pixel units: 1/32 tile. */
-    private fun start(at: Float, shift: Float, size: Int) = floor(at * TILE + shift * TILE / 32 - size / 2f + 0.5f)
+    private fun start(at: Float, shift: Float, size: Int) = at * TILE + shift * TILE / 32 - size / 2f
 
     private fun blit(c: Canvas, sheet: Bitmap, sx: Int, sy: Int, sw: Int, sh: Int, x: Float, y: Float, dw: Float, dh: Float, p: Paint) {
         src.set(sx, sy, sx + sw, sy + sh)
@@ -236,7 +235,10 @@ class Factory(private val graphics: File) : Drawing() {
         }
     }
 
-    private fun kept(bitmap: Bitmap?, path: String) = (bitmap ?: throw FileNotFoundException(path)).also { sheets += it }
+    private fun kept(bitmap: Bitmap?, path: String) = (bitmap ?: throw FileNotFoundException(path)).also {
+        it.prepareToDraw()
+        sheets += it
+    }
 
     override fun release() = sheets.forEach { it.recycle() }
 
@@ -244,6 +246,7 @@ class Factory(private val graphics: File) : Drawing() {
         const val W = 1760
         const val H = 800
         const val TILE = 64f
+        const val FRAME_RATE = 30
         const val LOOP = 288
         const val SPEED = 4             // a yellow belt's 1.875 tiles a second at 30 fps
         const val GAP = 16

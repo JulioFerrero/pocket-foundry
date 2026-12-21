@@ -17,7 +17,6 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 class Blueprint(private val welcome: Boolean) : Drawing() {
-    override val fps = 60
     var percent = 0
 
     private enum class Item { PLATE, GEAR, SCIENCE }
