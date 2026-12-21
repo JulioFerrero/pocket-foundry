@@ -97,7 +97,7 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
-| BQ 6861L | Mali-G57 | Phone's OpenGL ES | 31–54, Low sprites |
+| BQ 6861L Core | Mali-G57 | Phone's OpenGL ES | 31–54, Low sprites |
 
 #### Cubot
 
@@ -341,9 +341,9 @@ From players' reports, the game results players share, and tests on the vivo and
 | Galaxy Tab S10 FE | Xclipse 540 | RADV for Xclipse | 23–60, High sprites |
 | Galaxy XCover7 | Mali-G57 | Phone's OpenGL ES | 55–60 |
 | Galaxy Z Fold7 | Adreno 830 | Phone's OpenGL ES | 60, Medium sprites |
+| Galaxy Z Fold8 | Adreno 840 | Turnip | 60 |
 | Galaxy Z Fold8 Ultra | Adreno 840 | Turnip | 60 |
-| Galaxy Z Fold 8 Ultra | Adreno | Turnip | Folded and unfolded |
-| Galaxy Z Fold (SM-F971U1) | Adreno 840 | Turnip | 60 |
+|  |  | Turnip | Folded and unfolded |
 
 #### Sony
 
@@ -397,7 +397,6 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | Phone | GPU | Driver | FPS |
 |---|---|---|---|
-| POCO 26077PC53G | Adreno 840 | Phone's OpenGL ES | 60 |
 | POCO C65 | Mali-G52 | Phone's OpenGL ES | 29–58, Low sprites |
 |  |  | PanVK | 28–30, Low sprites |
 | POCO C71 | Mali-G57 | Phone's OpenGL ES | 60, Low sprites |
@@ -411,6 +410,7 @@ From players' reports, the game results players share, and tests on the vivo and
 | Poco F7 Pro | Adreno 750 | Turnip | 60, High sprites |
 | POCO F8 Pro | Adreno 830 | Turnip | 60, High sprites |
 | POCO F9 Ultra | Adreno 840 | Phone's OpenGL ES | 60 |
+|  |  | Phone's OpenGL ES | 60 |
 | Poco M6 Pro 4G | Mali-G57 | Phone's OpenGL ES | 22–39, Low sprites |
 |  |  | Phone's Vulkan | [50–60](https://github.com/JulioFerrero/pocket-foundry/issues/51) |
 | POCO M8 5G | Adreno 710 | Phone's OpenGL ES | 59–60, Medium sprites |
@@ -501,7 +501,6 @@ From players' reports, the game results players share, and tests on the vivo and
 
 | GPU | Phones |
 |---|---|
-| Adreno | Galaxy Z Fold 8 Ultra |
 | Adreno 610 | HUAWEI nova 12i, OPPO A5 2020, OPPO A53, Redmi 10C, Redmi 15, Redmi Note 12 |
 | Adreno 613 | WIKO SNP-AN00 |
 | Adreno 618 | Galaxy A71, Redmi Note 9 Pro, Redmi Note 10 Pro, Redmi Note 12 Pro 4G, Xiaomi Mi Note 10 |
@@ -527,10 +526,10 @@ From players' reports, the game results players share, and tests on the vivo and
 | Adreno 829 | OnePlus 15R |
 | Adreno 830 | Galaxy S25, Galaxy S25 Ultra, Galaxy Z Fold7, iQOO Neo10 Pro+, iQOO Neo11, POCO F8 Pro, vivo X200 Ultra, Xiaomi 15 |
 | Adreno 831 | XREAL Android XR Puck |
-| Adreno 840 | Galaxy S26 Ultra, Galaxy Z Fold8 Ultra, Galaxy Z Fold (SM-F971U1), HONOR WIN, OnePlus 15, POCO 26077PC53G, POCO F9 Ultra |
+| Adreno 840 | Galaxy S26 Ultra, Galaxy Z Fold8, Galaxy Z Fold8 Ultra, HONOR WIN, OnePlus 15, POCO F9 Ultra |
 | Adreno 850 | Motorola Signature 27, OnePlus 16, REDMAGIC 12 Pro |
 | Mali-G52 | Galaxy A05, Galaxy A14, Galaxy M32, Infinix Hot 60i, Infinix XPAD 20, POCO C65, realme C25s, Redmi 9, Redmi 9 Prime, Redmi 10X 4G, Redmi 12, Redmi 12C, Redmi 13C, Redmi 13x, Redmi 14C, Redmi 15C, Redmi Note 9, Tecno Camon 19, Tecno Spark 30, vivo Y33s |
-| Mali-G57 | BQ 6861L, Cubot KingKong 9, Galaxy A15, Galaxy A16, Galaxy A22 5G, Galaxy A22s 5G, Galaxy A32 5G, Galaxy Tab A9, Galaxy XCover7, Infinix HOT 20S, Infinix HOT 50 Pro, Infinix NOTE 30, iQOO Z10 Lite 5G, Lenovo Idea Tab, Lenovo Zhaoyang K11, moto e32, moto g04s, nubia Neo 2 5G, OPPO A58 5G, OPPO Reno12 F 5G, POCO C71, Poco M6 Pro 4G, realme 11, realme 14T 5G, realme C53, realme C61, realme C71, Redmi Note 10T 5G, Redmi Note 11S, Redmi Note 11T 5G, Redmi Note 12S, Redmi Note 14 4G, Redmi Pad, Redmi Pad 2, Tecno Camon 20 Pro, Tecno Pova 6 Neo, Tecno Pova 6 Pro 5G, Tecno Spark Go 1, Ulefone Armor 33, ZTE Blade V50 Design |
+| Mali-G57 | BQ 6861L Core, Cubot KingKong 9, Galaxy A15, Galaxy A16, Galaxy A22 5G, Galaxy A22s 5G, Galaxy A32 5G, Galaxy Tab A9, Galaxy XCover7, Infinix HOT 20S, Infinix HOT 50 Pro, Infinix NOTE 30, iQOO Z10 Lite 5G, Lenovo Idea Tab, Lenovo Zhaoyang K11, moto e32, moto g04s, nubia Neo 2 5G, OPPO A58 5G, OPPO Reno12 F 5G, POCO C71, Poco M6 Pro 4G, realme 11, realme 14T 5G, realme C53, realme C61, realme C71, Redmi Note 10T 5G, Redmi Note 11S, Redmi Note 11T 5G, Redmi Note 12S, Redmi Note 14 4G, Redmi Pad, Redmi Pad 2, Tecno Camon 20 Pro, Tecno Pova 6 Neo, Tecno Pova 6 Pro 5G, Tecno Spark Go 1, Ulefone Armor 33, ZTE Blade V50 Design |
 | Mali-G68 | Galaxy A14 5G, Galaxy A16 5G, Galaxy A34 5G, Galaxy A54, IIIF150 Raptor 5G, realme 10 Pro+, Redmi Note 12 Pro 5G |
 | Mali-G72 | Galaxy Tab S6 Lite |
 | Mali-G76 | Galaxy S10, Galaxy S10e, HUAWEI Mate 30, Huawei MatePad Pro (2019), HUAWEI nova 5T, Huawei P30, realme 7, realme 8, Redmi Note 10S |

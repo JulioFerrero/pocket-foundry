@@ -110,7 +110,7 @@
       ]
     },
     {
-      "phone": "Galaxy Z Fold (SM-F971U1)",
+      "phone": "Galaxy Z Fold8",
       "brand": "Samsung",
       "gpu": "Adreno 840",
       "reports": [
@@ -302,19 +302,6 @@
           "result": "60",
           "source": "shared",
           "date": "2026-11-26"
-        }
-      ]
-    },
-    {
-      "phone": "Galaxy Z Fold 8 Ultra",
-      "brand": "Samsung",
-      "gpu": "Adreno",
-      "reports": [
-        {
-          "driver": "Turnip",
-          "result": "Folded and unfolded",
-          "source": "other",
-          "date": "2026-11-10"
         }
       ]
     },
@@ -513,6 +500,12 @@
       "brand": "Xiaomi",
       "gpu": "Adreno 840",
       "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60",
+          "source": "shared",
+          "date": "2026-11-29"
+        },
         {
           "driver": "Phone's OpenGL ES",
           "result": "60",
@@ -1291,19 +1284,6 @@
       ]
     },
     {
-      "phone": "POCO 26077PC53G",
-      "brand": "Xiaomi",
-      "gpu": "Adreno 840",
-      "reports": [
-        {
-          "driver": "Phone's OpenGL ES",
-          "result": "60",
-          "source": "shared",
-          "date": "2026-11-29"
-        }
-      ]
-    },
-    {
       "phone": "REDMAGIC 9 Pro",
       "brand": "nubia",
       "gpu": "Adreno 750",
@@ -1397,6 +1377,12 @@
           "result": "60",
           "source": "shared",
           "date": "2026-11-30"
+        },
+        {
+          "driver": "Turnip",
+          "result": "Folded and unfolded",
+          "source": "other",
+          "date": "2026-11-10"
         }
       ]
     },
@@ -2535,7 +2521,7 @@
       ]
     },
     {
-      "phone": "BQ 6861L",
+      "phone": "BQ 6861L Core",
       "brand": "BQ",
       "gpu": "Mali-G57",
       "reports": [
