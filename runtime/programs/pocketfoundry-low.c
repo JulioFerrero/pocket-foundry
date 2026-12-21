@@ -1865,6 +1865,7 @@ static void astc_store(const struct astc_level* l, const uint8_t* data, size_t s
         if (n <= 0) break;
         done += (size_t)n;
     }
+    if (done == size && fdatasync(fd)) done = 0;
     close(fd);
     if (done != size || rename(temp, path)) unlink(temp);
 }
@@ -1939,7 +1940,8 @@ static int astc_pin(const struct astc_level* l) {
     FILE* f = fopen(temp, "we");
     if (!f) return 0;
     for (size_t i = 0; i < astc_pin_count; i++) fprintf(f, "%s\n", astc_pins[i]);
-    if (fclose(f) || rename(temp, astc_pins_path)) {
+    const int synced = !fflush(f) && !fdatasync(fileno(f));
+    if (fclose(f) || !synced || rename(temp, astc_pins_path)) {
         unlink(temp);
         return 0;
     }
@@ -2023,6 +2025,8 @@ static void astc_close(struct astc_level* l, int keep) {
     l->parts = NULL;
     l->part_room = l->part_count = 0;
 }
+
+static int astc_durable(const struct astc_level* l) { return !fdatasync(l->fd); }
 
 static void astc_write(struct astc_level* l, const uint8_t* data, size_t size, off_t at) {
     while (size && l->making && !l->lost) {
@@ -2577,7 +2581,7 @@ static int astc_settle(struct astc_level* l) {
     l->key[0] = key[0], l->key[1] = key[1];
     char path[PATH_MAX];
     astc_path(path, sizeof path, l);
-    if (rename(l->blocks_path, path)) return 0;
+    if (!astc_durable(l) || rename(l->blocks_path, path)) return 0;
     astc_close(l, 1);
     l->keyed = 1;
     return 1;
@@ -2645,7 +2649,7 @@ static void astc_whole(struct astc_level* l, GLint level, const uint8_t* src, si
         free(out);
         char path[PATH_MAX];
         astc_path(path, sizeof path, l);
-        const int kept = filed && ok && !l->lost && !rename(l->blocks_path, path);
+        const int kept = filed && ok && !l->lost && astc_durable(l) && !rename(l->blocks_path, path);
         astc_close(l, kept);
         l->keyed = kept;
         astc_made++;
@@ -2931,7 +2935,7 @@ static void astc_glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint
                 l->key[0] = key[0], l->key[1] = key[1];
                 char path[PATH_MAX];
                 astc_path(path, sizeof path, l);
-                if (!rename(l->blocks_path, path)) {
+                if (astc_durable(l) && !rename(l->blocks_path, path)) {
                     astc_close(l, 1);
                     l->keyed = 1;
                 }
@@ -3001,7 +3005,7 @@ static int astc_read_back(GLuint id, GLint level, GLenum format, GLenum type, vo
             astc_hash(dst, stride, l->w, l->h, l->key);
             astc_path(path, sizeof path, l);
         }
-        const int kept = l->making && !l->lost && !rename(l->blocks_path, path);
+        const int kept = l->making && !l->lost && astc_durable(l) && !rename(l->blocks_path, path);
         if (l->making) {
             astc_close(l, kept);
             l->keyed = kept;
