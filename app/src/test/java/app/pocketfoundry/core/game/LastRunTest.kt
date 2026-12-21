@@ -40,6 +40,7 @@ class LastRunTest {
         assertEquals("The app closed loading sprites (Android 10 doesn't say why).",
                      LastRun.sentence(null, 29, Stage.SPRITES))
         assertEquals("The app closed loading sprites.", LastRun.sentence(null, 36, Stage.SPRITES))
+        assertEquals("The phone restarted in the game.", LastRun.sentence(null, 34, Stage.PLAYING, restarted = true))
         assertEquals("the app ended during this game: Android 10 doesn't record why · last memory: game 1 MB",
                      LastRun.line(null, 29, "game 1 MB"))
     }

@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings.Global as GlobalSettings
 import androidx.core.content.edit
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.runtime.Program
@@ -22,6 +23,7 @@ object LastRun {
     private const val DRIVER = "gameDriver"
     private const val LAUNCHED = "gameLaunched"
     private const val QUIT = "gameQuit"
+    private const val BOOT = "gameBoot"
 
     fun opened(context: Context, paths: Paths, driver: String) {
         paths.lastMemory.delete()
@@ -29,9 +31,13 @@ object LastRun {
             putLong(OPENED, System.currentTimeMillis())
             putString(DRIVER, driver)
             putBoolean(LAUNCHED, false)
+            putInt(BOOT, bootCount(context))
             remove(QUIT)
         }
     }
+
+    private fun bootCount(context: Context) =
+        GlobalSettings.getInt(context.contentResolver, GlobalSettings.BOOT_COUNT, -1)
 
     fun quit(context: Context) = Settings.prefs(context).edit(commit = true) { putBoolean(QUIT, true) }
 
@@ -45,6 +51,7 @@ object LastRun {
         remove(DRIVER)
         remove(LAUNCHED)
         remove(QUIT)
+        remove(BOOT)
     }
 
     /** Some phones' cleaners kill the app after a game is swiped away. */
@@ -54,17 +61,21 @@ object LastRun {
         val driver = prefs.getString(DRIVER, null).orEmpty()
         val launched = prefs.getBoolean(LAUNCHED, false)
         val quit = prefs.getBoolean(QUIT, false)
+        val boot = prefs.getInt(BOOT, -1)
         closed(context)
         val paths = Paths(context)
         val exit = lastExit(context, opened)
+        val restarted = exit == null && boot >= 0 && bootCount(context).let { it >= 0 && it != boot }
+        if (restarted) forgetCaches(paths)
         val stage = if (launched) GameEnding.stage(paths.gameLog) else null
         val memory = paths.lastMemory.readOrEmpty().takeIf { it.isNotBlank() }
-        val ended = sentence(exit, Build.VERSION.SDK_INT, stage)?.takeIf { !quit }
+        val ended = sentence(exit, Build.VERSION.SDK_INT, stage, restarted)?.takeIf { !quit }
         val settings = Settings(context)
-        val lowered = if (ended != null) lowerSprites(exit, stage, settings.spriteQuality) else null
+        val lowered = if (ended != null && !restarted) lowerSprites(exit, stage, settings.spriteQuality) else null
         if (lowered != null) AutoChanges.around(context, { ended }) { settings.spriteQuality = lowered }
         ScreenLog.addAfterDeath(paths, exit?.let { (it.timestamp - opened) / 1000.0 },
                            line(exit, Build.VERSION.SDK_INT, memory) + (if (quit) " · after the game was swiped away" else "") +
+                               (if (restarted) " · the phone restarted: the ASTC blocks and the atlas cache are made again" else "") +
                                (lowered?.let { " · the next game loads ${it.label} sprites on the same driver" } ?: "") +
                                traceLines(exit))
         return ended?.let {
@@ -72,6 +83,12 @@ object LastRun {
                            closedForMemory = exit?.reason == ApplicationExitInfo.REASON_LOW_MEMORY,
                            spritesLoweredTo = lowered)
         }
+    }
+
+    private fun forgetCaches(paths: Paths) {
+        paths.astcCache.deleteRecursively()
+        paths.atlasCache.delete()
+        paths.atlasCacheNames.delete()
     }
 
     /**
@@ -167,8 +184,9 @@ object LastRun {
         return what + (memory?.let { " · last memory: $it" } ?: "")
     }
 
-    internal fun sentence(exit: Exit?, sdk: Int, stage: GameEnding.Stage?): String? {
+    internal fun sentence(exit: Exit?, sdk: Int, stage: GameEnding.Stage?, restarted: Boolean = false): String? {
         val time = stage?.words ?: "before the game started"
+        if (restarted) return "The phone restarted $time."
         if (exit == null) return "The app closed $time" +
             (if (sdk < Build.VERSION_CODES.R) " (Android 10 doesn't say why)." else ".")
         return when (exit.reason) {
