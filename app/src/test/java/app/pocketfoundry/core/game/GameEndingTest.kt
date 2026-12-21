@@ -138,6 +138,39 @@ class GameEndingTest {
         assertEquals("Turnip crashed in the game.", GameEnding.describe(verdict.ending, "Turnip"))
     }
 
+    @Test fun `a crash after the player quit from Factorio's menu is a normal end, not the driver's`() {
+        val verdict = GameEnding.verdict("mobileglues", played(139), SpriteQuality.LOW) {
+            """
+                90.0 Factorio initialised
+              3542.493 Quitting: user-quit.
+            Pocket Foundry gamepad unplugged
+              3544.800 Error CrashHandler.cpp:614: Received SIGSEGV
+            Factorio crashed. Generating symbolized stacktrace, please wait ...
+              3544.818 Goodbye
+            """.trimIndent()
+        }
+        assertEquals(Outcome.RAN, verdict.outcome)
+        assertNull(verdict.ending.failure)
+        assertNull(verdict.ending.exit)
+        assertNull(GameEnding.describe(verdict.ending, "Phone's OpenGL ES"))
+        val signalled = GameEnding.verdict("mobileglues", played(139), SpriteQuality.LOW) {
+            "  561.734 Received SIGHUP, shutting down\n  561.738 Quitting: signal.\n  565.583 Goodbye\n"
+        }
+        assertEquals(Outcome.RAN, signalled.outcome)
+    }
+
+    @Test fun `a crash before Factorio quits, or an exit code after it, is still told`() {
+        val crashed = GameEnding.verdict("mobileglues", played(139), SpriteQuality.LOW) {
+            "  90.0 Factorio initialised\n 300.1 Factorio crashed. Generating symbolized stacktrace\n 301.0 Quitting: crash.\n"
+        }
+        assertEquals(Outcome.FAILED, crashed.outcome)
+        val error = GameEnding.verdict("turnip", played(1), SpriteQuality.HIGH) {
+            "   0.152 Error Util.cpp:81: Duplicate mod elevated-rails.\n   0.2 Quitting: error.\n"
+        }
+        assertEquals(Outcome.STOPPED, error.outcome)
+        assertEquals("Factorio stopped: Duplicate mod elevated-rails.", GameEnding.describe(error.ending, "Turnip"))
+    }
+
     @Test fun `Factorio stopping by itself is the game's doing, not the driver's`() {
         val verdict = GameEnding.verdict("turnip", played(1), SpriteQuality.HIGH) {
             "   0.152 Error Util.cpp:81: Duplicate mod elevated-rails.\n"

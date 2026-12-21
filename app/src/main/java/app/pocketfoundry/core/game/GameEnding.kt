@@ -77,7 +77,9 @@ object GameEnding {
         val noWindow = played.noWindow || failed && !played.windowOpened && exit.signal != null
         val read = failed && !noWindow
         val text = if (read) log() else ""
-        val failure = if (read) failure(played.deviceLost, exit.signal, text) else null
+        val closing = read && exit.signal != null && crashedClosing(text)
+        val broke = read && !closing
+        val failure = if (broke) failure(played.deviceLost, exit.signal, text) else null
         val stage = failure?.let { stage(text) }
         val lowered = lowerSprites(sprites, stage, failure)
         val outcome = when {
@@ -85,14 +87,20 @@ object GameEnding {
             noWindow -> Drivers.Outcome.DIDNT_START
             lowered != null -> Drivers.Outcome.STOPPED
             failure != null -> Drivers.Outcome.FAILED
-            failed -> Drivers.Outcome.STOPPED
+            failed && !closing -> Drivers.Outcome.STOPPED
             played.windowOpened -> Drivers.Outcome.RAN
             else -> null
         }
-        val gameError = if (read && failure == null) gameError(text) else null
-        val ending = Ending(driver, exit.takeIf { failed }, noWindow, failure, stage, gameError = gameError,
-                                    spritesLoweredTo = lowered)
+        val gameError = if (broke && failure == null) gameError(text) else null
+        val ending = Ending(driver, exit.takeIf { failed && !closing }, noWindow, failure, stage,
+                            gameError = gameError, spritesLoweredTo = lowered)
         return Verdict(ending, outcome)
+    }
+
+    internal fun crashedClosing(log: String): Boolean {
+        val quitting = QUITTING.find(log)?.range?.first ?: return false
+        val crashed = log.indexOf(CRASHED)
+        return crashed < 0 || quitting < crashed
     }
 
     fun cause(ending: Ending, driverName: String): String? = when {
@@ -152,6 +160,7 @@ object GameEnding {
     private const val SPRITES_LOADED = "Sprites loaded"
     private val SPRITE_LOADING = listOf("Created an atlas bitmap", "Parallel sprite loader")
     internal const val CRASHED = "Factorio crashed"
+    private val QUITTING = Regex("""(?m)^\s*\d+\.\d+ Quitting: """)
     private const val HEADLESS = "This is a headless executable"
     /** The X server logs "X Error: ..." too. */
     private val ERROR = Regex("""(?m)^\s*(?:\d+\.\d+ )?Error(?: [\w.]+:\d+)?: (.+)$""")
