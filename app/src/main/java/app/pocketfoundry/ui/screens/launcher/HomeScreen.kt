@@ -25,7 +25,6 @@ import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.column
-import app.pocketfoundry.ui.kit.groove
 import app.pocketfoundry.ui.kit.heading
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.message
@@ -54,8 +53,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val settings = button(launcher, "Settings") { launcher.showSettings(true) }
     private val logs = button(launcher, "Logs") { LogActivity.open(launcher) }
     private val quit = button(launcher, "Quit", Tone.RED, Arrow.LEFT) { confirmQuit() }
-    private val groove = groove(launcher)
-    private val settingsGroove = groove(launcher)
+    private val divider = View(launcher).apply { setBackgroundColor(Tone.GREY.face) }
     private val footerLeft = label(launcher, "", 15f, weight = 700).capped(2)
     private val footerRight = label(launcher, "", 15f, weight = 700)
     private val report = button(launcher, "Report it") { LogActivity.open(launcher, report = true) }
@@ -90,9 +88,8 @@ class HomeScreen(private val launcher: LauncherActivity) {
         add(panel(launcher, title) {
             add(stack(launcher, Frame.DEEP, padding = 8, gap = 4) {
                 for (button in listOf(continueSave, resume)) add(button, height = BUTTON_HEIGHT)
-                add(groove, height = 3)
                 add(mainMenu, height = 40)
-                add(settingsGroove, height = 3)
+                add(divider, height = 2, start = 3, top = 4, end = 3, bottom = 4)
                 for (button in listOf(settings, logs, report)) add(button, height = 40)
                 add(recent, height = 0, weight = 1f)
                 inGameGap = spacer()
@@ -117,9 +114,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         if (save != null) continueSave.text = withNote("Continue  ", save.nameWithoutExtension, Tone.GREEN.dark, 14, gap = "")
         resume.shown = inGame
         quit.shown = inGame
-        groove.shown = inGame || save != null
         mainMenu.shown = !inGame
-        settingsGroove.shown = !inGame
         showCloud(busy)
         val idle = busy == null
         for (b in listOf(continueSave, mainMenu, settings)) b.isEnabled = idle
