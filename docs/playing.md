@@ -133,6 +133,8 @@ still works as the mouse too.
 - **Resolution** the game draws at. Default comes from the screen's density, so the game looks the same size on any
   phone. The two below it, the lowest marked CPU, keep the same view with fewer pixels.
 - **Frame rate** capped at 30 or 60 FPS; the game keeps 60 updates a second.
+- **Factorio's interface size:** its menus, minimap and toolbar from 75% to 200%, 125% unless you change it. It's the
+  UI scale in Factorio's own settings, so either one changes both. A new size takes effect when Factorio next starts.
 - **A frame** round the game, which keeps the screen's rounded corners off its menus.
 - **Sprite quality:** Medium takes about 700 MB off the phone's shared memory, for very big saves or Mali GPUs. Low
   keeps Medium's sprites at half their size, a quarter of their memory, a little softer: for a phone Android closes
@@ -155,12 +157,14 @@ still works as the mouse too.
 - **Detailed logs:** for a problem report. Logs then also shows how the game's frames get to the screen and every
   graphics error. A black screen or a frozen picture shows where it happens. Turn it on, play until
   the problem shows, then copy the Logs.
-- **Share results:** off until you say yes; Pocket Foundry asks once, after your first game. Then after each game it
+- **Share results:** off until you say yes; Pocket Foundry asks once, after your first game, and 0.9.9 asks everyone again. Then after each game it
   sends how it ran to reports.pocketfoundry.dev: the phone's model and the name it's sold under, its Android version,
   the GPU, the driver and its version, whether you or the app chose it and why, what each driver's check and speed
   test found, Factorio's version, the resolution, sprites and graphics, Keep fast cores awake, the controls (pad or Mouse & keys,
   where each of your buttons is and its size, the gamepads, keyboards and mice connected and how many presses came from each, never which
-  keys), the FPS, the minutes played and how the game ended, with the logs when it didn't end well: it didn't start, failed or stopped, it
+  keys), the FPS and how it went over the game, how long loading took, the map's size, how many mods, whether it was multiplayer,
+  the language, the phone's memory, chip and screen, its battery and heat, where the app and Factorio came from, the weekday and part of
+  the day, the minutes played and how the game ended, with the logs when it didn't end well: it didn't start, failed or stopped, it
   was quit after a minute or more still loading, or Android closed the app during it (sent at the app's next start). No
   saves, no account and nothing that names you, only a random id the install makes for itself, which Settings shows. It
   shows which driver plays best on each phone.
