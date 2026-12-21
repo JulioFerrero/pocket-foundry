@@ -55,6 +55,12 @@
           "result": "60",
           "source": "shared",
           "date": "2026-11-28"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "59–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-21"
         }
       ]
     },
@@ -468,6 +474,12 @@
           "source": "issue",
           "date": "2026-10-31",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/36"
+        },
+        {
+          "driver": "Turnip",
+          "result": "34–60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-20"
         }
       ]
     },
@@ -1269,6 +1281,12 @@
           "result": "57–59",
           "source": "shared",
           "date": "2026-11-29"
+        },
+        {
+          "driver": "Turnip",
+          "result": "30–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
         }
       ]
     },
@@ -1347,6 +1365,12 @@
           "result": "34–60",
           "source": "shared",
           "date": "2026-12-01"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
         }
       ]
     },
@@ -1554,6 +1578,12 @@
           "result": "60, High sprites",
           "source": "shared",
           "date": "2026-12-03"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-20"
         }
       ]
     },
@@ -1620,6 +1650,12 @@
           "source": "issue",
           "date": "2026-12-03",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/113"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-20"
         }
       ]
     },
@@ -1991,6 +2027,12 @@
           "result": "59–60, Medium sprites",
           "source": "shared",
           "date": "2026-12-07"
+        },
+        {
+          "driver": "Freedreno",
+          "result": "43–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-12"
         }
       ]
     },
@@ -2386,6 +2428,12 @@
           "result": "40, Low sprites",
           "source": "shared",
           "date": "2026-12-09"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "42, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-16"
         }
       ]
     },
@@ -2418,6 +2466,879 @@
           "result": "30, its 30 FPS setting",
           "source": "shared",
           "date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO A5 2020",
+      "brand": "OPPO",
+      "gpu": "Adreno 610",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "26–30, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO A5 Pro 5G",
+      "brand": "OPPO",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "46, Low sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO A53",
+      "brand": "OPPO",
+      "gpu": "Adreno 610",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–59, Low sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO A58 5G",
+      "brand": "OPPO",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "49–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO Reno12 F 5G",
+      "brand": "OPPO",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "25–53, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "BQ 6861L",
+      "brand": "BQ",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "31–54, Low sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Camon 19",
+      "brand": "Tecno",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "22–60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "21, Low sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Pova 6 Pro 5G",
+      "brand": "Tecno",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "44–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Spark Go 1",
+      "brand": "Tecno",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "33–47, Low sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "Fairphone 5",
+      "brand": "Fairphone",
+      "gpu": "Adreno 643",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A16 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A22s 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "46, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A32 5G",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, Low sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A71",
+      "brand": "Samsung",
+      "gpu": "Adreno 618",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "15–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "56–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-14"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy M32",
+      "brand": "Samsung",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30–39, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S21 5G",
+      "brand": "Samsung",
+      "gpu": "Adreno 660",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S24 (Exynos)",
+      "brand": "Samsung",
+      "gpu": "Xclipse 940",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "30–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab A9",
+      "brand": "Samsung",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab A9+",
+      "brand": "Samsung",
+      "gpu": "Adreno 619",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        },
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-14"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab S10 FE",
+      "brand": "Samsung",
+      "gpu": "Xclipse 540",
+      "reports": [
+        {
+          "driver": "RADV for Xclipse",
+          "result": "23–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Z Fold7",
+      "brand": "Samsung",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR 100",
+      "brand": "Honor",
+      "gpu": "Adreno 720",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "43–45, High sprites",
+          "source": "shared",
+          "date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR X9a 5G",
+      "brand": "Honor",
+      "gpu": "Adreno 619",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "HUAWEI Mate 30",
+      "brand": "Huawei",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Cubot KingKong 9",
+      "brand": "Cubot",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "PanVK-kbase",
+          "result": "24–32, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "Nothing Phone (3)",
+      "brand": "Nothing",
+      "gpu": "Adreno 825",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-12"
+        },
+        {
+          "driver": "Freedreno",
+          "result": "58–59, High sprites",
+          "source": "shared",
+          "date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus 16",
+      "brand": "OnePlus",
+      "gpu": "Adreno 850",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus 8",
+      "brand": "OnePlus",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "55–57, Low sprites",
+          "source": "shared",
+          "date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus 8 Pro",
+      "brand": "OnePlus",
+      "gpu": "Adreno 650",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "30, Low sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus Ace 3",
+      "brand": "OnePlus",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "59, High sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "OnePlus Nord 5",
+      "brand": "OnePlus",
+      "gpu": "Adreno 735",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "53–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        },
+        {
+          "driver": "Turnip",
+          "result": "46–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        }
+      ]
+    },
+    {
+      "phone": "POCO C65",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "PanVK",
+          "result": "28–30, Low sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "29–58, Low sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "POCO C71",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F6",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 735",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "58–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        }
+      ]
+    },
+    {
+      "phone": "POCO F8 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        }
+      ]
+    },
+    {
+      "phone": "POCO M8 Pro 5G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 810",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "phone": "POCO Pad",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        },
+        {
+          "driver": "Freedreno",
+          "result": "30–36, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X8 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G720",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "POCO X8",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "59–60, High sprites",
+          "source": "shared",
+          "date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 13x",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "49–59, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 14C",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "26–29, Low sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi 15",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 610",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "52, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi K70 Ultra",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G720",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 12",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 610",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 13 Pro 5G",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 710",
+      "reports": [
+        {
+          "driver": "Freedreno",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Redmi Note 9 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 618",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-14"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 17T",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G720",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-14"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi Pad 6 Pro",
+      "brand": "Xiaomi",
+      "gpu": "Adreno 730",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Pixel 9a",
+      "brand": "Google",
+      "gpu": "Mali-G715",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "realme 7",
+      "brand": "realme",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59, Low sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "realme 14T 5G",
+      "brand": "realme",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "phone": "realme 8",
+      "brand": "realme",
+      "gpu": "Mali-G76",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58–59, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix XPAD 20",
+      "brand": "Infinix",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "19–27, Low sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Xperia 10 III",
+      "brand": "Sony",
+      "gpu": "Adreno 619",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "phone": "ZTE Blade V50 Design",
+      "brand": "ZTE",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "12–25, Low sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "iQOO Z10 Lite 5G",
+      "brand": "vivo",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        }
+      ]
+    },
+    {
+      "phone": "moto e32",
+      "brand": "Motorola",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, Low sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "moto g04s",
+      "brand": "Motorola",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "26–60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "moto g34 5G",
+      "brand": "Motorola",
+      "gpu": "Adreno 619",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-14"
+        }
+      ]
+    },
+    {
+      "phone": "Motorola Edge 30",
+      "brand": "Motorola",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "47–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Motorola Edge 70 Fusion",
+      "brand": "Motorola",
+      "gpu": "Adreno 810",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "phone": "Meta Quest 3S",
+      "brand": "Meta",
+      "gpu": "Adreno 740",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Lenovo Zhaoyang K11",
+      "brand": "Lenovo",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "24–55, High sprites",
+          "source": "shared",
+          "date": "2026-12-21"
         }
       ]
     }
