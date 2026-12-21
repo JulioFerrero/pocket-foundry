@@ -58,7 +58,7 @@ internal class GameHints private constructor(private val manager: PerformanceHin
         sinceJoin += fresh
         if (sinceJoin >= JOIN_EVERY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             sinceJoin = 0
-            val now = threadsOf(task)
+            val now = threadsOf(task, pid)
             if (!now.contentEquals(threads) && runCatching { session.setThreads(now) }.isSuccess) threads = now
         }
     }
@@ -70,7 +70,7 @@ internal class GameHints private constructor(private val manager: PerformanceHin
      */
     private fun start(task: File, wanted: Long, worked: Int): PerformanceHintManager.Session? {
         if (System.nanoTime() < askAt) return null
-        val tids = threadsOf(task)
+        val tids = threadsOf(task, pid)
         val asked = runCatching { manager.createHintSession(tids, wanted) }
         val made = asked.getOrNull()
         if (made == null) {
@@ -105,6 +105,7 @@ internal class GameHints private constructor(private val manager: PerformanceHin
         private const val SIZE = WORK + 8L * KEPT
         private const val JOIN_EVERY = 300
         internal const val ASKS = 8
+        internal const val MOST_THREADS = 16
 
         fun start(context: Context, frames: File, pid: Int) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -122,7 +123,20 @@ internal class GameHints private constructor(private val manager: PerformanceHin
         /** Until the game's first frame, a load that can take a minute. */
         internal fun pollMs(targetNs: Long) = if (targetNs <= 0) 250L else (targetNs / 1_000_000).coerceIn(4, 50)
 
-        private fun threadsOf(task: File) =
-            task.list().orEmpty().mapNotNull { it.toIntOrNull() }.sorted().toIntArray()
+        private fun threadsOf(task: File, pid: Int) =
+            busiest(task.list().orEmpty().mapNotNull { it.toIntOrNull() }, pid, MOST_THREADS) { ticks(File(task, "$it/stat")) }
+
+        internal fun busiest(tids: List<Int>, main: Int, most: Int, ticks: (Int) -> Long): IntArray {
+            if (tids.size <= most) return tids.sorted().toIntArray()
+            val others = tids.filter { it != main }.map { it to ticks(it) }.sortedByDescending { it.second }.map { it.first }
+            val kept = if (main in tids) listOf(main) + others.take(most - 1) else others.take(most)
+            return kept.sorted().toIntArray()
+        }
+
+        private fun ticks(stat: File) = runCatching {
+            val text = stat.readText()
+            val fields = text.substring(text.lastIndexOf(')') + 2).split(' ')
+            fields[11].toLong() + fields[12].toLong()
+        }.getOrDefault(0L)
     }
 }
