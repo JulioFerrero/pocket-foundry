@@ -262,10 +262,11 @@ class ControllerView(activity: Activity, private val input: Input, private val c
         val opacity = if (editor.active) maxOf(layout.opacity, EDITING_OPACITY) else layout.opacity
         if (opacity >= 1f) return drawControls(canvas, now) { true }
         val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (opacity * 255).toInt())
-        val fadedMoving = drawControls(canvas, now) { it.kind !is Kind.Drawer }
+        val open = layout.openDrawer
+        val fadedMoving = drawControls(canvas, now) { it !== open }
         canvas.restoreToCount(layer)
-        val drawersMoving = drawControls(canvas, now) { it.kind is Kind.Drawer }
-        return fadedMoving || drawersMoving
+        val openMoving = open != null && drawControls(canvas, now) { it === open }
+        return fadedMoving || openMoving
     }
 
     private inline fun drawControls(canvas: Canvas, now: Long, which: (Control) -> Boolean): Boolean {
