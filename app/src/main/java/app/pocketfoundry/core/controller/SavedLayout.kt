@@ -10,6 +10,7 @@ object SavedLayout {
     const val KEYS_LAYOUT = "layout-keys"
     const val SNAPSHOT_PAD = "snapshot-pad"
     const val SNAPSHOT_KEYS = "snapshot-keys"
+    const val KEYS_SEE_THROUGH = "keys-see-through"
 
     object Snapshot {
         const val SCREEN = "screen"

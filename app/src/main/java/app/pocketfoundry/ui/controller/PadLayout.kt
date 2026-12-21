@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import app.pocketfoundry.core.controller.SavedLayout
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
+import app.pocketfoundry.core.system.jsonOrNull
 import app.pocketfoundry.ui.kit.dp
 import org.json.JSONObject
 import kotlin.math.abs
@@ -40,9 +41,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     val gestures = GestureSends()
     /** One set's Shift and another's are the same key. */
     private val latched = HashSet<String>()
-    /** See-through keycaps show the game's ground on them. */
-    private val defaultOpacity = if (keysMode) 1f else DEFAULT_OPACITY
-    var opacity = defaultOpacity
+    var opacity = DEFAULT_OPACITY
         private set
     var hidden = false
     var counter: Spot? = null
@@ -241,7 +240,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         sets.getValue(set).removeAll { it.own }
         allControls.forEach { it.resetPlacement() }
         refreshShown()
-        opacity = defaultOpacity
+        opacity = DEFAULT_OPACITY
         counter = null
         counterScale = 1f
     }
@@ -252,12 +251,13 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
     }
 
     fun load() {
+        if (keysMode && !prefs.getBoolean(SavedLayout.KEYS_SEE_THROUGH, false)) lowerSolidKeys()
         val saved = prefs.getString(savedKey, null)
         if (saved == null || saved == loaded) return
         loaded = saved
         try {
             val json = JSONObject(saved)
-            val look = LayoutJson.readLook(json, defaultOpacity)
+            val look = LayoutJson.readLook(json, DEFAULT_OPACITY)
             val apply = if (keysMode) LayoutJson.readSets(json, sets, ownTitles, gestures, ::catalogKeys)
                         else LayoutJson.read(json, sets.getValue(KeySets.PAD))
             apply()
@@ -272,6 +272,16 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
             prefs.edit { putString("$savedKey-unreadable", saved) }
         }
         refreshShown()
+    }
+
+    private fun lowerSolidKeys() {
+        val saved = jsonOrNull(prefs.getString(savedKey, null))
+        prefs.edit {
+            if (saved != null && saved.optDouble(SavedLayout.Snapshot.OPACITY, 1.0) >= 1.0) {
+                putString(savedKey, saved.put(SavedLayout.Snapshot.OPACITY, DEFAULT_OPACITY.toDouble()).toString())
+            }
+            putBoolean(SavedLayout.KEYS_SEE_THROUGH, true)
+        }
     }
 
     fun save() {

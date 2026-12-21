@@ -310,7 +310,7 @@ class LayoutJsonTest {
         val titles = LinkedHashMap<String, String>()
         val gestures = GestureSends()
         LayoutJson.readSets(json, sets, titles, gestures, ::catalog)()
-        return LoadedKeys(sets, titles, gestures, LayoutJson.readLook(json, 1f))
+        return LoadedKeys(sets, titles, gestures, LayoutJson.readLook(json, 0.8f))
     }
 
     private fun catalog(set: String) = Keys.controls(set).toMutableList()
