@@ -1,0 +1,77 @@
+The ICD makes the swapchain itself, so it hides the HAL's swapchain extensions it doesn't do: Samsung's Xclipse 550
+and 960 drivers list VK_KHR_swapchain_mutable_format, Zink then asks for a mutable-format swapchain, and the ICD
+refused it, so Phone's Vulkan stopped as the game opened on a Galaxy S26 and a Galaxy A57.
+
+--- a/hybris/vulkan/icd/swapchain.c
++++ b/hybris/vulkan/icd/swapchain.c
+@@ -1042,6 +1042,18 @@
+     free((void *)names);
+ }
+ 
++static int swapchain_extension_not_done(const char *name)
++{
++    static const char *const names[] = {
++        "VK_KHR_swapchain_mutable_format", "VK_EXT_swapchain_maintenance1", "VK_KHR_swapchain_maintenance1",
++        "VK_KHR_present_id", "VK_KHR_present_id2", "VK_KHR_present_wait", "VK_KHR_present_wait2",
++        "VK_GOOGLE_display_timing", "VK_KHR_shared_presentable_image", "VK_EXT_hdr_metadata",
++    };
++    for (size_t i = 0; i < sizeof(names) / sizeof(*names); ++i)
++        if (!strcmp(name, names[i])) return 1;
++    return 0;
++}
++
+ VkResult hybris_icd_enumerate_device_extensions(VkPhysicalDevice physical, const char *layer,
+     uint32_t *count, VkExtensionProperties *properties)
+ {
+@@ -1056,6 +1068,19 @@
+     uint32_t hal_count = 0;
+     VkResult result = enumerate(physical, NULL, &hal_count, NULL);
+     if (result != VK_SUCCESS) return result;
++    VkExtensionProperties *hal_props = NULL;
++    uint32_t kept = 0;
++    if (hal_count) {
++        hal_props = calloc(hal_count, sizeof(*hal_props));
++        if (!hal_props) return VK_ERROR_OUT_OF_HOST_MEMORY;
++        result = enumerate(physical, NULL, &hal_count, hal_props);
++        if (result != VK_SUCCESS && result != VK_INCOMPLETE) {
++            free(hal_props);
++            return result;
++        }
++        for (uint32_t i = 0; i < hal_count; ++i)
++            if (!swapchain_extension_not_done(hal_props[i].extensionName)) hal_props[kept++] = hal_props[i];
++    }
+ #ifdef WANT_WAYLAND
+     int extra = hybris_icd_physical_has_native_buffer(physical);
+     static const VkExtensionProperties swapchain = {
+@@ -1063,26 +1088,16 @@
+ #else
+     const int extra = 0;
+ #endif
+-    uint32_t total = hal_count + (extra ? 1u : 0u);
++    uint32_t total = kept + (extra ? 1u : 0u);
+     if (!properties) {
++        free(hal_props);
+         *count = total;
+         return VK_SUCCESS;
+     }
+     uint32_t space = *count;
+-    uint32_t written = 0;
+-    if (hal_count) {
+-        VkExtensionProperties *hal_props = calloc(hal_count, sizeof(*hal_props));
+-        if (!hal_props) return VK_ERROR_OUT_OF_HOST_MEMORY;
+-        uint32_t query = hal_count;
+-        result = enumerate(physical, NULL, &query, hal_props);
+-        if (result != VK_SUCCESS && result != VK_INCOMPLETE) {
+-            free(hal_props);
+-            return result;
+-        }
+-        written = space < query ? space : query;
+-        if (written) memcpy(properties, hal_props, written * sizeof(*properties));
+-        free(hal_props);
+-    }
++    uint32_t written = space < kept ? space : kept;
++    if (written) memcpy(properties, hal_props, written * sizeof(*properties));
++    free(hal_props);
+ #ifdef WANT_WAYLAND
+     if (extra && written < space) properties[written++] = swapchain;
+ #endif
