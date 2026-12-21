@@ -55,6 +55,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val logs = button(launcher, "Logs") { LogActivity.open(launcher) }
     private val quit = button(launcher, "Quit", Tone.RED, Arrow.LEFT) { confirmQuit() }
     private val groove = groove(launcher)
+    private val settingsGroove = groove(launcher)
     private val footerLeft = label(launcher, "", 15f, weight = 700).capped(2)
     private val footerRight = label(launcher, "", 15f, weight = 700)
     private val report = button(launcher, "Report it") { LogActivity.open(launcher, report = true) }
@@ -90,7 +91,9 @@ class HomeScreen(private val launcher: LauncherActivity) {
             add(stack(launcher, Frame.DEEP, padding = 8, gap = 4) {
                 for (button in listOf(continueSave, resume)) add(button, height = BUTTON_HEIGHT)
                 add(groove, height = 3)
-                for (button in listOf(mainMenu, settings, logs, report)) add(button, height = 40)
+                add(mainMenu, height = 40)
+                add(settingsGroove, height = 3)
+                for (button in listOf(settings, logs, report)) add(button, height = 40)
                 add(recent, height = 0, weight = 1f)
                 inGameGap = spacer()
                 add(quit, WRAP, 40)
@@ -116,6 +119,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
         quit.shown = inGame
         groove.shown = inGame || save != null
         mainMenu.shown = !inGame
+        settingsGroove.shown = !inGame
         showCloud(busy)
         val idle = busy == null
         for (b in listOf(continueSave, mainMenu, settings)) b.isEnabled = idle
