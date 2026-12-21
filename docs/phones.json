@@ -162,7 +162,7 @@
       ]
     },
     {
-      "phone": "Poco F7 Pro",
+      "phone": "POCO F7 Pro",
       "brand": "Xiaomi",
       "gpu": "Adreno 750",
       "reports": [
@@ -591,7 +591,7 @@
       ]
     },
     {
-      "phone": "Poco X6 Pro",
+      "phone": "POCO X6 Pro",
       "brand": "Xiaomi",
       "gpu": "Mali-G615",
       "reports": [
@@ -731,7 +731,7 @@
       ]
     },
     {
-      "phone": "Huawei P30",
+      "phone": "HUAWEI P30",
       "brand": "Huawei",
       "gpu": "Mali-G76",
       "reports": [
@@ -965,7 +965,7 @@
       ]
     },
     {
-      "phone": "Poco M6 Pro 4G",
+      "phone": "POCO M6 Pro 4G",
       "brand": "Xiaomi",
       "gpu": "Mali-G57",
       "reports": [
@@ -1239,7 +1239,7 @@
       ]
     },
     {
-      "phone": "WIKO SNP-AN00",
+      "phone": "WIKO Hi Enjoy 80 Plus",
       "brand": "WIKO",
       "gpu": "Adreno 613",
       "reports": [
@@ -2379,7 +2379,7 @@
       ]
     },
     {
-      "phone": "Huawei MatePad Pro (2019)",
+      "phone": "HUAWEI MatePad Pro (2019)",
       "brand": "Huawei",
       "gpu": "Mali-G76",
       "reports": [
