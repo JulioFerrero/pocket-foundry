@@ -7,6 +7,7 @@ import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.ProgressInputStream
 import app.pocketfoundry.core.system.ResumingInputStream
+import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.Uris
 import app.pocketfoundry.core.system.cancelledBy
@@ -66,6 +67,7 @@ object GameImport {
                 throw explained(e) { if (source.downloaded) Verdict.Official(source.name.orEmpty())
                                      else verdict(context, source.name, file, digest) }
             }
+            Settings(context).factorioFrom = if (source.downloaded) "download" else "file"
             verdict(context, source.name, file, digest)
         }
         Log.i(TAG, "Imported the game in ${(System.nanoTime() - started) / 1_000_000} ms")

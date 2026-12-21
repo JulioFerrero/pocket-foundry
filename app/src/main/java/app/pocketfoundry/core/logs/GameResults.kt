@@ -19,6 +19,7 @@ import app.pocketfoundry.core.system.Settings.Consent
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.X11Prefs
 import app.pocketfoundry.core.system.floats
+import app.pocketfoundry.core.system.jsonOrNull
 import app.pocketfoundry.core.system.readOrEmpty
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,28 +48,31 @@ object GameResults {
         }
     }
 
-    internal class Kept(val driver: String, val drawn: List<Float>, val used: JSONObject?) {
+    internal class Kept(val driver: String, val drawn: List<Float>, val used: JSONObject?, val power: JSONObject? = null) {
         fun toJson(): JSONObject =
             JSONObject().put("driver", driver).put("drawn", JSONArray(drawn.map { it.toDouble() })).put("used", used)
+                .put("power", power)
 
         companion object {
             fun fromJson(text: String): Kept {
                 val json = JSONObject(text)
                 return Kept(json.getString("driver"), json.getJSONArray("drawn").floats().toList(),
-                            json.optJSONObject("used"))
+                            json.optJSONObject("used"), json.optJSONObject("power"))
             }
         }
     }
 
     private var sampler: FrameRateSampler? = null
+    private var power: PowerSampler? = null
 
     @Synchronized
     fun start(context: Context, paths: Paths, driver: String, input: Input) {
         stopSampler()
+        stopPower()
         InputUse.reset()
         val settings = Settings(context)
         val prefs = Settings.prefs(context)
-        prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP)) remove(key) }
+        prefs.edit { for (key in listOf(WHY, CONTROLS, SETUP, MORE)) remove(key) }
         paths.unsentResult.delete()
         if (settings.shareResults == Consent.ON) {
             GamePings.start(context, id(context), Drivers.find(context, driver)?.name ?: driver)
@@ -79,8 +83,10 @@ object GameResults {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
             putString(CONTROLS, Controls.of(input, settings.touch, InputUse.connected(context)).toJson().toString())
             putString(SETUP, setupNow(context).toJson().toString())
+            if (sharesMore(settings)) putString(MORE, GameExtras.atStart(context).toString())
         }
         sampler = FrameRateSampler(paths)
+        if (sharesMore(settings)) power = PowerSampler(context.applicationContext)
     }
 
     @Synchronized
@@ -90,15 +96,29 @@ object GameResults {
     }
 
     @Synchronized
+    private fun stopPower(): JSONObject? = power?.let {
+        it.stop()
+        power = null
+        it.toJson()
+    }
+
+    @Synchronized
+    private fun powerSoFar(): JSONObject? = power?.toJson()
+
+    private fun sharesMore(settings: Settings) = settings.shareResults == Consent.ON && settings.shareMore == Consent.ON
+
+    @Synchronized
     private fun rates(): List<Float> = sampler?.rates().orEmpty()
 
     fun end(context: Context, outcome: Outcome) {
         stopSampler()
+        stopPower()
         GamePings.end(context, outcome.words) { id(context) }
     }
 
     fun finish(context: Context, paths: Paths, driverId: String, outcome: Outcome, ending: String?) {
         val drawn = stopSampler()?.rates().orEmpty()
+        val power = stopPower()
         GamePings.end(context, outcome(outcome, drawn).words) { id(context) }
         Settings.prefs(context).edit { remove(KEPT) }
         val sharing = Settings(context).shareResults == Consent.ON
@@ -111,7 +131,7 @@ object GameResults {
             // What a game Android closed was played with went with the app.
             val used = if (outcome == Outcome.APP_CLOSED) null else InputUse.snapshot()
             runCatching {
-                val played = collect(app, driverId, outcome, ending, drawn, log, used)
+                val played = collect(app, driverId, outcome, ending, drawn, log, used, power)
                 if (sharing) send(app, played, logs) else keepUnsent(paths, played, logs)
             }.onFailure { Log.w(TAG, "Game results not sent", it) }
         }
@@ -156,7 +176,7 @@ object GameResults {
     /** After a game is swiped away, the app may be killed a second later. */
     fun keep(context: Context, driverId: String) {
         if (Settings(context).shareResults != Consent.ON) return
-        val kept = Kept(driverId, rates(), InputUse.snapshot())
+        val kept = Kept(driverId, rates(), InputUse.snapshot(), powerSoFar())
         Settings.prefs(context).edit(commit = true) { putString(KEPT, kept.toJson().toString()) }
     }
 
@@ -169,7 +189,8 @@ object GameResults {
             val kept = Kept.fromJson(text)
             GamePings.end(context, outcome(Outcome.PLAYED, kept.drawn).words) { id(context) }
             val log = Paths(context).gameLog.readOrEmpty()
-            send(context, collect(context, kept.driver, Outcome.PLAYED, null, kept.drawn, log, kept.used), null)
+            send(context, collect(context, kept.driver, Outcome.PLAYED, null, kept.drawn, log, kept.used, kept.power),
+                 null)
         }.onFailure { Log.w(TAG, "Kept game results not sent", it) }
     }
 
@@ -178,7 +199,7 @@ object GameResults {
         if (outcome == Outcome.PLAYED && drawn.isEmpty()) Outcome.NO_MAP else outcome
 
     private fun collect(context: Context, driverId: String, said: Outcome, ending: String?, drawn: List<Float>,
-                        log: String, used: JSONObject?): Played {
+                        log: String, used: JSONObject?, power: JSONObject?): Played {
         val prefs = Settings.prefs(context)
         val driver = Drivers.find(context, driverId)
         val controls = Controls.fromJson(prefs.getString(CONTROLS, null))
@@ -198,6 +219,8 @@ object GameResults {
             layout = controls.input?.let { SavedLayout.snapshot(context, it) },
             used = used,
             beta = Drivers.playingBeta(context, driverId) != null,
+            more = jsonOrNull(prefs.getString(MORE, null))?.takeIf { sharesMore(Settings(context)) }
+                ?.let { GameExtras.atEnd(context, Paths(context), it, log, drawn, power) },
         )
     }
 
@@ -253,6 +276,7 @@ object GameResults {
     private const val KEPT = "keptResult"
     private const val CONTROLS = "resultControls"
     private const val SETUP = "resultSetup"
+    private const val MORE = "resultMore"
     private const val SHARED_ID = "reportInstallation"
     private const val UNSENT_DECLINED = "unsentResultDeclined"
     internal const val UNSENT_QUIET_MS = 14 * 24 * 3600_000L

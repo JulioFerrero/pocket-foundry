@@ -32,6 +32,7 @@ internal class Played(
     val layout: JSONObject?,
     val used: JSONObject?,
     val beta: Boolean = false,
+    val more: JSONObject? = null,
 ) {
     private val sorted = drawn.sorted()
     val fps = percentile(sorted, 0.5)
@@ -66,6 +67,7 @@ internal class Played(
         .put("layout", layout ?: JSONObject.NULL)
         .put("connected", controls.connected)
         .put("used", used ?: JSONObject.NULL)
+        .putOpt("more", more)
 
     fun details(): String {
         val lines = listOfNotNull(
