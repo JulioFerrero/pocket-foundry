@@ -256,16 +256,16 @@ class Control(
 
 /** A later control is drawn on top and wins a touch. */
 fun defaultControls() = listOf(
-    Control("LS", Kind.Stick(PadAxis.LEFT_X, PadAxis.LEFT_Y), 0.10f, 0.70f, 0.28f, label = "L", name = "L stick"),
-    Control("DPAD", Kind.Dpad, 0.245f, 0.88f, 0.20f, label = "", name = "D-pad"),
-    Control("Y", Kind.Button(PadButton.NORTH), 0.885f, 0.635f, FACE),
-    Control("A", Kind.Button(PadButton.SOUTH), 0.885f, 0.895f, FACE),
-    Control("X", Kind.Button(PadButton.WEST), 0.827f, 0.765f, FACE),
-    Control("B", Kind.Button(PadButton.EAST), 0.943f, 0.765f, FACE),
-    Control("LB", Kind.Button(PadButton.LEFT_SHOULDER), 0.075f, 0.42f, 0.10f, pill = true),
-    Control("LT", Kind.Trigger(PadAxis.LEFT_TRIGGER), 0.17f, 0.42f, 0.085f, pill = true),
-    Control("RB", Kind.Button(PadButton.RIGHT_SHOULDER), 0.83f, 0.42f, 0.085f, pill = true),
-    Control("RT", Kind.Trigger(PadAxis.RIGHT_TRIGGER), 0.925f, 0.42f, 0.10f, pill = true),
+    Control("LS", Kind.Stick(PadAxis.LEFT_X, PadAxis.LEFT_Y), 0.13f, 0.72f, 0.28f, label = "L", name = "L stick"),
+    Control("DPAD", Kind.Dpad, 0.29f, 0.80f, 0.24f, label = "", name = "D-pad"),
+    Control("Y", Kind.Button(PadButton.NORTH), 0.875f, 0.62f, FACE),
+    Control("A", Kind.Button(PadButton.SOUTH), 0.875f, 0.88f, FACE),
+    Control("X", Kind.Button(PadButton.WEST), 0.817f, 0.75f, FACE),
+    Control("B", Kind.Button(PadButton.EAST), 0.933f, 0.75f, FACE),
+    Control("LB", Kind.Button(PadButton.LEFT_SHOULDER), 0.075f, SHOULDER_Y, 0.10f, pill = true),
+    Control("LT", Kind.Trigger(PadAxis.LEFT_TRIGGER), 0.17f, SHOULDER_Y, 0.085f, pill = true),
+    Control("RB", Kind.Button(PadButton.RIGHT_SHOULDER), 0.83f, SHOULDER_Y, 0.085f, pill = true),
+    Control("RT", Kind.Trigger(PadAxis.RIGHT_TRIGGER), 0.925f, SHOULDER_Y, 0.10f, pill = true),
     Control("VIEW", Kind.Button(PadButton.BACK), 0.5f - TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, icon = Icon.VIEW, name = "Map"),
     Control("MENU", Kind.Button(PadButton.START), 0.5f + TOP_ROW_PITCH, TOP_ROW_Y, 0.085f, icon = Icon.MENU, name = "Menu"),
     Control(Keys.DRAWER, Kind.Drawer(columns = 3), 0.5f, TOP_ROW_Y, 0.085f, label = "", name = "More",
@@ -273,7 +273,7 @@ fun defaultControls() = listOf(
     tool("edit", Tool.ADJUST, "Edit controls"),
     tool("keyboard", Tool.KEYBOARD, "Keyboard"),
     tool("hide", Tool.HIDE, "Hide controls"),
-    Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.64f, 0.74f, 0.24f, label = "R", name = "R stick"),
+    Control("RS", Kind.Stick(PadAxis.RIGHT_X, PadAxis.RIGHT_Y), 0.67f, 0.79f, 0.24f, label = "R", name = "R stick"),
     Control("L3", Kind.Button(PadButton.LEFT_STICK), 0.215f, 0.56f, 0.085f),
     Control("R3", Kind.Button(PadButton.RIGHT_STICK), 0.785f, 0.56f, 0.085f),
 )
@@ -283,7 +283,8 @@ private fun tool(id: String, tool: Tool, name: String) =
 
 fun editorScale(value: Float) = value.coerceIn(MIN_SCALE, MAX_SCALE)
 
-private const val FACE = 0.122f
+private const val FACE = 0.146f
+private const val SHOULDER_Y = 0.27f
 private const val TOP_ROW_Y = 0.0675f
 private const val TOP_ROW_PITCH = 0.0523f
 private const val MIN_SCALE = 0.6f

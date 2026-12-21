@@ -252,6 +252,7 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun load() {
         if (keysMode && !prefs.getBoolean(SavedLayout.KEYS_SEE_THROUGH, false)) lowerSolidKeys()
+        if (!keysMode && !prefs.getBoolean(SavedLayout.PAD_PLACES_KEPT, false)) keepEditedPad()
         val saved = prefs.getString(savedKey, null)
         if (saved == null || saved == loaded) return
         loaded = saved
@@ -281,6 +282,14 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
                 putString(savedKey, saved.put(SavedLayout.Snapshot.OPACITY, DEFAULT_OPACITY.toDouble()).toString())
             }
             putBoolean(SavedLayout.KEYS_SEE_THROUGH, true)
+        }
+    }
+
+    private fun keepEditedPad() {
+        val edited = jsonOrNull(prefs.getString(savedKey, null))?.let(LayoutJson::keepPlacesBefore099)
+        prefs.edit {
+            if (edited != null) putString(savedKey, edited.toString())
+            putBoolean(SavedLayout.PAD_PLACES_KEPT, true)
         }
     }
 

@@ -42,6 +42,20 @@ internal object LayoutJson {
         json.optDouble(COUNTER_SCALE, 1.0).toFloat(),
     )
 
+    fun keepPlacesBefore099(saved: JSONObject): JSONObject? {
+        val edited = EDITS.any { key -> saved.optJSONObject(key)?.let { it.length() > 0 } ?: ((saved.optJSONArray(key)?.length() ?: 0) > 0) }
+        if (!edited) return null
+        val kept = JSONObject(saved.toString())
+        val controls = kept.optJSONObject("controls") ?: JSONObject().also { kept.put("controls", it) }
+        for (c in defaultControls()) {
+            val (x, y, size) = PLACES_BEFORE_099[c.id] ?: continue
+            val own = controls.optJSONArray(c.id)
+            controls.put(c.id, JSONArray(listOf(own?.getDouble(0) ?: x, own?.getDouble(1) ?: y,
+                                                (own?.getDouble(2) ?: 1.0) * size / c.size)))
+        }
+        return kept
+    }
+
     fun write(controls: List<Control>): JSONObject {
         val json = JSONObject()
         val own = JSONArray()
@@ -190,6 +204,14 @@ internal object LayoutJson {
         return json.takeIf { it.length() > 0 }
     }
 
+    private val EDITS = listOf("controls", "removed", "added", "drawer", "latch", "long")
+    private val PLACES_BEFORE_099 = mapOf(
+        "LS" to Triple(0.10, 0.70, 0.28), "DPAD" to Triple(0.245, 0.88, 0.20), "RS" to Triple(0.64, 0.74, 0.24),
+        "Y" to Triple(0.885, 0.635, 0.122), "A" to Triple(0.885, 0.895, 0.122),
+        "X" to Triple(0.827, 0.765, 0.122), "B" to Triple(0.943, 0.765, 0.122),
+        "LB" to Triple(0.075, 0.42, 0.10), "LT" to Triple(0.17, 0.42, 0.085),
+        "RB" to Triple(0.83, 0.42, 0.085), "RT" to Triple(0.925, 0.42, 0.10),
+    )
     private const val COUNTER = "counter"
     private const val COUNTER_SCALE = "counterScale"
 }

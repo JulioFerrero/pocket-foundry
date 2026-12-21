@@ -32,8 +32,47 @@ class LayoutJsonTest {
         assertEquals(y.defaultX, y.x)
         assertEquals(1f, y.scale)
         val b = controls.first { it.id == "B" }
-        assertEquals(b.defaultX to b.defaultY, b.x to b.y)
+        assertEquals(0.943f to 0.765f, b.x to b.y)
         assertEquals(1.4f, b.scale)
+    }
+
+    @Test fun `an edited pad from before 0_9_9 keeps every button where it was, moved or not`() {
+        val saved = JSONObject("""{"controls":{"A":[0.7,0.8,1.5]},"removed":["L3"],"opacity":0.35,"hidden":false}""")
+        val controls = defaultControls().toMutableList()
+        LayoutJson.read(LayoutJson.keepPlacesBefore099(saved)!!, controls)()
+        fun at(id: String) = controls.first { it.id == id }
+        assertEquals(0.7f, at("A").x, 0.0001f)
+        assertEquals(0.122f * 1.5f, at("A").size * at("A").scale, 0.0001f)
+        assertEquals(0.42f, at("LB").y, 0.0001f)
+        assertEquals(0.245f, at("DPAD").x, 0.0001f)
+        assertEquals(0.20f, at("DPAD").size * at("DPAD").scale, 0.0001f)
+        assertEquals(0.64f, at("RS").x, 0.0001f)
+        assertFalse(at("L3").shown)
+        assertEquals(0.0675f, at("MENU").y, 0.0001f)
+        val again = defaultControls().toMutableList()
+        LayoutJson.read(JSONObject(LayoutJson.writePad(controls).toString()), again)()
+        assertEquals(controls.map { Triple(it.x, it.y, it.scale) }, again.map { Triple(it.x, it.y, it.scale) })
+        assertEquals(0.35, LayoutJson.keepPlacesBefore099(saved)!!.getDouble("opacity"), 0.0)
+    }
+
+    @Test fun `a pad whose buttons were never touched takes the new places`() {
+        assertNull(LayoutJson.keepPlacesBefore099(JSONObject(PAD_LOOK_ONLY)))
+        assertNull(LayoutJson.keepPlacesBefore099(JSONObject("""{"opacity":0.35,"hidden":true,"counter":[0.4,0.02]}""")))
+    }
+
+    @Test fun `the pad's buttons stay on the screen and off each other`() {
+        val pad = defaultControls().filter { !it.inDrawer }
+        for (c in pad) {
+            val half = c.size / 2
+            assertTrue(c.id, c.defaultX * 2.2f - half * c.units >= 0 && c.defaultX * 2.2f + half * c.units <= 2.2f)
+            assertTrue(c.id, c.defaultY - half >= 0 && c.defaultY + half <= 1)
+        }
+        for ((i, a) in pad.withIndex()) for (b in pad.drop(i + 1)) {
+            val across = kotlin.math.abs(a.defaultX - b.defaultX) * 2.2f - (a.size * a.units + b.size * b.units) / 2
+            val down = kotlin.math.abs(a.defaultY - b.defaultY) - (a.size + b.size) / 2
+            val apart = kotlin.math.hypot((a.defaultX - b.defaultX) * 2.2f, a.defaultY - b.defaultY) - (a.size + b.size) / 2
+            assertTrue("${a.id} and ${b.id}", if (a.units == 1f && b.units == 1f) apart > 0 else across > 0 || down > 0)
+        }
     }
 
     @Test fun `a button resized where it stands keeps its size`() {
@@ -272,7 +311,7 @@ class LayoutJsonTest {
         val a = shown.getValue("A")
         assertEquals(0.8, a.getDouble("x"), 1e-9)
         assertEquals(0.75, a.getDouble("y"), 1e-9)
-        assertEquals(0.183, a.getDouble("size"), 1e-9)
+        assertEquals(0.219, a.getDouble("size"), 1e-9)
         assertEquals("[1,2,3,4]", a.getJSONArray("px").toString())
         assertEquals(Keys.DRAWER, shown.getValue("hide").getString("drawer"))
         assertFalse(shown.getValue("hide").has("px"))
