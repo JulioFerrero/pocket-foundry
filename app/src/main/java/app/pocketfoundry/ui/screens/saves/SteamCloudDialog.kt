@@ -13,15 +13,15 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.LauncherActivity
-import app.pocketfoundry.core.steam.CloudSave
+import app.pocketfoundry.core.steam.CloudSaves
 import app.pocketfoundry.core.steam.CloudSync
 import app.pocketfoundry.core.steam.SteamConnection
 import app.pocketfoundry.core.steam.SteamGuard
-import app.pocketfoundry.core.steam.SteamOffline
 import app.pocketfoundry.core.steam.SteamRefused
 import app.pocketfoundry.core.steam.SteamState
+import app.pocketfoundry.core.steam.SteamSync
+import app.pocketfoundry.core.steam.SteamSync.Status
 import app.pocketfoundry.core.system.Cancel
-import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.mainHandler
@@ -43,11 +43,6 @@ import app.pocketfoundry.ui.kit.shown
 import app.pocketfoundry.ui.kit.stack
 import app.pocketfoundry.ui.kit.textField
 import app.pocketfoundry.ui.kit.withNote
-import java.io.File
-import java.io.IOException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,13 +50,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.SSLException
 
-/** Factorio on the PC keeps its saves in Steam Cloud: this brings the newer ones to the phone. */
 class SteamCloudDialog(private val launcher: LauncherActivity) {
     private val host = launcher.host
     private val state = SteamState.of(launcher)
-    private val saves = Paths(launcher).saves
 
     private val lead = label(launcher, "", 15f, Factorio.MUTED)
     private val name = field("Steam account name").apply {
@@ -104,7 +96,13 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         add(signOut, height = SMALL_HEIGHT)
     }
     private val signIn = button(launcher, "Sign in", Tone.GREEN, Arrow.RIGHT) { signIn() }
-    private val retry = button(launcher, "Try again", Tone.GREEN, Arrow.RIGHT) { sync() }
+    private val syncNow = button(launcher, "Sync now", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
+    private val syncAnyway = button(launcher, "Sync anyway", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
+    private val choose = button(launcher, "Choose", Tone.GREEN, Arrow.RIGHT) {
+        (SteamSync.status as? Status.Choose)?.let { chooseNext(conflicts(it.result), emptyMap()) }
+    }
+    private val statusChanged: () -> Unit = { showStatus() }
+    private var signingIn = false
 
     @Volatile private var connection: SteamConnection? = null
     private var cancel: Cancel? = null
@@ -116,7 +114,11 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     }
 
     fun show() {
-        host.show("Steam Cloud", 520, "Close", signIn, retry, titleEnd = accountBar, onDismiss = ::stop) {
+        SteamSync.addListener(statusChanged)
+        host.show("Steam Cloud", 520, "Close", signIn, syncNow, syncAnyway, choose, titleEnd = accountBar, onDismiss = {
+            SteamSync.removeListener(statusChanged)
+            stop()
+        }) {
             add(lead)
             add(form)
             add(codeBox)
@@ -124,11 +126,12 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             add(headline)
             add(note)
         }
-        if (state.account == null) showSignIn() else sync()
+        showStatus()
+        SteamSync.keepSynced(launcher)
     }
 
     private fun only(vararg views: View) {
-        for (view in listOf(lead, form, codeBox, progress.view, headline, note, accountBar, signIn, retry)) view.shown = view in views
+        for (view in listOf(lead, form, codeBox, progress.view, headline, note, accountBar, signIn, syncNow, syncAnyway, choose)) view.shown = view in views
     }
 
     private fun note(text: String, error: Boolean = false) {
@@ -138,6 +141,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     }
 
     private fun showSignIn(error: String? = null) {
+        signingIn = false
         only(form, note, signIn)
         for (view in listOf(name, password, signIn)) view.isEnabled = true
         password.setText("")
@@ -165,6 +169,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         }
         for (view in listOf(name, password, signIn)) view.isEnabled = false
         signIn.text = "Signing in…"
+        signingIn = true
         val guardData = state.guard(account)
         trip({ cancel ->
             SteamConnection(cancel).also { connection = it }.use { it.signIn(account, secret, guardData, guard) }
@@ -175,7 +180,8 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                 newGuard?.let { state.keepGuard(signedIn.name, it) }
                 state.save()
                 password.setText("")
-                sync()
+                signingIn = false
+                SteamSync.signedIn(launcher)
             }.onFailure {
                 Log.w(TAG, "Steam sign-in", it)
                 showSignIn(when ((it as? SteamRefused)?.result?.name) {
@@ -214,47 +220,59 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         }
     }
 
-    private fun sync() {
-        val account = state.account ?: return showSignIn()
-        only(accountBar, progress.view)
-        this.account.text = account.name
-        signOut.isEnabled = false
-        progress.busy("Connecting to Steam")
-        val onProgress = { text: String, done: Float? ->
-            mainHandler.post { if (done == null) progress.busy(text) else progress.show(text, done) }
-            Unit
+    private fun showStatus() {
+        val account = state.account
+        if (account == null) {
+            if (signingIn) return
+            return showSignIn(if (SteamSync.status == Status.SignInAgain) "Steam signed this phone out. Sign in again." else null)
         }
-        trip({ cancel ->
-            SteamConnection(cancel).also { connection = it }.use { steam ->
-                state.account = steam.logOn(account, state.loginId)
-                state.save()
-                CloudSync(steam, state, saves, cancel).run({ save, file -> pick(save, file, cancel).get() }, onProgress)
+        this.account.text = account.name
+        signOut.isEnabled = true
+        when (val status = SteamSync.status) {
+            is Status.Working -> {
+                only(accountBar, progress.view)
+                if (status.done == null) progress.busy(status.text) else progress.show(status.text, status.done)
             }
-        }) { done ->
-            signOut.isEnabled = true
-            done.onSuccess(::showOutcome).onFailure {
-                Log.w(TAG, "Steam Cloud sync", it)
-                if (it is SteamRefused && it.again) {
-                    state.account = null
-                    state.save()
-                    showSignIn("Steam signed this phone out. Sign in again.")
-                } else {
-                    only(accountBar, note, retry)
-                    val message = (it as? IOException)?.takeUnless(::offline)?.message
-                    note(message ?: "Couldn't reach Steam. Check the connection.", error = true)
-                }
+            is Status.Synced -> told(movedWords(status.result) ?: "Up to date.", autosaveWords(status.result) ?: SYNCS_ITSELF, syncNow)
+            is Status.Choose -> {
+                val saves = conflicts(status.result)
+                told(if (saves.size == 1) "${saves[0].save.title} changed on the phone and on Steam."
+                     else "${saves.size} saves changed on the phone and on Steam.",
+                     "Nothing is overwritten until you choose which to keep.", choose)
             }
+            is Status.Heavy -> told("${status.bytes / 1_000_000} MB to sync, waiting for Wi-Fi.",
+                                    "Up to 20 MB syncs by itself on mobile data.", syncAnyway)
+            Status.Offline -> told("No connection to Steam.", "It syncs by itself when the phone is online again.", syncNow)
+            is Status.Failed -> {
+                only(accountBar, note, syncNow)
+                note(status.message, error = true)
+            }
+            Status.NotChecked, Status.SignedOut, Status.SignInAgain -> told("Not checked yet.", SYNCS_ITSELF, syncNow)
         }
     }
 
-    private fun offline(e: IOException) = e is SteamOffline || e is SocketException || e is SocketTimeoutException ||
-        e is UnknownHostException || e is SSLException
+    private fun told(head: String, more: String, action: View) {
+        only(accountBar, headline, note, action)
+        headline.text = head
+        note(more)
+    }
+
+    private fun conflicts(result: CloudSync.Result) =
+        result.later.filter { !it.save.autosave }.ifEmpty { result.later }
+
+    private fun chooseNext(left: List<CloudSync.Conflict>, picks: Map<String, CloudSync.Pick>) {
+        val next = left.firstOrNull()
+        if (next == null) {
+            if (picks.isNotEmpty()) SteamSync.sync(launcher, picks, anySize = true)
+            return
+        }
+        pick(next) { chooseNext(left.drop(1), if (it == CloudSync.Pick.LATER) picks else picks + (CloudSaves.key(next.save.name) to it)) }
+    }
 
     private fun <T> trip(work: (Cancel) -> T, onDone: (Result<T>) -> Unit) {
         val cancel = Cancel()
         if (!running.compareAndSet(null, cancel)) {
-            only(note, retry)
-            note("Steam Cloud is still stopping. Try again in a moment.", error = true)
+            showSignIn("Steam Cloud is still stopping. Try again in a moment.")
             return
         }
         this.cancel = cancel
@@ -272,52 +290,21 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         }
     }
 
-    /** One line for what moved, one for what waits: the saves list shows the rest. */
-    private fun showOutcome(result: CloudSync.Result) {
-        only(accountBar, headline)
-        val got = names(result.got)
-        val sent = names(result.sent)
-        headline.text = when {
-            got != null && sent != null -> "Got $got from Steam, sent $sent."
-            got != null -> "Got $got from Steam."
-            sent != null -> "Sent $sent to Steam."
-            else -> "Up to date."
-        }
-        when {
-            result.later.isNotEmpty() -> note("Left for later: ${names(result.later)}.")
-            got == null && sent == null -> note("Just played on the PC? Quit Factorio there first.")
-        }
-    }
-
-    private fun names(titles: List<String>) = when {
-        titles.isEmpty() -> null
-        titles.size > 3 -> "${titles.size} saves"
-        titles.size == 1 -> titles[0]
-        else -> titles.dropLast(1).joinToString(", ") + " and " + titles.last()
-    }
-
-    /** Both sides changed since the last sync: the player says which one is the game to go on with. */
-    private fun pick(save: CloudSave, file: File, cancel: Cancel): CompletableFuture<CloudSync.Pick> {
-        val picked = CompletableFuture<CloudSync.Pick>()
-        mainHandler.post {
-            if (cancel.asked) {
-                picked.complete(CloudSync.Pick.LATER)
-                return@post
+    private fun pick(conflict: CloudSync.Conflict, onPicked: (CloudSync.Pick) -> Unit) {
+        val save = conflict.save
+        val phone = conflict.file.lastModified()
+        var picked = CloudSync.Pick.LATER
+        fun side(where: String, time: Long, newer: Boolean, pick: CloudSync.Pick) =
+            button(launcher, withNote(where, saved(time)), if (newer) Tone.GREEN else Tone.GREY) {
+                picked = pick
+                host.close()
             }
-            val phone = file.lastModified()
-            fun side(where: String, time: Long, newer: Boolean, pick: CloudSync.Pick) =
-                button(launcher, withNote(where, saved(time)), if (newer) Tone.GREEN else Tone.GREY) {
-                    picked.complete(pick)
-                    host.close()
-                }
-            host.show("Which ${save.title} to keep?", 560, "Later", onDismiss = { picked.complete(CloudSync.Pick.LATER) }) {
-                add(row(launcher) {
-                    add(side("This phone", phone, phone >= save.time, CloudSync.Pick.PHONE), width = 0, height = BUTTON_HEIGHT, weight = 1f)
-                    add(side("Steam", save.time, save.time > phone, CloudSync.Pick.STEAM), width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)
-                })
-            }
+        host.show("Which ${save.title} to keep?", 560, "Later", onDismiss = { mainHandler.post { onPicked(picked) } }) {
+            add(row(launcher) {
+                add(side("This phone", phone, phone >= save.time, CloudSync.Pick.PHONE), width = 0, height = BUTTON_HEIGHT, weight = 1f)
+                add(side("Steam", save.time, save.time > phone, CloudSync.Pick.STEAM), width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)
+            })
         }
-        return picked
     }
 
     private fun saved(time: Long): String {
@@ -336,10 +323,12 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     private fun signOut() {
         val account = state.account ?: return showSignIn()
         stop()
+        signingIn = true
         only(accountBar, progress.view)
         signOut.isEnabled = false
         progress.busy("Signing out")
         trip({ cancel ->
+            SteamSync.finishWithin(0)
             try {
                 SteamConnection(cancel).also { connection = it }.use { it.revoke(account, state.loginId) }
             } finally {
@@ -347,6 +336,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             }
         }) { result ->
             name.setText("")
+            SteamSync.signedOut()
             showSignIn()
             val revoked = result.isSuccess || (result.exceptionOrNull() as? SteamRefused)?.again == true
             if (revoked) note("Signed out.")
@@ -375,6 +365,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     private fun boxed(field: EditText): LinearLayout = stack(launcher, Frame.DEEP) { add(field, height = BUTTON_HEIGHT - 8) }
 
     private companion object {
+        const val SYNCS_ITSELF = "It syncs by itself when the app opens and after each game."
         val running = AtomicReference<Cancel?>()
     }
 }

@@ -59,6 +59,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     /** Steam ends any other session signed in with the same id: the PC's included. */
     var loginId = 0
         private set
+    var lastSync = 0L
     /** Each save's SHA-1 when the phone and Steam last held the same file. */
     val synced = HashMap<String, String>()
     /** SHA-1s of the phone's saves, by name, size and time: a save is tens of MB. */
@@ -77,6 +78,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
                 Account(name, vault.open(it.optString("token")) ?: return@let null)
             }
             loginId = json.optInt("loginId")
+            lastSync = json.optLong("lastSync")
             load(synced, json.optJSONObject("synced"))
             load(hashes, json.optJSONObject("hashes"))
         }
@@ -102,6 +104,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     fun save() {
         val json = JSONObject()
             .put("loginId", loginId)
+            .put("lastSync", lastSync)
             .put("synced", JSONObject(synced as Map<*, *>))
             .put("hashes", JSONObject(hashes as Map<*, *>))
             .put("guards", JSONObject(guards.mapValues { vault.seal(it.value) }))
@@ -114,6 +117,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     /** Another account's saves are another history. */
     fun signOut() {
         account = null
+        lastSync = 0
         synced.clear()
         hashes.clear()
         guards.clear()
@@ -124,6 +128,8 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
         @Volatile private var shared: SteamState? = null
 
         // Out of Android's backups, which couldn't open it anyway: the key stays on the phone.
+        val loaded get() = shared
+
         fun of(context: Context) = shared ?: synchronized(this) {
             shared ?: SteamState(File(context.noBackupFilesDir, "steam.json")).also { shared = it }
         }

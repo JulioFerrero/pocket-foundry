@@ -50,7 +50,7 @@ class HomeScreen(private val launcher: LauncherActivity) {
     private val continueSave = button(launcher, "Continue", Tone.GREEN, size = 17f) { Saves.newest(paths)?.let(launcher::play) }
     private val resume = button(launcher, "Resume", Tone.GREEN, size = 17f, onClick = launcher::showGame)
     private val mainMenu = button(launcher, "Main menu") { launcher.play(null) }
-    private val steamCloud = button(launcher, "Steam Cloud") { SteamCloudDialog(launcher).show() }
+    private val steamCloud = CloudButton(launcher) { SteamCloudDialog(launcher).show() }
     private val settings = button(launcher, "Settings") { launcher.showSettings(true) }
     private val logs = button(launcher, "Logs") { LogActivity.open(launcher) }
     private val quit = button(launcher, "Quit", Tone.RED, Arrow.LEFT) { confirmQuit() }
@@ -90,13 +90,14 @@ class HomeScreen(private val launcher: LauncherActivity) {
             add(stack(launcher, Frame.DEEP, padding = 8, gap = 4) {
                 for (button in listOf(continueSave, resume)) add(button, height = BUTTON_HEIGHT)
                 add(groove, height = 3)
-                for (button in listOf(mainMenu, steamCloud, settings, logs, report)) add(button, height = 40)
+                for (button in listOf(mainMenu, settings, logs, report)) add(button, height = 40)
                 add(recent, height = 0, weight = 1f)
                 inGameGap = spacer()
                 add(quit, WRAP, 40)
             }, height = 0, weight = 1f)
             add(footer)
         }, 288, MATCH, start = 24, top = 16, bottom = 16)
+        add(steamCloud.view, WRAP, WRAP, Gravity.END or Gravity.TOP, end = 24, top = 16)
         add(card.view, 256, WRAP, Gravity.END or Gravity.BOTTOM, end = 24, bottom = 16)
     }
 
@@ -115,9 +116,9 @@ class HomeScreen(private val launcher: LauncherActivity) {
         quit.shown = inGame
         groove.shown = inGame || save != null
         mainMenu.shown = !inGame
-        steamCloud.shown = !inGame
+        showCloud(busy)
         val idle = busy == null
-        for (b in listOf(continueSave, mainMenu, steamCloud, settings)) b.isEnabled = idle
+        for (b in listOf(continueSave, mainMenu, settings)) b.isEnabled = idle
         for (b in listOf(resume, quit)) b.isEnabled = idle && Session.live
         card.update(save, inGame)
         recent.shown = !inGame
@@ -139,6 +140,8 @@ class HomeScreen(private val launcher: LauncherActivity) {
         footerLeft.text = left
         footerRight.text = right
     }
+
+    fun showCloud(busy: String?) = steamCloud.update(shown = !Session.inGame, idle = busy == null)
 
     private fun showRecent(saves: List<File>, idle: Boolean) {
         recentTitle.text = if (saves.isEmpty()) "Saves" else "Recent"

@@ -30,11 +30,14 @@ import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.saves.OldApp
+import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.core.steam.SteamSync
 import app.pocketfoundry.core.system.GITHUB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.isStock
+import app.pocketfoundry.core.system.mainHandler
 import app.pocketfoundry.ui.screens.game.GameScreens
 import app.pocketfoundry.ui.screens.launcher.BetaFailedDialog
 import app.pocketfoundry.ui.screens.launcher.SteamControllerDialog
@@ -98,6 +101,7 @@ class LauncherActivity : FullScreenActivity() {
     private var afterAsking: (() -> Unit)? = null
     private var onPicked: ((List<Uri>) -> Unit)? = null
     private val sessionChanged: () -> Unit = { refresh() }
+    private val cloudChanged: () -> Unit = { if (SteamSync.running) home.showCloud(busy) else refresh() }
 
     // Android may recreate the activity while the picker is open.
     private val gamePicker = registerForActivityResult(StartActivityForResult()) { result -> picked(result)?.let(::importGame) }
@@ -164,11 +168,13 @@ class LauncherActivity : FullScreenActivity() {
         super.onResume()
         stage?.resume()
         Session.addListener(sessionChanged)
+        SteamSync.addListener(cloudChanged)
         Session.keepAlive(this)
         refresh()
     }
 
     override fun onPause() {
+        SteamSync.removeListener(cloudChanged)
         Session.removeListener(sessionChanged)
         stage?.pause()
         super.onPause()
@@ -207,6 +213,7 @@ class LauncherActivity : FullScreenActivity() {
             home.update(busy, error)
             settingsScreen.update(busy == null)
             showChanges()
+            if (busy == null) SteamSync.keepSynced(this)
         }
     }
 
@@ -386,6 +393,7 @@ class LauncherActivity : FullScreenActivity() {
     }
 
     fun play(save: File?, memoryChecked: Boolean = false) {
+        if (SteamSync.running) return playAfterSync(save)
         if (askForNotifications(then = { play(save, memoryChecked) })) return
         if (!memoryChecked && MemoryWarningDialog(this, save).showIfShort(then = { play(save, memoryChecked = true) })) return
         error = null
@@ -413,6 +421,18 @@ class LauncherActivity : FullScreenActivity() {
         }
     }
 
+    private fun playAfterSync(save: File?) {
+        val newest = save != null && save == Saves.newest(paths)
+        busy = "Syncing with Steam…"
+        refresh()
+        background("steam-wait", { SteamSync.finishWithin(SYNC_WAIT_MS) }) {
+            mainHandler.post {
+                busy = null
+                play(if (newest) Saves.newest(paths) else save)
+            }
+        }
+    }
+
     private fun start(args: List<String>) {
         if (!Runtime.isInstalled(this)) runOnUiThread { busy = "Getting ready…"; refresh() }
         Session.start(this, args, ::progress)
@@ -434,6 +454,7 @@ class LauncherActivity : FullScreenActivity() {
 
     private companion object {
         const val SETTINGS_WIDTH = 660
+        const val SYNC_WAIT_MS = 15_000L
         var checked = false
         var started = false
         val DOWNLOADS: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")

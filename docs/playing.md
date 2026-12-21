@@ -128,6 +128,24 @@ Connected when the game starts without a controller, a USB or Bluetooth keyboard
 keyboard-and-mouse mode and the on-screen controls step aside. A mouse points and clicks as on a computer; touch
 still works as the mouse too.
 
+## Steam Cloud
+
+The Steam Cloud button, at the home screen's top right, signs in to your own Steam account and keeps your saves the same on
+the phone and the PC. Once signed in it syncs by itself: when the app opens, after each game, when a save changes and when
+the phone is online again. It never syncs while Factorio runs, and starting a game waits up to 15 seconds for a sync that's
+under way, so Continue opens the newest save.
+
+| The button shows | What it means |
+|---|---|
+| A green tick | Your saves are on both sides. |
+| A turning arrow | It's syncing. |
+| An orange ! | It needs you: a save changed on the phone and on the PC, and you choose which to keep, or there's more than 20 MB to move and the phone is on mobile data. |
+| A red cross | It didn't sync: no connection, Steam signed the phone out, or an error. A tap says which. |
+
+Nothing is ever deleted on either side, and a save that changed on both is left alone until you choose. Factorio names its
+autosaves the same everywhere, so when the phone and the PC each made their own, both stay as they are: save under a name to
+take a game with you.
+
 ## Settings
 
 - **Resolution** the game draws at. Default comes from the screen's density, so the game looks the same size on any

@@ -37,7 +37,11 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 private val cancel: Cancel) {
     enum class Pick { PHONE, STEAM, LATER }
 
-    class Result(val got: List<String>, val sent: List<String>, val later: List<String>)
+    class Conflict(val save: CloudSave, val file: File)
+
+    class Result(val got: List<String>, val sent: List<String>, val later: List<Conflict>)
+
+    class TooHeavy(val bytes: Long) : IOException("$bytes bytes to move")
 
     /** A phone save on its way up, under [path] in Steam Cloud. [name] keeps the cloud's spelling when it has one. */
     private class Put(val file: File, val path: String, val name: String, val sha: String) {
@@ -47,11 +51,11 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
     private val service = steam.unified.createService(Cloud::class.java)
 
     /**
-     * [pick] is asked, on this thread, which side wins for a save changed on both since the last sync, with the
-     * phone's file.
+     * [picks] says, by [CloudSaves.key], which side wins for a save changed on both since the last sync; one it
+     * doesn't name stays as it is on both. More than [limit] bytes to move throws [TooHeavy] before any moves.
      * [onProgress] has no fraction for a wait of no known length.
      */
-    fun run(pick: (CloudSave, File) -> Pick, onProgress: (String, Float?) -> Unit): Result {
+    fun run(picks: Map<String, Pick>, limit: Long?, onProgress: (String, Float?) -> Unit): Result {
         onProgress("Checking Steam Cloud", null)
         val list = AppFileChangeList(call(service.getAppFileChangelist(
             CCloud_GetAppFileChangelist_Request.newBuilder().setAppid(FACTORIO).setSyncedChangeNumber(0).build()
@@ -74,7 +78,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
 
         val get = ArrayList<Pair<CloudSave, File>>()
         val put = ArrayList<Put>()
-        val later = ArrayList<String>()
+        val later = ArrayList<Conflict>()
         val both = ArrayList<Pair<CloudSave, Put>>()
         for (save in cloud.sortedByDescending { it.time }) {
             val key = CloudSaves.key(save.name)
@@ -95,13 +99,15 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         }
         state.save()
         for ((save, mine) in both) {
-            cancel.check()
-            when (pick(save, mine.file)) {
+            when (picks[CloudSaves.key(save.name)] ?: Pick.LATER) {
                 Pick.STEAM -> get += save to mine.file
                 Pick.PHONE -> put += mine
-                Pick.LATER -> later += save.title
+                Pick.LATER -> later += Conflict(save, mine.file)
             }
         }
+
+        val bytes = put.sumOf { it.file.length() } + get.sumOf { it.first.size }
+        if (limit != null && bytes > limit) throw TooHeavy(bytes)
 
         val sent = upload(put, onProgress)
         val total = get.sumOf { it.first.size }.coerceAtLeast(1).toFloat()

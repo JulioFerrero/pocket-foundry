@@ -1,0 +1,48 @@
+package app.pocketfoundry.ui.screens.saves
+
+import app.pocketfoundry.core.steam.CloudSync
+import app.pocketfoundry.core.steam.SteamSync.Status
+import kotlin.math.roundToInt
+
+enum class CloudMark { NONE, WORKING, DONE, NEEDS_YOU, WRONG }
+
+class CloudLook(val mark: CloudMark, val words: String)
+
+internal fun cloudLook(status: Status): CloudLook = when (status) {
+    Status.SignedOut -> CloudLook(CloudMark.NONE, "Sign in to sync")
+    Status.NotChecked -> CloudLook(CloudMark.NONE, "Not checked yet")
+    is Status.Working -> CloudLook(CloudMark.WORKING, status.done?.let { "Syncing ${(it * 100).roundToInt()}%" } ?: "Syncing…")
+    is Status.Synced -> CloudLook(CloudMark.DONE, "Synced" + when (val apart = status.result.later.size) {
+        0 -> ""
+        1 -> ", except 1 autosave"
+        else -> ", except $apart autosaves"
+    })
+    is Status.Choose -> status.result.later.count { !it.save.autosave }.let {
+        CloudLook(CloudMark.NEEDS_YOU, if (it == 1) "Choose a save" else "Choose for $it saves")
+    }
+    is Status.Heavy -> CloudLook(CloudMark.NEEDS_YOU, "Waiting for Wi-Fi")
+    Status.SignInAgain -> CloudLook(CloudMark.WRONG, "Sign in again")
+    Status.Offline -> CloudLook(CloudMark.WRONG, "Offline, not synced")
+    is Status.Failed -> CloudLook(CloudMark.WRONG, "Didn't sync")
+}
+
+internal fun movedWords(result: CloudSync.Result): String? {
+    val got = names(result.got)
+    val sent = names(result.sent)
+    return when {
+        got != null && sent != null -> "Got $got from Steam, sent $sent."
+        got != null -> "Got $got from Steam."
+        sent != null -> "Sent $sent to Steam."
+        else -> null
+    }
+}
+
+internal fun autosaveWords(result: CloudSync.Result): String? = names(result.later.filter { it.save.autosave }.map { it.save.title })
+    ?.let { "Left as they are on both sides: $it. The phone and the PC each wrote their own; save under a name to sync it." }
+
+private fun names(titles: List<String>) = when {
+    titles.isEmpty() -> null
+    titles.size > 3 -> "${titles.size} saves"
+    titles.size == 1 -> titles[0]
+    else -> titles.dropLast(1).joinToString(", ") + " and " + titles.last()
+}
