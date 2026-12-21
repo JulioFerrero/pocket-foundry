@@ -65,11 +65,11 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
             host.close()
         }
         host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Consent.OFF }) {
-            message("Share how your games run?", "After each game: your phone's model, memory, screen, GPU and driver; " +
-                "the game's settings, language, loading time, FPS and how it ended, with the logs if it didn't end " +
-                "well; battery and heat; the map's size and how many mods; the time of day, and where the app " +
-                "and Factorio came from. While a game runs, every 5 minutes, that it's still running. No saves, no mod " +
-                "names, nothing that names you. " +
+            message("Share how your games run?", "After each game, the app sends your phone's model, memory, screen, GPU and " +
+                "driver, the game's settings, language, loading time and FPS, and how it ended, with the logs if it " +
+                "ended badly. It also sends battery and heat, the map's size, how many mods you use, the time of day, " +
+                "and where the app and Factorio came from. While you play, it says every 5 minutes that the game is " +
+                "still running. It never sends your saves, mod names or anything that names you. " +
                 "It helps pick the right driver for every phone, and a phone that plays goes on pocketfoundry.dev's " +
                 "list.", link(launcher, "Privacy", Reports.PRIVACY))
         }

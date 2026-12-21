@@ -261,7 +261,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         interfaceScale.value = scale ?: AUTOMATIC_SCALE
         val size = scale?.let { "$it%" } ?: "Automatic"
         val waits = Session.inGame && settings.nextInterfaceScale > 0
-        interfaceScaleLabel.text = withNote(INTERFACE_SIZE, if (waits) "$size, when Factorio next starts" else size, Factorio.FAINT)
+        interfaceScaleLabel.text = withNote(INTERFACE_SIZE, if (waits) "$size from the next start" else size, Factorio.FAINT)
     }
 
     private fun showFastStart() {

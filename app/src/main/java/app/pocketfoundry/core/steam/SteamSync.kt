@@ -157,7 +157,7 @@ object SteamSync {
         error is CloudSync.TooHeavy -> Status.Heavy(error.bytes)
         error is SteamOffline || error is SocketException || error is SocketTimeoutException ||
             error is UnknownHostException || error is SSLException -> Status.Offline
-        else -> Status.Failed((error as? IOException)?.message ?: "Something went wrong. See Logs.")
+        else -> Status.Failed((error as? IOException)?.message ?: "The sync stopped on an error. See Logs.")
     }
 
     private fun savesNow(context: Context) =

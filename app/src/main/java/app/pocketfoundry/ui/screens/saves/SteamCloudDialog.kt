@@ -236,13 +236,13 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             is Status.Synced -> told(movedWords(status.result) ?: "Up to date.", autosaveWords(status.result) ?: SYNCS_ITSELF, syncNow)
             is Status.Choose -> {
                 val saves = conflicts(status.result)
-                told(if (saves.size == 1) "${saves[0].save.title} changed on the phone and on Steam."
-                     else "${saves.size} saves changed on the phone and on Steam.",
-                     "Nothing is overwritten until you choose which to keep.", choose)
+                told(if (saves.size == 1) "\"${saves[0].save.title}\" changed both here and on Steam."
+                     else "${saves.size} saves changed both here and on Steam.",
+                     "Both copies stay as they are until you choose.", choose)
             }
-            is Status.Heavy -> told("${status.bytes / 1_000_000} MB to sync, waiting for Wi-Fi.",
-                                    "Up to 20 MB syncs by itself on mobile data.", syncAnyway)
-            Status.Offline -> told("No connection to Steam.", "It syncs by itself when the phone is online again.", syncNow)
+            is Status.Heavy -> told("${status.bytes / 1_000_000} MB is waiting for Wi-Fi.",
+                                    "On mobile data, it only syncs up to 20 MB by itself.", syncAnyway)
+            Status.Offline -> told("No connection to Steam.", "It will try again when you're back online.", syncNow)
             is Status.Failed -> {
                 only(accountBar, note, syncNow)
                 note(status.message, error = true)

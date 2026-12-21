@@ -130,29 +130,28 @@ still works as the mouse too.
 
 ## Steam Cloud
 
-The Steam Cloud button, at the home screen's top right, signs in to your own Steam account and keeps your saves the same on
-the phone and the PC. Once signed in it syncs by itself: when the app opens, after each game, when a save changes and when
-the phone is online again. It never syncs while Factorio runs, and starting a game waits up to 15 seconds for a sync that's
-under way, so Continue opens the newest save.
+The Steam Cloud button is at the top right of the home screen. Sign in to your Steam account and your saves stay the same on
+the phone and the PC. It syncs when you open the app, after each game, when a save changes and when the phone gets back
+online, but never while Factorio is running. If you start a game during a sync, it waits up to 15 seconds so that Continue
+opens your newest save.
 
 | The button shows | What it means |
 |---|---|
 | A green tick | Your saves are on both sides. |
 | A turning arrow | It's syncing. |
-| An orange ! | It needs you: a save changed on the phone and on the PC, and you choose which to keep, or there's more than 20 MB to move and the phone is on mobile data. |
-| A red cross | It didn't sync: no connection, Steam signed the phone out, or an error. A tap says which. |
+| An orange ! | A save changed on both the phone and the PC, so you have to choose one. Or more than 20 MB is waiting and the phone is on mobile data. |
+| A red cross | It didn't sync. Tap it to see why. |
 
-Nothing is ever deleted on either side, and a save that changed on both is left alone until you choose. Factorio names its
-autosaves the same everywhere, so when the phone and the PC each made their own, both stay as they are: save under a name to
-take a game with you.
+It never deletes a save, and one that changed on both sides stays as it is until you choose. Autosaves have the same names
+on the phone and the PC, so if each made its own, neither is synced. To take a game with you, save it under its own name.
 
 ## Settings
 
 - **Resolution** the game draws at. Default comes from the screen's density, so the game looks the same size on any
   phone. The two below it, the lowest marked CPU, keep the same view with fewer pixels.
 - **Frame rate** capped at 30 or 60 FPS; the game keeps 60 updates a second.
-- **Factorio's interface size:** its menus, minimap and toolbar from 75% to 200%, 125% unless you change it. It's the
-  UI scale in Factorio's own settings, so either one changes both. A new size takes effect when Factorio next starts.
+- **Factorio's interface size:** how big its menus, minimap and toolbar are, from 75% to 200%. It starts at 125%. This is
+  the same UI scale as in Factorio's own settings, and a change here applies the next time Factorio starts.
 - **A frame** round the game, which keeps the screen's rounded corners off its menus.
 - **Sprite quality:** Medium takes about 700 MB off the phone's shared memory, for very big saves or Mali GPUs. Low
   keeps Medium's sprites at half their size, a quarter of their memory, a little softer: for a phone Android closes

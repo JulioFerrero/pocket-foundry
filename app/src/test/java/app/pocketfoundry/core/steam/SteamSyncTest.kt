@@ -64,6 +64,7 @@ class SteamSyncTest {
         assertEquals("Got a and b from Steam, sent c.", movedWords(result(listOf("a", "b"), listOf("c"))))
         assertEquals("Sent 4 saves to Steam.", movedWords(result(sent = listOf("a", "b", "c", "d"))))
         assertNull(autosaveWords(result(later = arrayOf("base"))))
-        assertTrue(autosaveWords(result(later = arrayOf("_autosave2", "base")))!!.contains(": _autosave2."))
+        assertTrue(autosaveWords(result(later = arrayOf("_autosave2", "base")))!!.startsWith("_autosave2 is different"))
+        assertTrue(autosaveWords(result(later = arrayOf("_autosave1", "_autosave2")))!!.startsWith("_autosave1 and _autosave2 are different"))
     }
 }

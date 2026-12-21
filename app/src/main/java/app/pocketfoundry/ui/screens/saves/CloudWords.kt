@@ -37,8 +37,12 @@ internal fun movedWords(result: CloudSync.Result): String? {
     }
 }
 
-internal fun autosaveWords(result: CloudSync.Result): String? = names(result.later.filter { it.save.autosave }.map { it.save.title })
-    ?.let { "Left as they are on both sides: $it. The phone and the PC each wrote their own; save under a name to sync it." }
+internal fun autosaveWords(result: CloudSync.Result): String? {
+    val apart = result.later.filter { it.save.autosave }.map { it.save.title }
+    val which = names(apart) ?: return null
+    return if (apart.size == 1) "$which is different on Steam, so it wasn't synced. To move that game, save it under its own name."
+    else "$which are different on Steam, so they weren't synced. To move one of those games, save it under its own name."
+}
 
 private fun names(titles: List<String>) = when {
     titles.isEmpty() -> null
