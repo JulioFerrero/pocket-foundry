@@ -20,6 +20,7 @@ class MemoryWatch(private val paths: Paths, private val game: Program) {
 
     private fun watch() {
         var logged: List<Long>? = null
+        val logs = LogSync(paths)
         while (game.isAlive) {
             val status = KernelFiles.status(game.pid)
             val phone = KernelFiles.meminfo()
@@ -36,6 +37,7 @@ class MemoryWatch(private val paths: Paths, private val game: Program) {
                     logged = now
                 }
             }
+            logs.sync()
             Thread.sleep(POLL_MS)
         }
     }
