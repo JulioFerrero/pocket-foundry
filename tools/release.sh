@@ -9,9 +9,9 @@ VERSION='^[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[0-9]+)?$'
 beta() { case $1 in *-beta.*) return 0 ;; *) return 1 ;; esac; }
 bump() { echo "Pocket Foundry $1"; }
 
-case ${1:-} in check|publish) mode=$1; version=${2:-} ;; *) mode=tag; version=${1:-} ;; esac
+case ${1:-} in check|publish|notes) mode=$1; version=${2:-} ;; *) mode=tag; version=${1:-} ;; esac
 grep -Eq "$VERSION" <<< "$version" ||
-    fail "usage: $0 [check|publish] <version: 0.8.17-beta.1 from dev, 0.8.17 from main>"
+    fail "usage: $0 [check|publish|notes] <version: 0.8.17-beta.1 from dev, 0.8.17 from main>"
 tag=v$version
 name=pocket-foundry-$version.apk
 out=build/release
@@ -33,7 +33,7 @@ tag)
     # F-Droid builds releases, not betas, and shows each one's news from the fastlane folder, named by its versionCode.
     if ! beta "$version"; then
         news=fastlane/metadata/android/en-US/changelogs/$code.txt
-        [ -f "$news" ] || fail "Write and commit $news first: what's new in $version, for F-Droid."
+        [ -f "$news" ] || fail "Write and commit $news first: what's new in $version, one change a line, for F-Droid and the release notes."
         [ "$(wc -m < "$news")" -le 500 ] || fail "$news is over F-Droid's 500 characters."
     fi
 
@@ -76,32 +76,53 @@ check)
     # (dev.pocketfoundry since 0.9).
     (cd "$out" && sha256sum "$name" > SHA256SUMS)
     ;;
-publish)
+publish|notes)
     beta "$version" && prerelease=1 || prerelease=
     if [ -n "$prerelease" ]; then previous=$(git describe --tags --abbrev=0 "$tag^")
     else previous=$(git describe --tags --abbrev=0 --exclude='*-*' "$tag^"); fi
-    repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
-    run=$repo/actions/runs/$GITHUB_RUN_ID
+    repo=${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-JulioFerrero/pocket-foundry}
+    if [ $mode = notes ]; then
+        mkdir -p "$out"
+        gh release download "$tag" -p SHA256SUMS -D "$out" --clobber
+        run=${GITHUB_RUN_ID:+$repo/actions/runs/$GITHUB_RUN_ID}
+        run=${run:-$(gh run list -b "$tag" -w release.yml -L 1 --json url -q '.[0].url')}
+    else
+        run=$repo/actions/runs/$GITHUB_RUN_ID
+    fi
     notes=$out/notes.md
-    # GitHub keeps a release's line breaks.
+    changes=$(git log --reverse --no-merges --format='- %s' "$previous..$tag" -- app runtime third_party)
+    news=fastlane/metadata/android/en-US/changelogs/$(git show "$tag:gradle.properties" | sed -n 's/^versionCode=//p').txt
     {
         if [ -n "$prerelease" ]; then
             echo "**Beta, for testing.** Install it by hand, or turn on Include prereleases for Pocket Foundry in Obtainium. It updates to the release once that's out."
             echo
         fi
-        echo "Play your own copy of Factorio on Android: the official Linux ARM64 build, run without emulation on the phone's GPU."
+        echo "**Since $previous:**"
+        if [ -z "$prerelease" ] && [ -s "$news" ]; then sed -e '/^$/d' -e 's/^/- /' "$news"; else echo "$changes"; fi
         echo
-        echo "**Install:** open \`$name\` on the phone (Android 10 or later), tap **Download** and sign in on factorio.com's own page, through Steam if you bought the game there: your copy downloads and imports itself. Or import the Linux (arm64) .tar.xz from [factorio.com/download](https://factorio.com/download), the free demo too. Pocket Foundry then asks before downloading a driver for your GPU from pocket-foundry-drivers: Turnip on Adreno 6xx or newer, experimental builds on some Mali and Xclipse GPUs, Phone's OpenGL ES (MobileGlues) or the CPU elsewhere. Without downloads it plays through Phone's OpenGL ES (MobileGlues), which comes with the app, Phone's Vulkan (experimental) or an imported one. The app holds no part of Factorio: you bring your own copy. A new version installs over the last and keeps the game and saves; from 0.8, 0.9 installs as a new app next to the old one and brings its saves, mods and config over."
+        echo "**Install:** open \`$name\` on the phone (Android 10 or later), tap **Download** and sign in to factorio.com, through Steam too. Or import the Linux (arm64) .tar.xz from [factorio.com/download](https://factorio.com/download), the free demo too. Updates come through [F-Droid](https://f-droid.org/packages/dev.pocketfoundry/) or [Obtainium](https://github.com/ImranR98/Obtainium)."
         echo
-        echo "**Updates:** Pocket Foundry doesn't check for them itself: F-Droid or Obtainium does. [F-Droid](https://f-droid.org/packages/dev.pocketfoundry/) builds each release from the source a few days after GitHub and publishes the same APK, so you can move between them without reinstalling. [Obtainium](https://github.com/ImranR98/Obtainium), given this repository's link, brings each one at once, and the betas too with Include prereleases. Coming from 0.8, remove the old Pocket Foundry in Obtainium and add it again: 0.9 is a new app."
+        if [ -z "$prerelease" ]; then
+            echo "<details><summary>Every change since $previous</summary>"
+            echo
+            echo "$changes"
+            echo
+            echo "</details>"
+            echo
+        fi
+        echo "<details><summary>Drivers, updates and checking the download</summary>"
+        echo
+        echo "**Drivers:** Pocket Foundry asks before downloading a driver for your GPU from pocket-foundry-drivers: Turnip on Adreno 6xx or newer, experimental builds on some Mali and Xclipse GPUs, Phone's OpenGL ES (MobileGlues) or the CPU elsewhere. Without downloads it plays through Phone's OpenGL ES (MobileGlues), which comes with the app, Phone's Vulkan (experimental) or an imported one. The app holds no part of Factorio: you bring your own copy."
+        echo
+        echo "**Updates:** a new version installs over the last and keeps the game and saves. Pocket Foundry doesn't check for updates itself. F-Droid builds each release from the source a few days after GitHub and publishes the same APK, so you can move between them without reinstalling. Obtainium, given this repository's link, brings each one at once, and the betas too with Include prereleases. From 0.8, 0.9 installs as a new app next to the old one and brings its saves, mods and config over; in Obtainium, remove the old Pocket Foundry and add it again."
         echo
         echo "**Signing certificate (SHA-256):** \`$CERTIFICATE\`"
         echo
-        echo "**Since $previous:**"
-        git log --reverse --no-merges --format='- %s' "$previous..$tag" -- app runtime third_party
+        echo "**Built on GitHub** from [$tag]($repo/tree/$tag), GPL-3.0, in [this run]($run): the APK and the runtime inside it (glibc, Mesa, libhybris, SDL, MobileGlues, Termux:X11's X server), from the sources and build scripts in \`runtime/\` and \`third_party/\` at that tag. To check a download came from that build: \`gh attestation verify $name -R ${GITHUB_REPOSITORY:-JulioFerrero/pocket-foundry}\`. SHA-256 of the APK: \`$(cut -d' ' -f1 "$out/SHA256SUMS")\`"
         echo
-        echo "**Built on GitHub** from [$tag]($repo/tree/$tag), GPL-3.0, in [this run]($run): the APK and the runtime inside it (glibc, Mesa, libhybris, SDL, MobileGlues, Termux:X11's X server), from the sources and build scripts in \`runtime/\` and \`third_party/\` at that tag. To check a download came from that build: \`gh attestation verify $name -R $GITHUB_REPOSITORY\`. SHA-256 of the APK: \`$(cut -d' ' -f1 "$out/SHA256SUMS")\`"
+        echo "</details>"
     } > "$notes"
+    if [ $mode = notes ]; then cat "$notes"; exit; fi
     gh release create "$tag" --verify-tag ${prerelease:+--prerelease} --title "Pocket Foundry $version" \
         --notes-file "$notes" "$out/$name" "$out/SHA256SUMS"
     ;;

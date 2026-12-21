@@ -1,1 +1,6 @@
-Download signs in on factorio.com, through Steam too, and installs your own Factorio. Steam Cloud brings saves both ways with the PC. Import and download have a Cancel. Fixes MediaTek phones restarting during a game, Phone's Vulkan on Galaxy Xclipse 550 and 960, and textures drawn as nothing after a restart. The home screen moves at up to 120 FPS, and Mouse & keys is see-through like the gamepad. A quick swipe after a tap no longer clicks twice.
+Download signs in on factorio.com, through Steam too, and installs your own Factorio.
+Steam Cloud brings saves both ways with the PC.
+Import and download have a Cancel.
+Fixes MediaTek phones restarting during a game, Phone's Vulkan on Galaxy Xclipse 550 and 960, and textures drawn as nothing after a restart.
+The home screen moves at up to 120 FPS, and Mouse & keys is see-through like the gamepad.
+A quick swipe after a tap no longer clicks twice.
