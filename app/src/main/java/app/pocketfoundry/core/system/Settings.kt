@@ -51,6 +51,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var askedBluetooth by prefs.bool("askedBluetooth", false)
 
     var frameRate by prefs.int("frameRate", 60)
+    var nextInterfaceScale by prefs.int("nextInterfaceScale", 0)
     /** The game's decoded sounds and fonts in files out of its RAM (pocketfoundry-cold.c), written at each start. */
     var soundsOnStorage by prefs.bool(SOUNDS_ON_STORAGE, false)
     /** Sprites loaded on one thread into atlases at most 4096 wide. */

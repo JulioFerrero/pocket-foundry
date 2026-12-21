@@ -11,7 +11,9 @@ import app.pocketfoundry.core.runtime.DebugEnv
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
+import app.pocketfoundry.core.system.readOrEmpty
 import java.io.File
+import kotlin.math.roundToInt
 
 object FactorioConfig {
     /** Without its version header Factorio calls the file invalid and offers a reset. */
@@ -31,6 +33,9 @@ object FactorioConfig {
     private const val UNCOMPRESSED_APPLIED = "uncompressedApplied"
     private const val LIGHT_LOADING_APPLIED = "lightLoadingApplied"
     private const val ATLAS_CACHE_MAKER = "atlasCacheMaker"
+    private const val INTERFACE_SCALE = 125
+    private const val SCALED_BY_POINTS = "manual-display-points"
+    val INTERFACE_SCALES = 75..200
 
     fun write(context: Context, paths: Paths, driver: String, applied: DriverCheck.Applied, keyboard: Boolean):
             Compression {
@@ -53,13 +58,15 @@ object FactorioConfig {
                             effects(light, prefs.getBoolean(LIGHT_APPLIED, false)), atlasCache,
                             noGpuMemory = Route.of(paths, driver).gles,
                             lowVram = !prefs.getBoolean(LOW_VRAM_APPLIED, false), lightLoading = settings.lightLoading,
-                            lightLoadingApplied = prefs.getBoolean(LIGHT_LOADING_APPLIED, false))
+                            lightLoadingApplied = prefs.getBoolean(LIGHT_LOADING_APPLIED, false),
+                            interfaceScale = settings.nextInterfaceScale.takeIf { it > 0 })
         for ((key, value) in DebugEnv.read(context, "config")) {
             val section = key.substringBefore('.', "")
             if (section.isNotEmpty()) config = setIni(config, section, key.substringAfter('.'), value)
         }
         paths.config.parentFile?.mkdirs()
         paths.config.writeText(config)
+        settings.nextInterfaceScale = 0
         prefs.edit {
             putBoolean(LIGHT_APPLIED, light)
             putBoolean(UNCOMPRESSED_APPLIED, uncompressed)
@@ -67,6 +74,15 @@ object FactorioConfig {
             putBoolean(LIGHT_LOADING_APPLIED, settings.lightLoading)
         }
         return compression
+    }
+
+    fun interfaceScale(context: Context, paths: Paths): Int? =
+        Settings(context).nextInterfaceScale.takeIf { it > 0 } ?: interfaceScale(paths.config.readOrEmpty())
+
+    internal fun interfaceScale(ini: String): Int? = when (iniValue(ini, "interface", "ui-scale-mode")) {
+        null -> INTERFACE_SCALE
+        SCALED_BY_POINTS -> ((iniValue(ini, "interface", "custom-proportional-ui-scale")?.toDoubleOrNull() ?: 1.0) * 100).roundToInt()
+        else -> null
     }
 
     /**
@@ -111,16 +127,17 @@ object FactorioConfig {
     internal fun update(ini: String, readData: String, writeData: String, keyboard: Boolean, spriteQuality: SpriteQuality,
                         compression: Compression, textures: String?, effects: Boolean?, atlasCache: Boolean,
                         noGpuMemory: Boolean = false, lowVram: Boolean = false, lightLoading: Boolean = false,
-                        lightLoadingApplied: Boolean = false): String {
+                        lightLoadingApplied: Boolean = false, interfaceScale: Int? = null): String {
         var config = if (ini.startsWith("; version=")) ini else VERSION_HEADER
         config = setIni(config, "path", "read-data", readData)
         config = setIni(config, "path", "write-data", writeData)
         // Factorio doesn't switch between mouse and gamepad by itself.
         config = setIni(config, "input", "input-method", if (keyboard) "keyboard-and-mouse" else "game-controller")
         // Factorio's automatic UI scale is too small on a phone.
-        if (!Regex("(?m)^ui-scale-mode=").containsMatchIn(config)) {
-            config = setIni(config, "interface", "ui-scale-mode", "manual-display-points")
-            config = setIni(config, "interface", "custom-proportional-ui-scale", "1.25")
+        val scale = interfaceScale ?: INTERFACE_SCALE.takeIf { iniValue(config, "interface", "ui-scale-mode") == null }
+        if (scale != null) {
+            config = setIni(config, "interface", "ui-scale-mode", SCALED_BY_POINTS)
+            config = setIni(config, "interface", "custom-proportional-ui-scale", (scale / 100.0).toString())
         }
         config = setIni(config, "graphics", "graphics-quality", spriteQuality.gameQuality)
         for (key in listOf("gpu-accelerated-compression", "gpu-accelerated-mipmap-compression"))
@@ -153,6 +170,10 @@ object FactorioConfig {
         }
         return config
     }
+
+    internal fun iniValue(ini: String, section: String, key: String): String? = ini.lineSequence()
+        .dropWhile { it != "[$section]" }.drop(1).takeWhile { !it.startsWith("[") }
+        .firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
 
     internal fun setIni(ini: String, section: String, key: String, value: String): String {
         val line = "$key=$value"

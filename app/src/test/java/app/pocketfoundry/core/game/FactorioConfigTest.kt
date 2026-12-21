@@ -13,9 +13,9 @@ class FactorioConfigTest {
     private fun update(ini: String, keyboard: Boolean = false, compression: Compression = Compression.GPU,
                        textures: String? = null, effects: Boolean? = null, atlasCache: Boolean = true,
                        noGpuMemory: Boolean = false, lowVram: Boolean = false, lightLoading: Boolean = false,
-                       lightLoadingApplied: Boolean = false) =
+                       lightLoadingApplied: Boolean = false, interfaceScale: Int? = null) =
         FactorioConfig.update(ini, "/game/data", "/game/write", keyboard, SpriteQuality.MEDIUM, compression, textures, effects,
-                              atlasCache, noGpuMemory, lowVram, lightLoading, lightLoadingApplied)
+                              atlasCache, noGpuMemory, lowVram, lightLoading, lightLoadingApplied, interfaceScale)
 
     private fun value(ini: String, section: String, key: String) = ini.lines()
         .dropWhile { it != "[$section]" }.drop(1).takeWhile { !it.startsWith("[") }
@@ -244,6 +244,24 @@ class FactorioConfigTest {
         val config = update("; version=13\n[interface]\nui-scale-mode=auto\n")
         assertEquals("auto", value(config, "interface", "ui-scale-mode"))
         assertNull(value(config, "interface", "custom-proportional-ui-scale"))
+    }
+
+    @Test fun `the interface size picked in the app replaces whatever Factorio had`() {
+        for (before in listOf("", "; version=13\n[interface]\nui-scale-mode=auto\n", update(""))) {
+            val config = update(before, interfaceScale = 170)
+            assertEquals("manual-display-points", value(config, "interface", "ui-scale-mode"))
+            assertEquals("1.7", value(config, "interface", "custom-proportional-ui-scale"))
+            assertEquals(170, FactorioConfig.interfaceScale(config))
+            assertEquals(config, update(config))
+        }
+    }
+
+    @Test fun `the interface size shown is the one Factorio has`() {
+        assertEquals(125, FactorioConfig.interfaceScale(""))
+        assertEquals(125, FactorioConfig.interfaceScale(update("")))
+        assertEquals(100, FactorioConfig.interfaceScale("[interface]\nui-scale-mode=manual-display-points\n; custom-proportional-ui-scale=1\n"))
+        assertEquals(135, FactorioConfig.interfaceScale("[interface]\ncustom-proportional-ui-scale=1.350000\nui-scale-mode=manual-display-points\n"))
+        assertNull(FactorioConfig.interfaceScale("[interface]\nui-scale-mode=auto\n"))
     }
 
     @Test fun `no effects choice leaves the effect settings alone`() {

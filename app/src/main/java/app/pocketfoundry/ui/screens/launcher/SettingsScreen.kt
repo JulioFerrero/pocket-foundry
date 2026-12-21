@@ -11,6 +11,7 @@ import app.pocketfoundry.core.controller.gamepads
 import app.pocketfoundry.core.drivers.Drivers
 import app.pocketfoundry.core.drivers.Gpu
 import app.pocketfoundry.core.drivers.GraphicsDefaults
+import app.pocketfoundry.core.game.FactorioConfig
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.Reports
@@ -38,6 +39,7 @@ import app.pocketfoundry.ui.kit.Frame
 import app.pocketfoundry.ui.kit.MATCH
 import app.pocketfoundry.ui.kit.SMALL_HEIGHT
 import app.pocketfoundry.ui.kit.FrameTabs
+import app.pocketfoundry.ui.kit.Slider
 import app.pocketfoundry.ui.kit.WRAP
 import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
@@ -96,6 +98,11 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private var idle = true
     private val border = Dropdown(launcher, BORDERS.map { it.second }) {
         settings.border = BORDERS[it].first
+    }
+    private val interfaceScaleLabel = label(launcher, "", 15f)
+    private val interfaceScale = Slider(launcher, FactorioConfig.INTERFACE_SCALES, step = 5, INTERFACE_SIZE) {
+        settings.nextInterfaceScale = it
+        showInterfaceScale()
     }
     private val overlayLabel = label(launcher, "", 15f)
     private val overlayChange = button(launcher, "Change", size = 15f) { OverlayDialog(launcher, ::showOverlay).show() }
@@ -182,6 +189,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting("Driver", driver, CONTROL_WIDTH, SMALL_HEIGHT))
 
     private fun interfacePage() = page(
+        setting(interfaceScaleLabel, interfaceScale, SLIDER_WIDTH, SMALL_HEIGHT),
         dropdownSetting("Border", border),
         setting(overlayLabel, FrameLayout(launcher).apply { add(overlayChange, WRAP, 40, Gravity.END) }),
         checkSetting("Pause in background", settings.pauseInBackground) { settings.pauseInBackground = it })
@@ -248,6 +256,14 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         overlayLabel.text = withNote("Overlay", what, Factorio.FAINT)
     }
 
+    private fun showInterfaceScale() {
+        val scale = FactorioConfig.interfaceScale(launcher, paths)
+        interfaceScale.value = scale ?: AUTOMATIC_SCALE
+        val size = scale?.let { "$it%" } ?: "Automatic"
+        val waits = Session.inGame && settings.nextInterfaceScale > 0
+        interfaceScaleLabel.text = withNote(INTERFACE_SIZE, if (waits) "$size, when Factorio next starts" else size, Factorio.FAINT)
+    }
+
     private fun showFastStart() {
         val size = paths.atlasCache.length()
         fastStart.text = if (size > 0) withNote(FAST_START, "${size / 1_000_000} MB", Factorio.FAINT) else FAST_START
@@ -306,6 +322,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         trackpadSpeed.selected = Settings.TRACKPAD_SPEEDS.indexOf(settings.trackpadSpeed).coerceAtLeast(0)
         trackpadSpeedRow.shown = settings.touch != Touch.DIRECT
         longPress.selected = Settings.LONG_PRESSES.indexOf(settings.longPress).coerceAtLeast(0)
+        showInterfaceScale()
         showOverlay()
         showFastStart()
         note.shown = Session.inGame
@@ -329,6 +346,9 @@ class SettingsScreen(private val launcher: LauncherActivity) {
 
     private companion object {
         const val CONTROL_WIDTH = 170
+        const val SLIDER_WIDTH = 260
+        const val INTERFACE_SIZE = "Factorio's interface size"
+        const val AUTOMATIC_SCALE = 100
         const val FULL = 0
         const val LIGHT = 1
         const val SHARP = 0
