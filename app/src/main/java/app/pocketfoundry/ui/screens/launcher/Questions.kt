@@ -43,7 +43,6 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
         if (GameImport.installedVersion(launcher) != null && settings.driverDownloads == Consent.ASK) askDriverDownloads()
         else if (unsent != null) offerUnsentGame(unsent)
         else if (settings.played && settings.shareResults == Consent.ASK) askShareResults()
-        else if (settings.shareResults == Consent.ON && settings.shareMore == Consent.ASK) askShareMore()
         else offerOldSaves()
     }
 
@@ -63,7 +62,6 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
     private fun askShareResults() {
         val share = button(launcher, "Share", Tone.GREEN) {
             settings.shareResults = Consent.ON
-            settings.shareMore = Consent.ON
             host.close()
         }
         host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareResults = Consent.OFF }) {
@@ -74,20 +72,6 @@ class FirstRunQuestions(private val launcher: LauncherActivity) {
                 "names, nothing that names you. " +
                 "It helps pick the right driver for every phone, and a phone that plays goes on pocketfoundry.dev's " +
                 "list.", link(launcher, "Privacy", Reports.PRIVACY))
-        }
-    }
-
-    private fun askShareMore() {
-        val share = button(launcher, "Share", Tone.GREEN) {
-            settings.shareMore = Consent.ON
-            host.close()
-        }
-        host.show("Help Pocket Foundry", 480, "No thanks", share, onBack = { settings.shareMore = Consent.OFF }) {
-            message("Share a bit more?", "You already share how your games run. With your yes, each game would also say " +
-                "how the FPS went over time, battery and heat, how long loading took, the map's size, how many " +
-                "mods, your phone's memory and screen, where the app and Factorio came from, the language, and the time " +
-                "of day. No saves, no mod names, nothing that names you. A no changes nothing.",
-                link(launcher, "Privacy", Reports.PRIVACY))
         }
     }
 

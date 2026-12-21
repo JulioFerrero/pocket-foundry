@@ -83,10 +83,10 @@ object GameResults {
             putString(WHY, DriverChoice(driver, why.byPlayer, why.words).toJson().toString())
             putString(CONTROLS, Controls.of(input, settings.touch, InputUse.connected(context)).toJson().toString())
             putString(SETUP, setupNow(context).toJson().toString())
-            if (sharesMore(settings)) putString(MORE, GameExtras.atStart(context).toString())
+            if (settings.shareResults == Consent.ON) putString(MORE, GameExtras.atStart(context).toString())
         }
         sampler = FrameRateSampler(paths)
-        if (sharesMore(settings)) power = PowerSampler(context.applicationContext)
+        if (settings.shareResults == Consent.ON) power = PowerSampler(context.applicationContext)
     }
 
     @Synchronized
@@ -104,8 +104,6 @@ object GameResults {
 
     @Synchronized
     private fun powerSoFar(): JSONObject? = power?.toJson()
-
-    private fun sharesMore(settings: Settings) = settings.shareResults == Consent.ON && settings.shareMore == Consent.ON
 
     @Synchronized
     private fun rates(): List<Float> = sampler?.rates().orEmpty()
@@ -219,7 +217,8 @@ object GameResults {
             layout = controls.input?.let { SavedLayout.snapshot(context, it) },
             used = used,
             beta = Drivers.playingBeta(context, driverId) != null,
-            more = jsonOrNull(prefs.getString(MORE, null))?.takeIf { sharesMore(Settings(context)) }
+            more = jsonOrNull(prefs.getString(MORE, null))
+                ?.takeIf { Settings(context).shareResults == Consent.ON }
                 ?.let { GameExtras.atEnd(context, Paths(context), it, log, drawn, power) },
         )
     }

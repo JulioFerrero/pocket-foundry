@@ -26,8 +26,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
         set(value) = prefs.edit { putString(OVERLAY_STATS, value.joinToString(",") { it.id }) }
     /** pocket-foundry-drivers is outside the app, so outside F-Droid's checks. */
     var driverDownloads by prefs.choice("driverDownloads", Consent.ASK)
-    var shareResults by prefs.choice("shareResults", Consent.ASK)
-    var shareMore by prefs.choice("shareMore", Consent.ASK)
+    var shareResults by prefs.choice("shareGames", Consent.ASK)
     var factorioFrom by prefs.string("factorioFrom", "")
     var played by prefs.bool("played", false)
     var oldSavesBrought by prefs.bool("oldSavesBrought", false)
