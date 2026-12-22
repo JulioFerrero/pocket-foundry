@@ -72,7 +72,7 @@ data class CheckRecord(
                 .takeIf { textures == TextureWay.LAYER_VULKAN_13 },
             "fast start off: the atlases come back wrong".takeIf { drew && !cache },
             swReadback?.let { "frames read back through ${if (it == "1") "cached" else "uncached"} memory" },
-            "the CPU compresses: copied blocks read wrong".takeIf { passed && gpuCompression == false },
+            "the CPU compresses the game's textures".takeIf { passed && gpuCompression == false },
             tiler?.let {
                 "a frame of icon uploads keeps the GPU with incremental rendering ${if (it == "0") "off" else "on"}"
             },

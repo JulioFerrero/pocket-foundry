@@ -281,7 +281,7 @@ class DriverCheckTest {
     @Test fun `atlases that come back wrong turn fast start off, and wrong copies the GPU compressor`() {
         val saved = saved(*plays, "textures" to "layer", "cache" to false, "gpuCompression" to false)
         assertEquals("textures through the compat layer · fast start off: the atlases come back wrong · " +
-                         "the CPU compresses: copied blocks read wrong", saved.summary)
+                         "the CPU compresses the game's textures", saved.summary)
         assertEquals("Passed · fast start off", saved.brief)
     }
 
