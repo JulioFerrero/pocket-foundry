@@ -8,9 +8,9 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.view.Display
-import app.pocketfoundry.core.system.KernelFiles
 import app.pocketfoundry.core.system.MIB
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.Phone
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.jsonOrNull
 import app.pocketfoundry.core.system.objects
@@ -27,6 +27,7 @@ internal object GameExtras {
     private const val HOURS_PER_PART = 3
     private const val TIMELINE_POINTS = 60
     private const val TABLET_DP = 600
+    private const val MM_PER_INCH = 25.4f
 
     fun atStart(context: Context): JSONObject {
         val settings = Settings(context)
@@ -100,12 +101,21 @@ internal object GameExtras {
     private fun phone(context: Context): JSONObject {
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val mode = display?.mode
+        val metrics = context.resources.displayMetrics
         return JSONObject()
-            .put("ramGb", KernelFiles.meminfo()["MemTotal"]?.let { (it / MIB.toDouble()).roundToInt() } ?: JSONObject.NULL)
+            .put("ramGb", Phone.of(context).ramGb)
             .put("chip", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "")
             .put("screen", mode?.let { "${maxOf(it.physicalWidth, it.physicalHeight)}x${minOf(it.physicalWidth, it.physicalHeight)}" }.orEmpty())
+            .put("screenMm", mode?.let { screenMm(it.physicalWidth, it.physicalHeight, metrics.xdpi, metrics.ydpi) } ?: JSONObject.NULL)
             .put("hz", display?.supportedModes?.maxOfOrNull { it.refreshRate }?.roundToInt() ?: JSONObject.NULL)
             .put("tablet", context.resources.configuration.smallestScreenWidthDp >= TABLET_DP)
+    }
+
+    internal fun screenMm(width: Int, height: Int, xdpi: Float, ydpi: Float): String? {
+        if (xdpi <= 0 || ydpi <= 0) return null
+        val across = (width / xdpi * MM_PER_INCH).roundToInt()
+        val down = (height / ydpi * MM_PER_INCH).roundToInt()
+        return "${maxOf(across, down)}x${minOf(across, down)}"
     }
 
     private fun installer(context: Context): String = runCatching {

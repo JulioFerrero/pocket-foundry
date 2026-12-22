@@ -47,6 +47,12 @@ class GameExtrasTest {
         assertEquals(0, GameExtras.mods("", { false }).getInt("added"))
     }
 
+    @Test fun `the screen's size is in millimetres, the long side first, and absent when the phone doesn't say`() {
+        assertEquals("158x72", GameExtras.screenMm(3168, 1440, 510f, 510f))
+        assertEquals("158x72", GameExtras.screenMm(1440, 3168, 510f, 510f))
+        assertNull(GameExtras.screenMm(3168, 1440, 0f, 0f))
+    }
+
     @Test fun `the time is a weekday and a three-hour part of the day`() {
         val late = GameExtras.whenPlayed(LocalDateTime.of(2026, 12, 21, 23, 59))
         assertEquals(1, late.getInt("weekday"))
