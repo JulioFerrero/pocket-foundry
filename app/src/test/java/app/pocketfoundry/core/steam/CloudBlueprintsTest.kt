@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.time.Instant
+import java.time.ZoneOffset
 
 class CloudBlueprintsTest {
     private fun bp(name: String = "blueprint-storage-2.dat", path: String = "$name.zstd", sha: String = "aa") =
@@ -54,6 +56,13 @@ class CloudBlueprintsTest {
         assertEquals(Step.GET, CloudBlueprints.step("z2", null, "z1", "d1"))
     }
 
+    @Test fun `a library started empty because a newer Factorio saved the last one doesn't replace it unasked`() {
+        assertEquals(Step.BOTH_CHANGED, CloudBlueprints.step("z1", "d2", "z1", "d1", setAside = "d1"))
+        assertEquals(Step.PUT, CloudBlueprints.step("z1", "d3", "z1", "d2", setAside = "d1"))
+        assertEquals(Step.SAME, CloudBlueprints.step("z1", "d1", "z1", "d1", setAside = "d1"))
+        assertEquals(Step.GET, CloudBlueprints.step("z2", "d1", "z1", "d1", setAside = "d1"))
+    }
+
     @Test fun `localFile returns blueprint-storage-2_dat only when present`() {
         val dir = Files.createTempDirectory("bp").toFile()
         try {
@@ -62,6 +71,24 @@ class CloudBlueprintsTest {
             assertNull(CloudBlueprints.localFile(dir))
             val modern = File(dir, "blueprint-storage-2.dat").apply { writeBytes(byteArrayOf(1, 2, 3)) }
             assertEquals(modern, CloudBlueprints.localFile(dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `the library that wasn't picked is kept whole, under whose it was and when it was saved`() {
+        val dir = Files.createTempDirectory("bp-keep").toFile()
+        try {
+            val saved = Instant.parse("2026-12-22T21:54:22Z").toEpochMilli()
+            assertEquals("steam-2026-12-22-215422.dat", CloudBlueprints.backup(dir, CloudBlueprints.STEAM, saved, ZoneOffset.UTC).name)
+            val library = File(dir, CloudBlueprints.FILE).apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(saved) }
+            CloudBlueprints.keep(dir, library)
+            library.writeBytes(byteArrayOf(9))
+            library.setLastModified(saved + 60_000)
+            CloudBlueprints.keep(dir, library)
+            val kept = File(dir, CloudBlueprints.BACKUPS).listFiles().orEmpty().sortedBy { it.lastModified() }
+            assertEquals(listOf(listOf<Byte>(1, 2, 3), listOf<Byte>(9)), kept.map { it.readBytes().toList() })
+            assertEquals(saved, kept.first().lastModified())
         } finally {
             dir.deleteRecursively()
         }

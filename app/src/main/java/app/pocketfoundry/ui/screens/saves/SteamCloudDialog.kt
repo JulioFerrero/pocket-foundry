@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.LauncherActivity
+import app.pocketfoundry.core.steam.CloudBlueprints
 import app.pocketfoundry.core.steam.CloudSaves
 import app.pocketfoundry.core.steam.CloudSync
 import app.pocketfoundry.core.steam.SteamConnection
@@ -37,6 +38,7 @@ import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.column
 import app.pocketfoundry.ui.kit.label
+import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.pad
 import app.pocketfoundry.ui.kit.row
 import app.pocketfoundry.ui.kit.shown
@@ -305,6 +307,10 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             }
         val ask = if (save.isBlueprint) "Which ${save.title.lowercase()} to keep?" else "Which ${save.title} to keep?"
         host.show(ask, 560, "Later", onDismiss = { mainHandler.post { onPicked(picked) } }) {
+            if (save.isBlueprint) {
+                message("The one you pick replaces the other.",
+                        "The other is kept in Files, in ${CloudBlueprints.BACKUPS}.")
+            }
             add(row(launcher) {
                 add(side("This phone", phone, phone >= save.time, CloudSync.Pick.PHONE), width = 0, height = BUTTON_HEIGHT, weight = 1f)
                 add(side("Steam", save.time, save.time > phone, CloudSync.Pick.STEAM), width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)

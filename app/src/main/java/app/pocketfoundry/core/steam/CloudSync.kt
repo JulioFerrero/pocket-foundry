@@ -124,7 +124,8 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             if (cloudBlueprint != null || file != null) {
                 val key = CloudSaves.key(CloudBlueprints.FILE)
                 val phoneSha = file?.let(::sha)
-                when (CloudBlueprints.step(cloudBlueprint?.sha, phoneSha, state.syncedCloud[key], state.synced[key])) {
+                val setAside = CloudBlueprints.setAside(gameData)?.let(::sha)
+                when (CloudBlueprints.step(cloudBlueprint?.sha, phoneSha, state.syncedCloud[key], state.synced[key], setAside)) {
                     Step.GET -> get += cloudBlueprint!! to File(gameData, CloudBlueprints.FILE)
                     Step.SAME -> if (cloudBlueprint != null && phoneSha != null) {
                         state.synced[key] = phoneSha
@@ -151,10 +152,20 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             }
         }
         state.save()
+        val keepSteams = ArrayList<CloudSave>()
+        val keepPhones = ArrayList<File>()
         for ((save, mine) in both) {
             when (picks[CloudSaves.key(save.name)] ?: Pick.LATER) {
-                Pick.STEAM -> get += save to mine.file
-                Pick.PHONE -> if (mine.isBlueprint) toPack += mine else put += mine
+                Pick.STEAM -> {
+                    get += save to mine.file
+                    if (mine.isBlueprint) keepPhones += mine.file
+                }
+                Pick.PHONE -> if (mine.isBlueprint) {
+                    toPack += mine
+                    keepSteams += save
+                } else {
+                    put += mine
+                }
                 Pick.LATER -> later += Conflict(save, mine.file)
             }
         }
@@ -169,9 +180,16 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     put += packed
                 }
             }
-            val bytes = put.sumOf { it.file.length() } + get.sumOf { it.first.size }
+            val bytes = put.sumOf { it.file.length() } + get.sumOf { it.first.size } + keepSteams.sumOf { it.size }
             if (limit != null && bytes > limit) throw TooHeavy(bytes)
 
+            if (gameData != null) {
+                for (file in keepPhones) CloudBlueprints.keep(gameData, file)
+                for (save in keepSteams) {
+                    val backup = CloudBlueprints.backup(gameData, CloudBlueprints.STEAM, save.time)
+                    bring(save, backup) { onProgress("Keeping Steam's ${save.title.lowercase()}", null) }
+                }
+            }
             val sent = upload(put, onProgress)
             val total = get.sumOf { it.first.size }.coerceAtLeast(1).toFloat()
             var done = 0L
@@ -299,6 +317,16 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
     }
 
     private fun download(save: CloudSave, target: File, onBytes: (Long) -> Unit) {
+        val localSha = bring(save, target, onBytes)
+        val key = CloudSaves.key(save.name)
+        state.synced[key] = localSha
+        if (save.isBlueprint) state.syncedCloud[key] = save.sha
+        state.hashes[key] = "${target.length()}:${target.lastModified()}:$localSha"
+        state.save()
+    }
+
+    /** Puts Steam's copy at [target], unpacked, and gives its SHA-1 there. */
+    private fun bring(save: CloudSave, target: File, onBytes: (Long) -> Unit): String {
         val info = FileDownloadInfo(call(service.clientFileDownload(CCloud_ClientFileDownload_Request.newBuilder()
             .setAppid(FACTORIO).setFilename(save.path).setRealm(ESteamRealm.SteamGlobal.code()).build())).body)
         if (info.encrypted) throw IOException("Steam keeps ${save.title} encrypted, which Pocket Foundry can't read")
@@ -338,11 +366,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             cancel.check()
             val where = if (save.isBlueprint) "Factorio's folder" else "the saves folder"
             if (!ready.renameTo(target)) throw IOException("Couldn't put ${save.title} in $where")
-            val key = CloudSaves.key(save.name)
-            state.synced[key] = localSha
-            if (save.isBlueprint) state.syncedCloud[key] = save.sha
-            state.hashes[key] = "${target.length()}:${target.lastModified()}:$localSha"
-            state.save()
+            return localSha
         } finally {
             part.delete()
             unpacked?.delete()

@@ -146,8 +146,13 @@ that Continue opens your newest save.
 | An orange ! | A save or your blueprints changed on both the phone and the PC, so you have to choose one. Or more than 20 MB is waiting and the phone is on mobile data. |
 | A red cross | It didn't sync. Tap it to see why. |
 
-It never deletes a save or blueprint library, and one that changed on both sides stays as it is until you choose. Autosaves have the same names
-on the phone and the PC, so if each made its own, neither is synced. To take a game with you, save it under its own name.
+It never deletes a save or blueprint library, and one that changed on both sides stays as it is until you choose.
+Blueprint libraries aren't merged, so the one you pick replaces the other. The other is kept in `blueprint-backups`, in
+the app's folder in Files. To go back to it, copy it over `blueprint-storage-2.dat` while Factorio is closed. An older Factorio
+can't open a library a newer one saved and starts an empty one, so keep the phone and the PC on the same version. If you
+add blueprints to that empty one, the app asks before it replaces the one on Steam. Autosaves
+have the same names on the phone and the PC, so if each made its own, neither is synced. To take a game with you, save it
+under its own name.
 
 ## Settings
 
