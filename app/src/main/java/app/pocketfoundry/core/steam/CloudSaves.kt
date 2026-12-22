@@ -2,10 +2,11 @@ package app.pocketfoundry.core.steam
 
 import app.pocketfoundry.core.saves.GameFilesProvider
 
-/** A save in Factorio's Steam Cloud. [path] is Steam's own name for the file. */
+/** A file in Factorio's Steam Cloud: a save or the global blueprint library. [path] is Steam's own name for it. */
 data class CloudSave(val name: String, val path: String, val sha: String, val time: Long, val size: Long) {
-    val title get() = name.removeSuffix(".zip")
+    val title get() = CloudBlueprints.titleOrNull(name) ?: name.removeSuffix(".zip")
     val autosave get() = name.startsWith("_autosave", ignoreCase = true)
+    val isBlueprint get() = CloudBlueprints.isBlueprint(name)
 }
 
 object CloudSaves {

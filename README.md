@@ -71,7 +71,7 @@ Foundry asks to share after your first game only once you say yes ([what they ho
 
 ## Licence
 
-GPL-3.0-only, as Termux:X11 is. Also bundled: glibc (LGPL-2.1), Mesa (MIT), SDL (zlib), liblzma (0BSD),
+GPL-3.0-only, as Termux:X11 is. Also bundled: glibc (LGPL-2.1), Mesa (MIT), SDL (zlib), liblzma (0BSD), libzstd (BSD-3-Clause),
 Titillium Web (OFL-1.1), Apache Commons Compress, AndroidX and OkHttp (Apache-2.0), and for Steam Cloud, JavaSteam (MIT)
 with Protocol Buffers (BSD-3-Clause). The phone's own drivers load through
 [libhybris](https://github.com/taowen/libhybris) (Apache-2.0), whose Vulkan libraries (GPL-3.0) include

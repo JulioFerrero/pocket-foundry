@@ -63,8 +63,19 @@ class SteamSyncTest {
         assertNull(movedWords(result()))
         assertEquals("Got a and b from Steam, sent c.", movedWords(result(listOf("a", "b"), listOf("c"))))
         assertEquals("Sent 4 saves to Steam.", movedWords(result(sent = listOf("a", "b", "c", "d"))))
+        assertEquals("Got Blueprints from Steam.", movedWords(result(got = listOf("Blueprints"))))
+        assertEquals("Sent 4 files to Steam.", movedWords(result(sent = listOf("a", "b", "c", "Blueprints"))))
         assertNull(autosaveWords(result(later = arrayOf("base"))))
         assertTrue(autosaveWords(result(later = arrayOf("_autosave2", "base")))!!.startsWith("_autosave2 is different"))
         assertTrue(autosaveWords(result(later = arrayOf("_autosave1", "_autosave2")))!!.startsWith("_autosave1 and _autosave2 are different"))
+    }
+
+    @Test fun `blueprint conflicts ask for blueprints instead of a save`() {
+        val bp = CloudSync.Conflict(CloudSave("blueprint-storage-2.dat", "blueprint-storage-2.dat.zstd", "aa", 1, 2), File("blueprint-storage-2.dat"))
+        val onlyBp = CloudSync.Result(emptyList(), emptyList(), listOf(bp))
+        assertTrue(SteamSync.ended(onlyBp) is Status.Choose)
+        assertEquals("Choose blueprints", cloudLook(Status.Choose(onlyBp)).words)
+        val mixed = CloudSync.Result(emptyList(), emptyList(), listOf(bp, clash("base")))
+        assertEquals("Choose for 2 files", cloudLook(Status.Choose(mixed)).words)
     }
 }

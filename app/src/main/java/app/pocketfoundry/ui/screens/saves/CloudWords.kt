@@ -17,8 +17,15 @@ internal fun cloudLook(status: Status): CloudLook = when (status) {
         1 -> ", except 1 autosave"
         else -> ", except $apart autosaves"
     })
-    is Status.Choose -> status.result.later.count { !it.save.autosave }.let {
-        CloudLook(CloudMark.NEEDS_YOU, if (it == 1) "Choose a save" else "Choose for $it saves")
+    is Status.Choose -> {
+        val choices = status.result.later.filter { !it.save.autosave }
+        val words = when {
+            choices.size == 1 && choices[0].save.isBlueprint -> "Choose blueprints"
+            choices.size == 1 -> "Choose a save"
+            choices.any { it.save.isBlueprint } -> "Choose for ${choices.size} files"
+            else -> "Choose for ${choices.size} saves"
+        }
+        CloudLook(CloudMark.NEEDS_YOU, words)
     }
     is Status.Heavy -> CloudLook(CloudMark.NEEDS_YOU, "Waiting for Wi-Fi")
     Status.SignInAgain -> CloudLook(CloudMark.WRONG, "Sign in again")
@@ -46,7 +53,7 @@ internal fun autosaveWords(result: CloudSync.Result): String? {
 
 private fun names(titles: List<String>) = when {
     titles.isEmpty() -> null
-    titles.size > 3 -> "${titles.size} saves"
+    titles.size > 3 -> "${titles.size} " + if (titles.any { it.startsWith("Blueprints") }) "files" else "saves"
     titles.size == 1 -> titles[0]
     else -> titles.dropLast(1).joinToString(", ") + " and " + titles.last()
 }

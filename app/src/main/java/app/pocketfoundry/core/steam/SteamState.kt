@@ -60,9 +60,11 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     var loginId = 0
         private set
     var lastSync = 0L
-    /** Each save's SHA-1 when the phone and Steam last held the same file. */
+    /** Each save's (or blueprint library's local .dat) SHA-1 when the phone and Steam last held the same file. */
     val synced = HashMap<String, String>()
-    /** SHA-1s of the phone's saves, by name, size and time: a save is tens of MB. */
+    /** Each blueprint library's cloud (.zstd) SHA-1 when the phone and Steam last held the same file. */
+    val syncedCloud = HashMap<String, String>()
+    /** SHA-1s of the phone's saves and blueprint files, by name, size and time: a save is tens of MB. */
     val hashes = HashMap<String, String>()
     private val guards = HashMap<String, String>()
 
@@ -80,6 +82,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
             loginId = json.optInt("loginId")
             lastSync = json.optLong("lastSync")
             load(synced, json.optJSONObject("synced"))
+            load(syncedCloud, json.optJSONObject("syncedCloud"))
             load(hashes, json.optJSONObject("hashes"))
         }
         if (loginId == 0) loginId = Random.nextInt(1, Int.MAX_VALUE)
@@ -106,6 +109,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
             .put("loginId", loginId)
             .put("lastSync", lastSync)
             .put("synced", JSONObject(synced as Map<*, *>))
+            .put("syncedCloud", JSONObject(syncedCloud as Map<*, *>))
             .put("hashes", JSONObject(hashes as Map<*, *>))
             .put("guards", JSONObject(guards.mapValues { vault.seal(it.value) }))
         account?.let { json.put("account", JSONObject().put("name", it.name).put("token", vault.seal(it.token))) }
@@ -119,6 +123,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
         account = null
         lastSync = 0
         synced.clear()
+        syncedCloud.clear()
         hashes.clear()
         guards.clear()
         save()

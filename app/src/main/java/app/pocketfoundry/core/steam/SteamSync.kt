@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import android.util.Log
+import app.pocketfoundry.core.game.GameImport
 import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Cancel
@@ -102,7 +103,9 @@ object SteamSync {
                 SteamConnection(now.cancel).also { now.connection = it }.use { steam ->
                     state.account = steam.logOn(account, state.loginId)
                     state.save()
-                    CloudSync(steam, state, Paths(app).saves, now.cancel).run(picks, limit) { text, done ->
+                    val paths = Paths(app)
+                    val version = GameImport.installedVersion(app)
+                    CloudSync(steam, state, paths.saves, now.cancel, paths.gameData, version).run(picks, limit) { text, done ->
                         val percent = done?.let { (it * 100).toInt() }
                         if (text to percent != told) {
                             told = text to percent
@@ -160,8 +163,12 @@ object SteamSync {
         else -> Status.Failed((error as? IOException)?.message ?: "The sync stopped on an error. See Logs.")
     }
 
-    private fun savesNow(context: Context) =
-        Saves.all(Paths(context)).map { "${it.name}:${it.length()}:${it.lastModified()}" }
+    private fun savesNow(context: Context): List<String> {
+        val paths = Paths(context)
+        val saves = Saves.all(paths).map { "${it.name}:${it.length()}:${it.lastModified()}" }
+        val blueprints = CloudBlueprints.localFiles(paths.gameData).map { "${it.name}:${it.length()}:${it.lastModified()}" }
+        return saves + blueprints
+    }
 
     private fun metered(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 

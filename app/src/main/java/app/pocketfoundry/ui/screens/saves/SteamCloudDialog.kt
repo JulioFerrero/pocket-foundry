@@ -236,9 +236,13 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             is Status.Synced -> told(movedWords(status.result) ?: "Up to date.", autosaveWords(status.result) ?: SYNCS_ITSELF, syncNow)
             is Status.Choose -> {
                 val saves = conflicts(status.result)
-                told(if (saves.size == 1) "\"${saves[0].save.title}\" changed both here and on Steam."
-                     else "${saves.size} saves changed both here and on Steam.",
-                     "Both copies stay as they are until you choose.", choose)
+                val head = when {
+                    saves.size == 1 && saves[0].save.isBlueprint -> "${saves[0].save.title} changed both here and on Steam."
+                    saves.size == 1 -> "\"${saves[0].save.title}\" changed both here and on Steam."
+                    saves.any { it.save.isBlueprint } -> "${saves.size} files changed both here and on Steam."
+                    else -> "${saves.size} saves changed both here and on Steam."
+                }
+                told(head, "Both copies stay as they are until you choose.", choose)
             }
             is Status.Heavy -> told("${status.bytes / 1_000_000} MB is waiting for Wi-Fi.",
                                     "On mobile data, it only syncs up to 20 MB by itself.", syncAnyway)
@@ -299,7 +303,8 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                 picked = pick
                 host.close()
             }
-        host.show("Which ${save.title} to keep?", 560, "Later", onDismiss = { mainHandler.post { onPicked(picked) } }) {
+        val ask = if (save.isBlueprint) "Which ${save.title.lowercase()} to keep?" else "Which ${save.title} to keep?"
+        host.show(ask, 560, "Later", onDismiss = { mainHandler.post { onPicked(picked) } }) {
             add(row(launcher) {
                 add(side("This phone", phone, phone >= save.time, CloudSync.Pick.PHONE), width = 0, height = BUTTON_HEIGHT, weight = 1f)
                 add(side("Steam", save.time, save.time > phone, CloudSync.Pick.STEAM), width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)
