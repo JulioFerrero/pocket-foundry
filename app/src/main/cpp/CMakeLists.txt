@@ -20,7 +20,9 @@ if(NOT xz_POPULATED)
 endif()
 
 # libzstd (BSD-3-Clause) to pack and unpack blueprint-storage-2.dat.zstd for Steam Cloud.
-set(ZSTD_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/zstd")
+if(NOT DEFINED ZSTD_SOURCE_DIR)
+    message(FATAL_ERROR "Pass -DZSTD_SOURCE_DIR=/path/to/third_party/zstd")
+endif()
 set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)

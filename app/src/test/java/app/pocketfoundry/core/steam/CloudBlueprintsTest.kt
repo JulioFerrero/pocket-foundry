@@ -10,19 +10,18 @@ import java.io.File
 import java.nio.file.Files
 
 class CloudBlueprintsTest {
-    private fun bp(name: String, path: String = "$name.zstd", sha: String = "aa") =
+    private fun bp(name: String = "blueprint-storage-2.dat", path: String = "$name.zstd", sha: String = "aa") =
         CloudSave(name, path, sha, time = 1, size = 2)
 
-    @Test fun `blueprint library names come from Steam remote storage paths`() {
+    @Test fun `blueprint library name comes from Steam remote storage path`() {
         assertEquals("blueprint-storage-2.dat", CloudBlueprints.localName("blueprint-storage-2.dat.zstd"))
         assertEquals("blueprint-storage-2.dat", CloudBlueprints.localName("BLUEPRINT-STORAGE-2.DAT.ZSTD"))
         assertEquals("blueprint-storage-2.dat", CloudBlueprints.localName("remote/blueprint-storage-2.dat.zstd"))
         assertEquals("blueprint-storage-2.dat", CloudBlueprints.localName("%GameInstall%remote\\blueprint-storage-2.dat.zstd"))
-        assertEquals("blueprint-storage.dat", CloudBlueprints.localName("blueprint-storage.dat.zstd"))
-        assertEquals("blueprint-storage.dat", CloudBlueprints.localName("remote/blueprint-storage.dat.zstd"))
     }
 
-    @Test fun `other cloud files and backups are ignored`() {
+    @Test fun `other cloud files, legacy 1_1 storage, and backups are ignored`() {
+        assertNull(CloudBlueprints.localName("blueprint-storage.dat.zstd"))
         assertNull(CloudBlueprints.localName("blueprint-storage-2.dat"))
         assertNull(CloudBlueprints.localName("blueprint-storage-backup.dat.zstd"))
         assertNull(CloudBlueprints.localName("old/blueprint-storage-2.dat.zstd"))
@@ -30,25 +29,14 @@ class CloudBlueprintsTest {
         assertNull(CloudBlueprints.localName("%WinAppDataRoaming%Factorio/saves/base.zip"))
     }
 
-    @Test fun `titles and flags match blueprint storage files`() {
+    @Test fun `titles and flags match blueprint storage file`() {
         assertTrue(CloudBlueprints.isBlueprint("blueprint-storage-2.dat"))
-        assertTrue(CloudBlueprints.isBlueprint("BLUEPRINT-STORAGE.DAT"))
+        assertTrue(CloudBlueprints.isBlueprint("BLUEPRINT-STORAGE-2.DAT"))
+        assertFalse(CloudBlueprints.isBlueprint("blueprint-storage.dat"))
         assertFalse(CloudBlueprints.isBlueprint("base.zip"))
-        assertEquals("Blueprints", bp("blueprint-storage-2.dat").title)
-        assertEquals("Blueprints (1.1)", bp("blueprint-storage.dat").title)
-        assertTrue(bp("blueprint-storage-2.dat").isBlueprint)
-        assertFalse(bp("blueprint-storage-2.dat").autosave)
-    }
-
-    @Test fun `Factorio 2 prefers blueprint-storage-2 and falls back to 1_1 only when missing`() {
-        val modern = bp("blueprint-storage-2.dat")
-        val legacy = bp("blueprint-storage.dat")
-        assertEquals(listOf("blueprint-storage-2.dat"), CloudBlueprints.active("2.0.28", listOf(modern, legacy)) { false })
-        assertEquals(listOf("blueprint-storage-2.dat"), CloudBlueprints.active("2.1.0", listOf(legacy)) { it == "blueprint-storage-2.dat" })
-        assertEquals(listOf("blueprint-storage.dat"), CloudBlueprints.active("2.0.28", listOf(legacy)) { false })
-        assertEquals(emptyList<String>(), CloudBlueprints.active("2.0.28", emptyList()) { false })
-        assertEquals(listOf("blueprint-storage.dat"), CloudBlueprints.active("1.1.110", listOf(modern, legacy)) { true })
-        assertEquals(listOf("blueprint-storage-2.dat"), CloudBlueprints.active(null, listOf(modern)) { false })
+        assertEquals("Blueprints", bp().title)
+        assertTrue(bp().isBlueprint)
+        assertFalse(bp().autosave)
     }
 
     @Test fun `step compares cloud zstd sha and local dat sha independently`() {
@@ -66,13 +54,14 @@ class CloudBlueprintsTest {
         assertEquals(Step.GET, CloudBlueprints.step("z2", null, "z1", "d1"))
     }
 
-    @Test fun `localFiles lists only existing blueprint storage files`() {
+    @Test fun `localFile returns blueprint-storage-2_dat only when present`() {
         val dir = Files.createTempDirectory("bp").toFile()
         try {
-            assertEquals(emptyList<File>(), CloudBlueprints.localFiles(dir))
+            assertNull(CloudBlueprints.localFile(dir))
+            File(dir, "blueprint-storage.dat").writeBytes(byteArrayOf(4))
+            assertNull(CloudBlueprints.localFile(dir))
             val modern = File(dir, "blueprint-storage-2.dat").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-            File(dir, "other.dat").writeBytes(byteArrayOf(4))
-            assertEquals(listOf(modern), CloudBlueprints.localFiles(dir))
+            assertEquals(modern, CloudBlueprints.localFile(dir))
         } finally {
             dir.deleteRecursively()
         }

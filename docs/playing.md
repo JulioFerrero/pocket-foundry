@@ -135,8 +135,7 @@ still works as the mouse too.
 ## Steam Cloud
 
 The Steam Cloud button is at the top right of the home screen. Sign in to your Steam account and your saves and global
-blueprint library (`blueprint-storage-2.dat`, or `blueprint-storage.dat` on Factorio 1.1) stay the same on the phone and
-the PC. It syncs when you open the app, after each game, when a save or blueprint library changes and when the phone
+blueprint library (`blueprint-storage-2.dat`) stay the same on the phone and the PC. It syncs when you open the app, after each game, when a save or blueprint library changes and when the phone
 gets back online, but never while Factorio is running. If you start a game during a sync, it waits up to 15 seconds so
 that Continue opens your newest save.
 
