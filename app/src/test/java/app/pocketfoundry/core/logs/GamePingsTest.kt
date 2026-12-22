@@ -45,6 +45,17 @@ class GamePingsTest {
         assertTrue(late.getBoolean("late"))
     }
 
+    @Test fun `time in the background isn't time played`() {
+        val clock = PlayClock(1_000)
+        assertEquals(60_000, clock.played(61_000))
+        clock.pause(61_000)
+        clock.pause(90_000)
+        assertEquals(60_000, clock.played(9_000_000))
+        clock.resume(9_000_000)
+        clock.resume(9_010_000)
+        assertEquals(90_000, clock.played(9_030_000))
+    }
+
     @Test fun `minutes to a tenth`() {
         assertEquals(0.0, GamePings.minutes(0), 0.0)
         assertEquals(5.0, GamePings.minutes(300_000), 0.0)

@@ -15,6 +15,7 @@ import app.pocketfoundry.core.drivers.GraphicsDefaults
 import app.pocketfoundry.core.drivers.Recommender
 import app.pocketfoundry.core.drivers.Route
 import app.pocketfoundry.core.game.GameLogWatch.Stop
+import app.pocketfoundry.core.logs.GamePings
 import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.MemoryWatch
 import app.pocketfoundry.core.logs.ScreenLog
@@ -191,6 +192,7 @@ object Session {
             val game = playing ?: return
             if (state != State.RUNNING) return
             game.program.signal(OsConstants.SIGSTOP)
+            GamePings.pause()
             ScreenLog.add("game paused: the app is in the background")
             setState(State.PAUSED)
         }
@@ -201,6 +203,7 @@ object Session {
             val game = playing ?: return
             if (state != State.PAUSED) return
             game.program.signal(OsConstants.SIGCONT)
+            GamePings.resume()
             ScreenLog.add("game resumed")
             setState(State.RUNNING)
         }

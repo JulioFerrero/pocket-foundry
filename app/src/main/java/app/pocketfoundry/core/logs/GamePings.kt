@@ -20,7 +20,7 @@ object GamePings {
     private const val EVERY_MS = 5 * 60_000L
     private const val GAME = "pingGame"
 
-    private class Running(val ping: JSONObject, val startedAt: Long, val sender: Thread)
+    private class Running(val ping: JSONObject, val clock: PlayClock, var sender: Thread?)
 
     private var running: Running? = null
 
@@ -33,18 +33,38 @@ object GamePings {
         Settings.prefs(app).edit(commit = true) { putString(GAME, game) }
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
         val ping = ping(install, game, Phone.name ?: Build.MODEL, Gpu.name, driver, version)
-        val startedAt = SystemClock.elapsedRealtime()
-        val sender = thread(name = "pocketfoundry-pings", isDaemon = true) {
-            try {
-                while (true) {
-                    send(with(ping, minutes(SystemClock.elapsedRealtime() - startedAt), null, late = false))
-                    Thread.sleep(EVERY_MS)
-                }
-            } catch (_: InterruptedException) {
-            }
-        }
-        running = Running(ping, startedAt, sender)
+        val clock = PlayClock(SystemClock.elapsedRealtime())
+        running = Running(ping, clock, sender(ping, clock))
     }
+
+    @Synchronized
+    fun pause() {
+        val run = running ?: return
+        run.sender?.interrupt()
+        run.sender = null
+        run.clock.pause(SystemClock.elapsedRealtime())
+        val ping = with(run.ping, played(run.clock), null, late = false).put("paused", true)
+        thread(name = "pocketfoundry-pings-pause", isDaemon = true) { send(ping) }
+    }
+
+    @Synchronized
+    fun resume() {
+        val run = running ?: return
+        run.clock.resume(SystemClock.elapsedRealtime())
+        run.sender = sender(run.ping, run.clock)
+    }
+
+    private fun sender(ping: JSONObject, clock: PlayClock) = thread(name = "pocketfoundry-pings", isDaemon = true) {
+        try {
+            while (synchronized(this) { running?.sender } === Thread.currentThread()) {
+                send(with(ping, played(clock), null, late = false))
+                Thread.sleep(EVERY_MS)
+            }
+        } catch (_: InterruptedException) {
+        }
+    }
+
+    private fun played(clock: PlayClock) = minutes(clock.played(SystemClock.elapsedRealtime()))
 
     /** Also when the app opens again after Android killed it in a game, [install] asked only then. */
     fun end(context: Context, outcome: String, install: () -> String) {
@@ -55,8 +75,7 @@ object GamePings {
         val run = synchronized(this) { running.also { running = null } }?.takeIf { it.ping.optString("game") == game }
         run?.sender?.interrupt()
         if (Settings(app).shareResults != Consent.ON) return
-        val ping = if (run != null) with(run.ping, minutes(SystemClock.elapsedRealtime() - run.startedAt), outcome,
-                                         late = false)
+        val ping = if (run != null) with(run.ping, played(run.clock), outcome, late = false)
                    else with(JSONObject().put("install", install()).put("game", game), null, outcome, late = true)
         thread(name = "pocketfoundry-pings-end", isDaemon = true) { send(ping) }
     }
@@ -79,4 +98,26 @@ object GamePings {
         runCatching { Http.post(URL, ping.toString().toByteArray(), "application/json", timeoutMs = 10_000) }
             .onFailure { Log.w(TAG, "Ping not sent", it) }
     }
+}
+
+internal class PlayClock(private var since: Long) {
+    private var before = 0L
+    private var paused = false
+
+    @Synchronized
+    fun pause(now: Long) {
+        if (paused) return
+        before += now - since
+        paused = true
+    }
+
+    @Synchronized
+    fun resume(now: Long) {
+        if (!paused) return
+        since = now
+        paused = false
+    }
+
+    @Synchronized
+    fun played(now: Long) = if (paused) before else before + now - since
 }
