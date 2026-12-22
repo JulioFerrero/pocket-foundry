@@ -38,6 +38,10 @@ Builds are signed with Pocket Foundry's key when `../pocketfoundry-keys/keystore
 `$POCKETFOUNDRY_SIGNING` points at one; relative paths start at the repo root), otherwise with the usual debug
 key. `tools/release.sh check` checks a release APK's signature against the certificate in `tools/props.sh`.
 
+The runtime also needs the Android NDK the app is built with. Its shader compiler turns the texture converter's
+source into what the GPU runs ([runtime/hybris/shaders.sh](../runtime/hybris/shaders.sh)), so a patch to it only has
+the source.
+
 ## Releasing
 
 Changes go to `dev` first. There, `tools/release.sh 0.8.17-beta.1` bumps the version and pushes a tag; GitHub

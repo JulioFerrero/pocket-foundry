@@ -14,6 +14,7 @@ cp -R "$MESA/include/vulkan" "$MESA/include/vk_video" "$SRC/headers/include/"
 cp "$MESA/src/vulkan/registry/vk.xml" "$SRC/headers/src/vulkan/registry/"
 cd "$SRC"
 apply_patches "$RUNTIME/hybris/patches"
+cp "$OUT/shaders/bc_decode.inc" hybris/vulkan/compat/shaders/
 # The compat layer refuses any feature structure Zink chains to vkCreateDevice that it has no size for, and newer phone
 # drivers support structures it doesn't list (maintenance9 on Android 17's Mali).
 # The registry files core structures under VK_BASE/COMPUTE/GRAPHICS_VERSION_1_x, which the headers call VK_VERSION_1_x;
