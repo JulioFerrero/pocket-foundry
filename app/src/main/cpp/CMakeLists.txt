@@ -19,6 +19,19 @@ if(NOT xz_POPULATED)
     add_subdirectory(${xz_SOURCE_DIR} ${xz_BINARY_DIR} EXCLUDE_FROM_ALL)
 endif()
 
-add_library(pocketfoundry SHARED xz_jni.c busy_cores.c)
-target_include_directories(pocketfoundry PRIVATE ${xz_SOURCE_DIR}/src/liblzma/api)
-target_link_libraries(pocketfoundry PRIVATE liblzma)
+# libzstd (BSD-3-Clause) to pack and unpack blueprint-storage-2.dat.zstd for Steam Cloud.
+set(ZSTD_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/zstd")
+set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_DICTBUILDER OFF CACHE BOOL "" FORCE)
+set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
+set(ZSTD_LEGACY_SUPPORT OFF CACHE BOOL "" FORCE)
+add_subdirectory(${ZSTD_SOURCE_DIR}/build/cmake ${CMAKE_CURRENT_BINARY_DIR}/zstd EXCLUDE_FROM_ALL)
+
+add_library(pocketfoundry SHARED xz_jni.c zstd_jni.c busy_cores.c)
+target_include_directories(pocketfoundry PRIVATE
+    ${xz_SOURCE_DIR}/src/liblzma/api
+    ${ZSTD_SOURCE_DIR}/lib)
+target_link_libraries(pocketfoundry PRIVATE liblzma libzstd_static)

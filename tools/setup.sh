@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 x11=third_party/termux-x11
 steam=third_party/javasteam
-git submodule update --init $x11 $steam
+zstd=third_party/zstd
+git submodule update --init $x11 $steam $zstd
 git -C $x11 submodule update --init --recursive --depth 1
 
 # Patches overlap: a changed set (after a pull) can't go on over the old one, so the old one, kept here, comes off

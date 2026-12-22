@@ -134,19 +134,20 @@ still works as the mouse too.
 
 ## Steam Cloud
 
-The Steam Cloud button is at the top right of the home screen. Sign in to your Steam account and your saves stay the same on
-the phone and the PC. It syncs when you open the app, after each game, when a save changes and when the phone gets back
-online, but never while Factorio is running. If you start a game during a sync, it waits up to 15 seconds so that Continue
-opens your newest save.
+The Steam Cloud button is at the top right of the home screen. Sign in to your Steam account and your saves and global
+blueprint library (`blueprint-storage-2.dat`, or `blueprint-storage.dat` on Factorio 1.1) stay the same on the phone and
+the PC. It syncs when you open the app, after each game, when a save or blueprint library changes and when the phone
+gets back online, but never while Factorio is running. If you start a game during a sync, it waits up to 15 seconds so
+that Continue opens your newest save.
 
 | The button shows | What it means |
 |---|---|
-| A green tick | Your saves are on both sides. |
+| A green tick | Your saves and blueprints are on both sides. |
 | A turning arrow | It's syncing. |
-| An orange ! | A save changed on both the phone and the PC, so you have to choose one. Or more than 20 MB is waiting and the phone is on mobile data. |
+| An orange ! | A save or your blueprints changed on both the phone and the PC, so you have to choose one. Or more than 20 MB is waiting and the phone is on mobile data. |
 | A red cross | It didn't sync. Tap it to see why. |
 
-It never deletes a save, and one that changed on both sides stays as it is until you choose. Autosaves have the same names
+It never deletes a save or blueprint library, and one that changed on both sides stays as it is until you choose. Autosaves have the same names
 on the phone and the PC, so if each made its own, neither is synced. To take a game with you, save it under its own name.
 
 ## Settings

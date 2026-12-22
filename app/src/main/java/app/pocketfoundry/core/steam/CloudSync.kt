@@ -6,6 +6,8 @@ import app.pocketfoundry.core.steam.CloudSaves.Step
 import app.pocketfoundry.core.steam.SteamConnection.Companion.await
 import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Http
+import app.pocketfoundry.core.system.NativeZstdCodec
+import app.pocketfoundry.core.system.ZstdCodec
 import com.google.protobuf.ByteString
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.enums.ESteamRealm
@@ -29,12 +31,14 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Paths
 import java.security.DigestInputStream
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
-/** Brings saves both ways between [saves] and Factorio's Steam Cloud. Nothing is ever deleted on either side. */
+/** Brings saves and global blueprints both ways between this phone and Factorio's Steam Cloud. Nothing is ever deleted on either side. */
 class CloudSync(private val steam: SteamConnection, private val state: SteamState, private val saves: File,
-                private val cancel: Cancel) {
+                private val cancel: Cancel, private val gameData: File? = null,
+                private val gameVersion: String? = null, private val zstd: ZstdCodec = NativeZstdCodec) {
     enum class Pick { PHONE, STEAM, LATER }
 
     class Conflict(val save: CloudSave, val file: File)
@@ -43,15 +47,19 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
 
     class TooHeavy(val bytes: Long) : IOException("$bytes bytes to move")
 
-    /** A phone save on its way up, under [path] in Steam Cloud. [name] keeps the cloud's spelling when it has one. */
-    private class Put(val file: File, val path: String, val name: String, val sha: String) {
-        val title get() = name.removeSuffix(".zip")
+    /**
+     * A file on its way up, under [path] in Steam Cloud. [name] keeps the cloud's spelling when it has one.
+     * For blueprints, [file] is the temporary `.zstd`, [sha] its SHA-1, and [localSha] the uncompressed `.dat` SHA-1.
+     */
+    private class Put(val file: File, val path: String, val name: String, val sha: String,
+                      val localSha: String = sha, val isBlueprint: Boolean = false) {
+        val title get() = CloudBlueprints.titleOrNull(name) ?: name.removeSuffix(".zip")
     }
 
     private val service = steam.unified.createService(Cloud::class.java)
 
     /**
-     * [picks] says, by [CloudSaves.key], which side wins for a save changed on both since the last sync; one it
+     * [picks] says, by [CloudSaves.key], which side wins for a file changed on both since the last sync; one it
      * doesn't name stays as it is on both. More than [limit] bytes to move throws [TooHeavy] before any moves.
      * [onProgress] has no fraction for a wait of no known length.
      */
@@ -60,17 +68,31 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         val list = AppFileChangeList(call(service.getAppFileChangelist(
             CCloud_GetAppFileChangelist_Request.newBuilder().setAppid(FACTORIO).setSyncedChangeNumber(0).build()
         )).body)
-        val cloud = list.files
+        val persisted = list.files
             .filter { it.persistState == ECloudStoragePersistState.k_ECloudStoragePersistStatePersisted }
-            .mapNotNull { file ->
+            .map { file ->
                 val prefix = list.pathPrefixes.getOrNull(file.pathPrefixIndex)?.takeIf { file.hasPathPrefixIndex }.orEmpty()
                 val path = Paths.get(prefix, file.filename).toString()
+                file to path
+            }
+        val cloud = persisted
+            .mapNotNull { (file, path) ->
                 CloudSaves.saveName(path)?.let {
                     CloudSave(it, path, CloudSaves.hex(file.shaFile), file.timestamp.time, file.rawFileSize.toUInt().toLong())
                 }
             }
             .groupBy { CloudSaves.key(it.name) }.values.map { same -> same.maxBy { it.time } }
+        val cloudBlueprints = persisted
+            .mapNotNull { (file, path) ->
+                CloudBlueprints.localName(path)?.let {
+                    CloudSave(it, path, CloudSaves.hex(file.shaFile), file.timestamp.time, file.rawFileSize.toUInt().toLong())
+                }
+            }
+            .groupBy { CloudSaves.key(it.name) }.values.map { same -> same.maxBy { it.time } }
+            .associateBy { CloudSaves.key(it.name) }
+
         saves.listFiles { file -> file.name.startsWith(PART) }?.forEach { it.delete() }
+        gameData?.listFiles { file -> file.name.startsWith(PART) || file.name.startsWith(BP_UPLOAD) }?.forEach { it.delete() }
         val phone = saves.listFiles().orEmpty().filter { it.isFile && CloudSaves.isSave(it.name) }
             .associateBy { CloudSaves.key(it.name) }
         // Where the PC keeps its saves, so a new one lands next to them.
@@ -78,6 +100,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
 
         val get = ArrayList<Pair<CloudSave, File>>()
         val put = ArrayList<Put>()
+        val toPack = ArrayList<Put>()
         val later = ArrayList<Conflict>()
         val both = ArrayList<Pair<CloudSave, Put>>()
         for (save in cloud.sortedByDescending { it.time }) {
@@ -97,26 +120,98 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             val sha = sha(file)
             if (CloudSaves.step(null, sha, state.synced[key]) == Step.PUT) put += Put(file, folder + file.name, file.name, sha)
         }
+        if (gameData != null) {
+            val active = CloudBlueprints.active(gameVersion, cloudBlueprints.values) { File(gameData, it).isFile }
+            for (name in active) {
+                val key = CloudSaves.key(name)
+                val cloudBp = cloudBlueprints[key]
+                val file = File(gameData, name).takeIf { it.isFile }
+                val phoneSha = file?.let(::sha)
+                when (CloudBlueprints.step(cloudBp?.sha, phoneSha, state.syncedCloud[key], state.synced[key])) {
+                    Step.GET -> get += cloudBp!! to File(gameData, name)
+                    Step.SAME -> if (cloudBp != null && phoneSha != null) {
+                        state.synced[key] = phoneSha
+                        state.syncedCloud[key] = cloudBp.sha
+                    }
+                    Step.PUT -> toPack += Put(
+                        file!!,
+                        cloudBp?.path ?: CloudBlueprints.cloudPath(name),
+                        name,
+                        phoneSha!!,
+                        localSha = phoneSha,
+                        isBlueprint = true,
+                    )
+                    Step.BOTH_CHANGED -> both += cloudBp!! to Put(
+                        file!!,
+                        cloudBp.path,
+                        name,
+                        phoneSha!!,
+                        localSha = phoneSha,
+                        isBlueprint = true,
+                    )
+                    Step.DELETED -> {}
+                }
+            }
+        }
         state.save()
         for ((save, mine) in both) {
             when (picks[CloudSaves.key(save.name)] ?: Pick.LATER) {
                 Pick.STEAM -> get += save to mine.file
-                Pick.PHONE -> put += mine
+                Pick.PHONE -> if (mine.isBlueprint) toPack += mine else put += mine
                 Pick.LATER -> later += Conflict(save, mine.file)
             }
         }
 
-        val bytes = put.sumOf { it.file.length() } + get.sumOf { it.first.size }
-        if (limit != null && bytes > limit) throw TooHeavy(bytes)
+        val tempUploads = ArrayList<File>()
+        try {
+            if (gameData != null) {
+                for (bp in toPack) {
+                    onProgress("Packing ${bp.title}", null)
+                    val packed = packBlueprint(bp, gameData)
+                    tempUploads += packed.file
+                    put += packed
+                }
+            }
+            val bytes = put.sumOf { it.file.length() } + get.sumOf { it.first.size }
+            if (limit != null && bytes > limit) throw TooHeavy(bytes)
 
-        val sent = upload(put, onProgress)
-        val total = get.sumOf { it.first.size }.coerceAtLeast(1).toFloat()
-        var done = 0L
-        for ((save, target) in get) {
-            download(save, target) { bytes -> onProgress("Downloading ${save.title}", (done + bytes) / total) }
-            done += save.size
+            val sent = upload(put, onProgress)
+            val total = get.sumOf { it.first.size }.coerceAtLeast(1).toFloat()
+            var done = 0L
+            for ((save, target) in get) {
+                download(save, target) { moved -> onProgress("Downloading ${save.title}", (done + moved) / total) }
+                done += save.size
+            }
+            return Result(get.map { it.first.title }, sent.map { it.title }, later)
+        } finally {
+            tempUploads.forEach { it.delete() }
         }
-        return Result(get.map { it.first.title }, sent.map { it.title }, later)
+    }
+
+    private fun packBlueprint(bp: Put, dir: File): Put {
+        dir.mkdirs()
+        val temp = File.createTempFile(BP_UPLOAD, ".zstd", dir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-1")
+            DigestOutputStream(temp.outputStream(), digest).use { out ->
+                zstd.compress(out, bp.file.length()).use { compressed ->
+                    bp.file.inputStream().use { input ->
+                        val buffer = ByteArray(1 shl 16)
+                        while (true) {
+                            cancel.check()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            compressed.write(buffer, 0, read)
+                        }
+                    }
+                }
+            }
+            temp.setLastModified(bp.file.lastModified())
+            return Put(temp, bp.path, bp.name, CloudSaves.hex(digest.digest()), localSha = bp.localSha, isBlueprint = true)
+        } catch (e: Throwable) {
+            temp.delete()
+            throw e
+        }
     }
 
     /** One batch for all of [puts]: Steam's own client closes every batch it opens, failed or not. */
@@ -132,7 +227,9 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             for (put in puts) {
                 send(put, batch) { bytes -> onProgress("Uploading ${put.title}", (done + bytes) / total) }
                 done += put.file.length()
-                state.synced[CloudSaves.key(put.name)] = put.sha
+                val key = CloudSaves.key(put.name)
+                state.synced[key] = put.localSha
+                if (put.isBlueprint) state.syncedCloud[key] = put.sha
                 state.save()
             }
             ok = true
@@ -175,7 +272,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     .setFilename(put.path).build())).body.fileCommitted
             }
             if (sent && committed.getOrNull() != true) {
-                throw IOException("Steam didn't keep ${put.file.name}", committed.exceptionOrNull())
+                throw IOException("Steam didn't keep ${put.name}", committed.exceptionOrNull())
             }
         }
     }
@@ -197,7 +294,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             while (left > 0) {
                 cancel.check()
                 val read = file.read(buffer, 0, minOf(buffer.size, left))
-                if (read < 0) throw IOException("The save got shorter while it was sent")
+                if (read < 0) throw IOException("The file got shorter while it was sent")
                 output.write(buffer, 0, read)
                 left -= read
             }
@@ -207,11 +304,12 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
     private fun download(save: CloudSave, target: File, onBytes: (Long) -> Unit) {
         val info = FileDownloadInfo(call(service.clientFileDownload(CCloud_ClientFileDownload_Request.newBuilder()
             .setAppid(FACTORIO).setFilename(save.path).setRealm(ESteamRealm.SteamGlobal.code()).build())).body)
-        if (info.encrypted) throw IOException("Steam keeps ${save.name} encrypted, which Pocket Foundry can't read")
-        if (info.urlHost.isEmpty()) throw IOException("Steam has no copy of ${save.name} to send")
+        if (info.encrypted) throw IOException("Steam keeps ${save.title} encrypted, which Pocket Foundry can't read")
+        if (info.urlHost.isEmpty()) throw IOException("Steam has no copy of ${save.title} to send")
         val url = (if (info.useHttps) "https://" else "http://") + info.urlHost + info.urlPath
-        saves.mkdirs()
-        val part = File.createTempFile(PART, null, saves)
+        val dir = target.parentFile!!.apply { mkdirs() }
+        val part = File.createTempFile(PART, null, dir)
+        var unpacked: File? = null
         try {
             val digest = MessageDigest.getInstance("SHA-1")
             Http.stream(url, 0, info.requestHeaders.associate { it.name to it.value }, cancel).first.use { body ->
@@ -232,17 +330,44 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     }
                 }
             }
-            if (CloudSaves.hex(digest.digest()) != save.sha) throw IOException("${save.name} came from Steam damaged")
-            part.setLastModified(save.time)
+            if (CloudSaves.hex(digest.digest()) != save.sha) throw IOException("${save.title} came from Steam damaged")
+            val (ready, localSha) = if (save.isBlueprint) {
+                val dat = File.createTempFile(PART, ".dat", dir).also { unpacked = it }
+                unpackBlueprint(part, dat, save.title)
+            } else {
+                part to save.sha
+            }
+            ready.setLastModified(save.time)
             cancel.check()
-            if (!part.renameTo(target)) throw IOException("Couldn't put ${save.name} in the saves folder")
+            val where = if (save.isBlueprint) "Factorio's folder" else "the saves folder"
+            if (!ready.renameTo(target)) throw IOException("Couldn't put ${save.title} in $where")
             val key = CloudSaves.key(save.name)
-            state.synced[key] = save.sha
-            state.hashes[key] = "${target.length()}:${target.lastModified()}:${save.sha}"
+            state.synced[key] = localSha
+            if (save.isBlueprint) state.syncedCloud[key] = save.sha
+            state.hashes[key] = "${target.length()}:${target.lastModified()}:$localSha"
             state.save()
         } finally {
             part.delete()
+            unpacked?.delete()
         }
+    }
+
+    private fun unpackBlueprint(packed: File, target: File, title: String): Pair<File, String> = try {
+        val digest = MessageDigest.getInstance("SHA-1")
+        zstd.decompress(packed.inputStream()).use { input ->
+            DigestOutputStream(target.outputStream(), digest).use { output ->
+                val buffer = ByteArray(1 shl 16)
+                while (true) {
+                    cancel.check()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        target to CloudSaves.hex(digest.digest())
+    } catch (e: IOException) {
+        throw IOException("Couldn't unpack $title from Steam Cloud: ${e.message}", e)
     }
 
     private fun <R : ServiceMethodResponse<*>> call(job: AsyncJobSingle<R>): R {
@@ -272,6 +397,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
     private companion object {
         const val TAG = "SteamCloud"
         const val PART = ".steam-download"
+        const val BP_UPLOAD = ".steam-upload"
         // Steam's EHTTPMethod. PUT is the one it asks for, and what anything else falls back to.
         const val HTTP_POST = 3
     }
