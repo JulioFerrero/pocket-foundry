@@ -1176,6 +1176,12 @@
           "source": "issue",
           "date": "2026-10-29",
           "link": "https://github.com/JulioFerrero/pocket-foundry/issues/21"
+        },
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "29, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
         }
       ]
     },
@@ -3325,6 +3331,265 @@
           "result": "24–55, High sprites",
           "source": "shared",
           "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO Pad 5 Pro",
+      "brand": "OPPO",
+      "gpu": "Adreno 840",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "REDMAGIC 10 Pro",
+      "brand": "nubia",
+      "gpu": "Adreno 830",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Motorola Edge 30 Fusion",
+      "brand": "Motorola",
+      "gpu": "Adreno 660",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "phone": "Retroid Pocket Duo Lite Plus",
+      "brand": "Retroid",
+      "gpu": "Adreno 722",
+      "reports": [
+        {
+          "driver": "Freedreno",
+          "result": "60, High sprites",
+          "source": "shared",
+          "date": "2026-12-20"
+        }
+      ]
+    },
+    {
+      "phone": "moto g60",
+      "brand": "Motorola",
+      "gpu": "Adreno 618",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "58, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy A52s 5G",
+      "brand": "Samsung",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "60, Low sprites; out of memory after 40 min",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab S7 FE",
+      "brand": "Samsung",
+      "gpu": "Adreno 642L",
+      "reports": [
+        {
+          "driver": "Turnip",
+          "result": "42 at 2560×1600, Medium sprites; out of memory after 20 min",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Xiaomi 12T",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-11-28"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "58–60 at 1600×720, Low sprites",
+          "source": "other",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "phone": "HONOR 600 Lite",
+      "brand": "Honor",
+      "gpu": "Mali-G610",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "60, Medium sprites; stopped after 8 min",
+          "source": "shared",
+          "date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "phone": "realme P4 Power 5G",
+      "brand": "realme",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "59–60, High sprites",
+          "source": "shared",
+          "date": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "phone": "Infinix GT 30",
+      "brand": "Infinix",
+      "gpu": "Mali-G615",
+      "reports": [
+        {
+          "driver": "PanVK-kbase 26.3.1",
+          "result": "59, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy S9+",
+      "brand": "Samsung",
+      "gpu": "Mali-G72",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Galaxy Tab S9 FE+",
+      "brand": "Samsung",
+      "gpu": "Mali-G68",
+      "reports": [
+        {
+          "driver": "Phone's Vulkan",
+          "result": "22 at 2560×1600, High sprites; stopped after 23 min",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "OPPO A6t",
+      "brand": "OPPO",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59–60, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-15"
+        },
+        {
+          "driver": "Phone's Vulkan",
+          "result": "30–31, Low sprites",
+          "source": "shared",
+          "date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "phone": "Lava Blaze 2 5G",
+      "brand": "Lava",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "59–60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "phone": "POCO M3 Pro 5G",
+      "brand": "Xiaomi",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "30, its 30 FPS setting",
+          "source": "shared",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Spark Go 2024",
+      "brand": "Tecno",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "34–60, Low sprites",
+          "source": "shared",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "phone": "Wacom MovinkPad 11",
+      "brand": "Wacom",
+      "gpu": "Mali-G57",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "52, Medium sprites",
+          "source": "shared",
+          "date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "phone": "Tecno Camon 19 Neo",
+      "brand": "Tecno",
+      "gpu": "Mali-G52",
+      "reports": [
+        {
+          "driver": "Phone's OpenGL ES",
+          "result": "56, Low sprites",
+          "source": "shared",
+          "date": "2026-12-10"
         }
       ]
     }
