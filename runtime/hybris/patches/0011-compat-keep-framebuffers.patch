@@ -1,0 +1,287 @@
+Phone's Vulkan drew 16-19 FPS on a moto g54 5G (PowerVR BXM-8-256, #112) with the GPU busy 28% of the time. The driver
+has no dynamic rendering, so the layer draws each rendering as a render pass, and it made a new framebuffer for each: 16
+a frame, about 1 ms each in vkCmdEndRenderPass. The layer now keeps up to 64 framebuffers for the next rendering into
+the same views, each as large as its views, so that a changing render area doesn't need another one. A framebuffer goes
+once one of its views is destroyed, or when it's the one used longest ago and room is needed, and only after the last
+command buffer that holds it is reset. Phones whose driver has dynamic rendering don't use this code.
+HYBRIS_KEEP_FRAMEBUFFERS=0 turns it off.
+
+Needs Mesa's 0007-zink-fake-timer-queries-on-powervr.patch: without it the same driver runs out of open files after
+about 2,500 frames, which at 60 FPS is 45 seconds.
+
+Upstream: yes.
+Drop: when libhybris has it.
+
+--- a/hybris/vulkan/compat/dynamic_rendering.c
++++ b/hybris/vulkan/compat/dynamic_rendering.c
+@@ -16,6 +16,7 @@
+ #define MAXC 8
+ #define MAP_BUCKETS 512
+ #define DYNAMIC_LOG(...) do { fprintf(stderr,"HYBRIS_DYNAMIC_RENDERING: "); fprintf(stderr,__VA_ARGS__); fputc('\n',stderr); } while (0)
++#define DYNAMIC_LOG_ONCE(...) do { static unsigned count; if (__atomic_fetch_add(&count,1,__ATOMIC_RELAXED)==0) DYNAMIC_LOG(__VA_ARGS__); } while (0)
+ /* What a render pass is made from (zeroed, then filled: compared and hashed as bytes). */
+ typedef struct att_key {
+     uint32_t format, samples, load, store, layout;
+@@ -39,15 +40,40 @@
+     VkImageView view;
+     VkFormat format;
+     VkSampleCountFlagBits samples;
++    uint32_t width, height; /* of its level; 0: not known */
++    uint32_t framebuffers; /* kept framebuffers that hold it */
+     struct view_rec *next;
+ } view_rec;
+ 
++/* A framebuffer kept for the next rendering into the same views. A driver can do most of a framebuffer's work
++ * at its first use, not when it's made: with a new one each time, a moto g54 5G (PowerVR BXM-8-256) spent about
++ * 1 ms in every vkCmdEndRenderPass, 16 times a frame. They are as large as their views, one for every render area.
++ * HYBRIS_KEEP_FRAMEBUFFERS=0 makes a new one each time. */
++typedef struct fb_key {
++    VkRenderPass rp;
++    uint32_t count, width, height, layers;
++    VkImageView views[2 * MAXC + 2];
++} fb_key;
++
++typedef struct fb_rec {
++    fb_key key;
++    VkFramebuffer fb;
++    struct hybris_dynamic_state *state;
++    uint32_t uses; /* command buffers that hold it */
++    int kept;
++    uint64_t last;
++} fb_rec;
++#define MAX_FRAMEBUFFERS 64
++
+ typedef struct hybris_dynamic_state {
+     VkDevice device;
+     pthread_mutex_t lock;
+     rp_rec *rps[MAP_BUCKETS];
+     view_rec *views[MAP_BUCKETS];
+-    uint32_t nrp;
++    fb_rec *fbs[MAX_FRAMEBUFFERS];
++    uint32_t nrp, nfb;
++    uint64_t fb_uses;
++    int keep_framebuffers;
+     PFN_vkCreateRenderPass2 create_rp2;
+     PFN_vkDestroyRenderPass destroy_rp;
+     PFN_vkCreateFramebuffer create_fb;
+@@ -82,6 +108,124 @@
+     return hb(h);
+ }
+ 
++/* ------------------------------------------------------------------ framebuffers */
++
++static view_rec *view_find(dr_state *s, VkImageView view)
++{
++    for (view_rec *v = s->views[hb((uint64_t)(uintptr_t)view)]; v; v = v->next)
++        if (v->view == view) return v;
++    return NULL;
++}
++
++static void destroy_framebuffer(fb_rec *f)
++{
++    f->state->destroy_fb(f->state->device, f->fb, NULL);
++    free(f);
++}
++
++/* Lock held. The last command buffer that holds it destroys it, or nobody does and it goes now. */
++static void forget_framebuffer(dr_state *s, uint32_t at)
++{
++    fb_rec *f = s->fbs[at];
++    for (uint32_t i = 0; i < f->key.count; i++) {
++        view_rec *held = view_find(s, f->key.views[i]);
++        if (held) held->framebuffers--;
++    }
++    s->fbs[at] = s->fbs[--s->nfb];
++    f->kept = 0;
++    if (!f->uses) destroy_framebuffer(f);
++}
++
++static void release_framebuffer(void *resource)
++{
++    fb_rec *f = resource;
++    dr_state *s = f->state;
++    pthread_mutex_lock(&s->lock);
++    int unused = !--f->uses && !f->kept;
++    pthread_mutex_unlock(&s->lock);
++    if (unused) destroy_framebuffer(f);
++}
++
++/* Makes the framebuffer as large as its views; the render area's size stays where one's isn't known. */
++static void whole_views(dr_state *s, fb_key *key)
++{
++    uint32_t w = UINT32_MAX, h = UINT32_MAX;
++    pthread_mutex_lock(&s->lock);
++    for (uint32_t i = 0; i < key->count; i++) {
++        const view_rec *v = view_find(s, key->views[i]);
++        if (!v || !v->width) { w = 0; break; }
++        if (v->width < w) w = v->width;
++        if (v->height < h) h = v->height;
++    }
++    pthread_mutex_unlock(&s->lock);
++    if (!key->count || w < key->width || h < key->height) return;
++    key->width = w;
++    key->height = h;
++}
++
++/* Lock held. */
++static fb_rec *kept_framebuffer(dr_state *s, const fb_key *key)
++{
++    for (uint32_t i = 0; i < s->nfb; i++)
++        if (!memcmp(&s->fbs[i]->key, key, sizeof(*key))) return s->fbs[i];
++    return NULL;
++}
++
++/* Lock held. Room comes from the one used longest ago. */
++static void keep_framebuffer(dr_state *s, fb_rec *f)
++{
++    if (kept_framebuffer(s, &f->key)) return; /* another thread's meanwhile */
++    for (uint32_t i = 0; i < f->key.count; i++)
++        if (!view_find(s, f->key.views[i])) return; /* nobody would say when it's destroyed */
++    if (s->nfb == MAX_FRAMEBUFFERS) {
++        uint32_t oldest = 0;
++        for (uint32_t i = 1; i < s->nfb; i++)
++            if (s->fbs[i]->last < s->fbs[oldest]->last) oldest = i;
++        forget_framebuffer(s, oldest);
++    }
++    for (uint32_t i = 0; i < f->key.count; i++) view_find(s, f->key.views[i])->framebuffers++;
++    s->fbs[s->nfb++] = f;
++    f->kept = 1;
++}
++
++/* A framebuffer the command buffer holds until it's reset. */
++static VkResult framebuffer_for(dr_state *s, VkCommandBuffer cb, fb_key *key, VkFramebuffer *out)
++{
++    fb_rec *f = NULL;
++    if (s->keep_framebuffers) {
++        whole_views(s, key);
++        pthread_mutex_lock(&s->lock);
++        f = kept_framebuffer(s, key);
++        if (f) { f->uses++; f->last = ++s->fb_uses; }
++        pthread_mutex_unlock(&s->lock);
++    }
++    if (!f) {
++        VkFramebufferCreateInfo ci = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, NULL, 0, key->rp, key->count,
++                                      key->count ? key->views : NULL, key->width, key->height, key->layers};
++        f = calloc(1, sizeof(*f));
++        if (!f) return VK_ERROR_OUT_OF_HOST_MEMORY;
++        VkResult r = s->create_fb(s->device, &ci, NULL, &f->fb);
++        if (r != VK_SUCCESS) {
++            DYNAMIC_LOG_ONCE("dynamic rendering emulation: vkCreateFramebuffer failed (%d); command recording failed", r);
++            free(f);
++            return r;
++        }
++        f->key = *key;
++        f->state = s;
++        f->uses = 1;
++        if (s->keep_framebuffers) {
++            pthread_mutex_lock(&s->lock);
++            f->last = ++s->fb_uses;
++            keep_framebuffer(s, f);
++            pthread_mutex_unlock(&s->lock);
++        }
++    }
++    *out = f->fb;
++    VkResult r = hybris_layer_command_retain(cb, f, release_framebuffer);
++    if (r != VK_SUCCESS) release_framebuffer(f);
++    return r;
++}
++
+ /* ------------------------------------------------------------------ images and views */
+ 
+ static VKAPI_ATTR VkResult VKAPI_CALL d_CreateImageView(VkDevice device, const VkImageViewCreateInfo *ci, const VkAllocationCallbacks *a,
+@@ -98,7 +242,15 @@
+     v->samples = VK_SAMPLE_COUNT_1_BIT;
+     struct hybris_bc_device *images=hybris_bc_device_find(device);
+     struct hybris_bc_resource *image=images?hybris_bc_resource_find(images,ci->image):NULL;
+-    if(image)v->samples=image->samples;
++    if(image) {
++        uint32_t level=ci->subresourceRange.baseMipLevel;
++        v->samples=image->samples;
++        /* a view of a compressed image's blocks has another size: left unknown, as a swapchain image's is */
++        if(image->format<VK_FORMAT_BC1_RGB_UNORM_BLOCK && level<32) {
++            v->width=image->extent.width>>level?image->extent.width>>level:1;
++            v->height=image->extent.height>>level?image->extent.height>>level:1;
++        }
++    }
+     pthread_mutex_lock(&s->lock);
+     unsigned b = hb((uint64_t)(uintptr_t)*out);
+     v->next = s->views[b];
+@@ -113,6 +265,10 @@
+     if (!s) { ((PFN_vkDestroyImageView)hybris_layer_device_inner_proc(device,"vkDestroyImageView"))(device, view, a); return; }
+     if (view) {
+         pthread_mutex_lock(&s->lock);
++        view_rec *held = view_find(s, view);
++        for (uint32_t i = s->nfb; held && held->framebuffers && i--;)
++            for (uint32_t v = 0; v < s->fbs[i]->key.count; v++)
++                if (s->fbs[i]->key.views[v] == view) { forget_framebuffer(s, i); break; }
+         for (view_rec **pp = &s->views[hb((uint64_t)(uintptr_t)view)]; *pp; pp = &(*pp)->next)
+             if ((*pp)->view == view) {
+                 view_rec *v = *pp;
+@@ -330,18 +486,6 @@
+ }
+ 
+ 
+-struct retained_framebuffer {
+-    VkDevice device;
+-    VkFramebuffer framebuffer;
+-    PFN_vkDestroyFramebuffer destroy;
+-};
+-static void release_framebuffer(void *resource)
+-{
+-    struct retained_framebuffer *owned=resource;
+-    owned->destroy(owned->device,owned->framebuffer,NULL);
+-    free(owned);
+-}
+-#define DYNAMIC_LOG_ONCE(...) do { static unsigned count; if (__atomic_fetch_add(&count,1,__ATOMIC_RELAXED)==0) DYNAMIC_LOG(__VA_ARGS__); } while (0)
+ static VkAttachmentLoadOp load_op(VkAttachmentLoadOp op, int resuming)
+ {
+     return resuming ? VK_ATTACHMENT_LOAD_OP_LOAD : op;
+@@ -459,20 +603,17 @@
+     if (!rp) { hybris_layer_command_error(cb, result); return; }
+     uint32_t w = (uint32_t)(ri->renderArea.offset.x > 0 ? ri->renderArea.offset.x : 0) + ri->renderArea.extent.width;
+     uint32_t h = (uint32_t)(ri->renderArea.offset.y > 0 ? ri->renderArea.offset.y : 0) + ri->renderArea.extent.height;
+-    VkFramebufferCreateInfo fci = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, NULL, 0, rp, nv, nv ? views : NULL, w ? w : 1, h ? h : 1,
+-                                   ri->viewMask ? 1 : (ri->layerCount ? ri->layerCount : 1)};
+-    VkFramebuffer fb = VK_NULL_HANDLE;
+-    VkResult r = s->create_fb(s->device, &fci, NULL, &fb);
+-    if (r != VK_SUCCESS) {
+-        DYNAMIC_LOG_ONCE("dynamic rendering emulation: vkCreateFramebuffer failed (%d); command recording failed", r);
+-        hybris_layer_command_error(cb, r);
+-        return;
+-    }
+-    struct retained_framebuffer *owned = calloc(1, sizeof(*owned));
+-    if (!owned) { s->destroy_fb(s->device, fb, NULL); hybris_layer_command_error(cb, VK_ERROR_OUT_OF_HOST_MEMORY); return; }
+-    *owned = (struct retained_framebuffer){.device=s->device, .framebuffer=fb, .destroy=s->destroy_fb};
+-    r = hybris_layer_command_retain(cb, owned, release_framebuffer);
+-    if (r != VK_SUCCESS) { release_framebuffer(owned); hybris_layer_command_error(cb, r); return; }
++    fb_key fk;
++    memset(&fk, 0, sizeof(fk));
++    fk.rp = rp;
++    fk.count = nv;
++    fk.width = w ? w : 1;
++    fk.height = h ? h : 1;
++    fk.layers = ri->viewMask ? 1 : (ri->layerCount ? ri->layerCount : 1);
++    memcpy(fk.views, views, nv * sizeof(*views));
++    VkFramebuffer fb;
++    result = framebuffer_for(s, cb, &fk, &fb);
++    if (result != VK_SUCCESS) { hybris_layer_command_error(cb, result); return; }
+     recording->active = VK_TRUE;
+     VkRenderPassBeginInfo bi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, NULL, rp, fb, ri->renderArea, nv, nv ? clears : NULL};
+     s->begin_rp(cb, &bi, (ri->flags & VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT) ? VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS
+@@ -594,6 +735,8 @@
+     dr_state *s=calloc(1,sizeof(*s));
+     if(!s)return VK_ERROR_OUT_OF_HOST_MEMORY;
+     s->device=device->handle;
++    const char *keep=getenv("HYBRIS_KEEP_FRAMEBUFFERS");
++    s->keep_framebuffers=!keep || strcmp(keep,"0");
+ #define LOAD(field,type,name) s->field=(PFN_vk##type)resolve(device,"vk" name)
+     LOAD(create_rp2,CreateRenderPass2,"CreateRenderPass2");
+     if(!s->create_rp2)LOAD(create_rp2,CreateRenderPass2,"CreateRenderPass2KHR");
+@@ -614,6 +757,7 @@
+ void hybris_dynamic_release(struct hybris_dynamic_state *state)
+ {
+     dr_state *s=state;if(!s)return;
++    while(s->nfb)forget_framebuffer(s,s->nfb-1);
+     for(unsigned i=0;i<MAP_BUCKETS;++i) {
+         while(s->rps[i]){rp_rec *r=s->rps[i];s->rps[i]=r->next;s->destroy_rp(s->device,r->rp,NULL);free(r);}
+         while(s->views[i]){view_rec *v=s->views[i];s->views[i]=v->next;free(v);}

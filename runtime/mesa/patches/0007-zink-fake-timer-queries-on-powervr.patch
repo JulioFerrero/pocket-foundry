@@ -1,0 +1,124 @@
+On Imagination's proprietary driver Zink answers timer queries with the CPU's clock itself: the driver opens a sync file
+for every vkCmdCopyQueryPoolResults of a timestamp and never closes it, 13 a frame in Factorio. At the process's limit
+of 32,768 open files every vkQueueSubmit failed with VK_ERROR_OUT_OF_DEVICE_MEMORY, and memory grew until the game was
+killed (a moto g54 5G's PowerVR BXM-8-256, 1.15@6133110, #112). Only the game's own GPU timings are wrong.
+POCKETFOUNDRY_REAL_TIMER_QUERIES keeps the real queries.
+
+--- a/src/gallium/drivers/zink/zink_query.c
++++ b/src/gallium/drivers/zink/zink_query.c
+@@ -6,6 +6,7 @@
+ #include "zink_resource.h"
+ #include "zink_screen.h"
+ 
++#include "util/os_time.h"
+ #include "util/u_dump.h"
+ #include "util/u_inlines.h"
+ #include "util/u_memory.h"
+@@ -93,6 +94,8 @@
+    struct zink_resource *predicate;
+    bool predicate_dirty;
+    bool fake_visible; /* Pocket Foundry: fake_occlusion_queries, never reaches the driver */
++   bool fake_timer; /* Pocket Foundry: fake_timer_queries, never reaches the driver */
++   uint64_t fake_begin, fake_result; /* nanoseconds */
+ };
+ 
+ static const struct pipe_driver_query_info zink_specific_queries[] = {
+@@ -545,6 +548,10 @@
+       query->fake_visible = true;
+       return (struct pipe_query *)query;
+    }
++   if (screen->driver_workarounds.fake_timer_queries && is_time_query(query)) {
++      query->fake_timer = true;
++      return (struct pipe_query *)query;
++   }
+    query->vkqtype = convert_query_type(screen, query_type, &query->precise);
+    if (query->vkqtype == -1)
+       return NULL;
+@@ -1020,6 +1027,10 @@
+ 
+    if (query->fake_visible)
+       return true;
++   if (query->fake_timer) {
++      query->fake_begin = os_time_get_nano();
++      return true;
++   }
+ 
+    /* drop all past results */
+    reset_qbo(query);
+@@ -1114,6 +1125,12 @@
+ 
+    if (query->fake_visible)
+       return true;
++   if (query->fake_timer) {
++      query->fake_result = os_time_get_nano();
++      if (query->type == PIPE_QUERY_TIME_ELAPSED)
++         query->fake_result -= query->fake_begin;
++      return true;
++   }
+ 
+    if (query->suspended) {
+       list_delinit(&query->active_list);
+@@ -1183,6 +1200,10 @@
+          result->b = true;
+       return true;
+    }
++   if (query->fake_timer) {
++      result->u64 = query->fake_result;
++      return true;
++   }
+ 
+    if (query->type == PIPE_QUERY_TIMESTAMP_DISJOINT) {
+       result->timestamp_disjoint.frequency = screen->info.props.limits.timestampPeriod * 1000000.0;
+@@ -1492,6 +1513,13 @@
+       tc_buffer_write(pctx, pres, offset, result_size, &one);
+       return;
+    }
++   if (query->fake_timer) {
++      /* index -1 asks whether there is a result */
++      uint64_t value = index == -1 ? 1 : query->fake_result;
++      uint32_t value32 = MIN2(value, result_type == PIPE_QUERY_TYPE_I32 ? INT32_MAX : UINT32_MAX);
++      tc_buffer_write(pctx, pres, offset, result_size, result_size == sizeof(value32) ? (void *)&value32 : &value);
++      return;
++   }
+ 
+    /* it's possible that a query may have no data at all: write out zeroes to the buffer and return */
+    uint64_t u64[4] = {0};
+@@ -1571,6 +1599,8 @@
+ {
+    struct zink_screen *screen = zink_screen(pscreen);
+    uint64_t timestamp, deviation;
++   if (screen->driver_workarounds.fake_timer_queries)
++      return os_time_get_nano();
+    if (screen->info.have_EXT_calibrated_timestamps) {
+       VkCalibratedTimestampInfoEXT cti = {0};
+       cti.sType = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT;
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -3263,6 +3263,16 @@
+        !getenv("POCKETFOUNDRY_REAL_OCCLUSION_QUERIES"))
+       screen->driver_workarounds.fake_occlusion_queries = true;
+ 
++   /* Pocket Foundry: the same driver opens a sync file for every vkCmdCopyQueryPoolResults of a timestamp and never
++    * closes it. A game that times its frame's passes with GL_TIMESTAMP reaches the process's 32,768 open files in
++    * minutes (13 a frame in Factorio); from then on every vkQueueSubmit fails with VK_ERROR_OUT_OF_DEVICE_MEMORY. So
++    * timer queries never reach this driver; they read the CPU's clock as the game's calls are handled, which only
++    * makes the game's own GPU timings wrong. POCKETFOUNDRY_REAL_TIMER_QUERIES keeps the real ones.
++    */
++   if (zink_driverid(screen) == VK_DRIVER_ID_IMAGINATION_PROPRIETARY &&
++       !getenv("POCKETFOUNDRY_REAL_TIMER_QUERIES"))
++      screen->driver_workarounds.fake_timer_queries = true;
++
+    /* these drivers don't use VK_PIPELINE_CREATE_COLOR_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT, so it can always be set */
+    switch (zink_driverid(screen)) {
+    case VK_DRIVER_ID_MESA_RADV:
+--- a/src/gallium/drivers/zink/zink_types.h
++++ b/src/gallium/drivers/zink/zink_types.h
+@@ -1645,6 +1645,8 @@
+       bool one_query_pool_per_rp;
+       /* Pocket Foundry: occlusion queries are answered "visible" without the driver */
+       bool fake_occlusion_queries;
++      /* Pocket Foundry: timer queries are answered with the CPU's clock without the driver */
++      bool fake_timer_queries;
+       bool can_do_invalid_linear_modifier;
+       bool inconsistent_interpolation;
+       bool can_2d_view_sparse;
