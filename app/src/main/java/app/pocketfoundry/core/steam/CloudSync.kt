@@ -38,7 +38,7 @@ import java.util.zip.ZipInputStream
 /** Brings saves and global blueprints both ways between this phone and Factorio's Steam Cloud. Nothing is ever deleted on either side. */
 class CloudSync(private val steam: SteamConnection, private val state: SteamState, private val saves: File,
                 private val cancel: Cancel, private val gameData: File? = null,
-                private val gameVersion: String? = null, private val zstd: ZstdCodec = NativeZstdCodec) {
+                private val zstd: ZstdCodec = NativeZstdCodec) {
     enum class Pick { PHONE, STEAM, LATER }
 
     class Conflict(val save: CloudSave, val file: File)
@@ -82,14 +82,13 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 }
             }
             .groupBy { CloudSaves.key(it.name) }.values.map { same -> same.maxBy { it.time } }
-        val cloudBlueprints = persisted
+        val cloudBlueprint = persisted
             .mapNotNull { (file, path) ->
                 CloudBlueprints.localName(path)?.let {
                     CloudSave(it, path, CloudSaves.hex(file.shaFile), file.timestamp.time, file.rawFileSize.toUInt().toLong())
                 }
             }
-            .groupBy { CloudSaves.key(it.name) }.values.map { same -> same.maxBy { it.time } }
-            .associateBy { CloudSaves.key(it.name) }
+            .maxByOrNull { it.time }
 
         saves.listFiles { file -> file.name.startsWith(PART) }?.forEach { it.delete() }
         gameData?.listFiles { file -> file.name.startsWith(PART) || file.name.startsWith(BP_UPLOAD) }?.forEach { it.delete() }
@@ -121,30 +120,28 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             if (CloudSaves.step(null, sha, state.synced[key]) == Step.PUT) put += Put(file, folder + file.name, file.name, sha)
         }
         if (gameData != null) {
-            val active = CloudBlueprints.active(gameVersion, cloudBlueprints.values) { File(gameData, it).isFile }
-            for (name in active) {
-                val key = CloudSaves.key(name)
-                val cloudBp = cloudBlueprints[key]
-                val file = File(gameData, name).takeIf { it.isFile }
+            val file = CloudBlueprints.localFile(gameData)
+            if (cloudBlueprint != null || file != null) {
+                val key = CloudSaves.key(CloudBlueprints.FILE)
                 val phoneSha = file?.let(::sha)
-                when (CloudBlueprints.step(cloudBp?.sha, phoneSha, state.syncedCloud[key], state.synced[key])) {
-                    Step.GET -> get += cloudBp!! to File(gameData, name)
-                    Step.SAME -> if (cloudBp != null && phoneSha != null) {
+                when (CloudBlueprints.step(cloudBlueprint?.sha, phoneSha, state.syncedCloud[key], state.synced[key])) {
+                    Step.GET -> get += cloudBlueprint!! to File(gameData, CloudBlueprints.FILE)
+                    Step.SAME -> if (cloudBlueprint != null && phoneSha != null) {
                         state.synced[key] = phoneSha
-                        state.syncedCloud[key] = cloudBp.sha
+                        state.syncedCloud[key] = cloudBlueprint.sha
                     }
                     Step.PUT -> toPack += Put(
                         file!!,
-                        cloudBp?.path ?: CloudBlueprints.cloudPath(name),
-                        name,
+                        cloudBlueprint?.path ?: CloudBlueprints.CLOUD,
+                        CloudBlueprints.FILE,
                         phoneSha!!,
                         localSha = phoneSha,
                         isBlueprint = true,
                     )
-                    Step.BOTH_CHANGED -> both += cloudBp!! to Put(
+                    Step.BOTH_CHANGED -> both += cloudBlueprint!! to Put(
                         file!!,
-                        cloudBp.path,
-                        name,
+                        cloudBlueprint.path,
+                        CloudBlueprints.FILE,
                         phoneSha!!,
                         localSha = phoneSha,
                         isBlueprint = true,

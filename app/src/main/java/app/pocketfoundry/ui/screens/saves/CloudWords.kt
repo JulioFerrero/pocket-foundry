@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.screens.saves
 
+import app.pocketfoundry.core.steam.CloudBlueprints
 import app.pocketfoundry.core.steam.CloudSync
 import app.pocketfoundry.core.steam.SteamSync.Status
 import kotlin.math.roundToInt
@@ -53,7 +54,7 @@ internal fun autosaveWords(result: CloudSync.Result): String? {
 
 private fun names(titles: List<String>) = when {
     titles.isEmpty() -> null
-    titles.size > 3 -> "${titles.size} " + if (titles.any { it.startsWith("Blueprints") }) "files" else "saves"
+    titles.size > 3 -> "${titles.size} " + if (CloudBlueprints.TITLE in titles) "files" else "saves"
     titles.size == 1 -> titles[0]
     else -> titles.dropLast(1).joinToString(", ") + " and " + titles.last()
 }
