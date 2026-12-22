@@ -211,22 +211,28 @@ object Keys {
     // the weapons at the bottom left (a 3168 × 1440 frame on a vivo X200 Ultra).
     private const val OWN_SETS = "*"
     private const val ROW_Y = 0.0799f
+    private const val ESC_X = 0.32f
+    private const val MAP_X = 0.38f
+    private const val RESEARCH_X = 0.44f
+    private const val DRAWER_X = 0.5f
+    private const val NUMBERS_X = 0.56f
     private const val LEFT_X = 0.2273f
     private const val RIGHT_X = 0.6992f
     private const val RIGHTMOST_X = 0.7592f
+    private const val TOP_KEYS_Y = 0.4755f
     private const val UPPER_Y = 0.611f
     private const val LOWER_Y = 0.7465f
     private const val BOTTOM_Y = 0.9278f
 
     val catalog: List<Def> = listOf(
         key("esc", "Menu", KeyEvent.KEYCODE_ESCAPE, shows = KeySets.GAME,
-            places = at(0.2399f, ROW_Y, KeySets.GAME, KeySets.MAP)),
+            places = at(ESC_X, ROW_Y, KeySets.GAME, KeySets.MAP)),
         key("e", "Inventory", KeyEvent.KEYCODE_E, shows = KeySets.WINDOW,
             places = at(RIGHT_X, UPPER_Y, KeySets.GAME, KeySets.MAP)),
         key("m", "Map", KeyEvent.KEYCODE_M, shows = KeySets.MAP,
-            places = at(0.2999f, ROW_Y, KeySets.GAME, KeySets.MAP)),
+            places = at(MAP_X, ROW_Y, KeySets.GAME, KeySets.MAP)),
         key("t", "Research", KeyEvent.KEYCODE_T, shows = KeySets.WINDOW,
-            places = at(0.3598f, ROW_Y, KeySets.GAME, KeySets.MAP)),
+            places = at(RESEARCH_X, ROW_Y, KeySets.GAME, KeySets.MAP)),
         key("p", "Production", KeyEvent.KEYCODE_P, shows = KeySets.WINDOW),
         key("l", "Logistics", KeyEvent.KEYCODE_L, shows = KeySets.WINDOW),
         key("o", "Trains", KeyEvent.KEYCODE_O, shows = KeySets.WINDOW),
@@ -257,11 +263,13 @@ object Keys {
             places = inDrawer(DRAWER, KeySets.GAME, KeySets.MAP)),
         key("space", "Shoot", KeyEvent.KEYCODE_SPACE, units = 2f,
             places = inDrawer(DRAWER, KeySets.GAME)),
-        key("c", "Next weapon", KeyEvent.KEYCODE_C),
+        key("c", "Next weapon", KeyEvent.KEYCODE_C, places = inDrawer(DRAWER, KeySets.GAME)),
+        key("vehicle", "Get in or out", KeyEvent.KEYCODE_ENTER, places = inDrawer(DRAWER, KeySets.GAME)),
+        key("tab", "Dismiss a tip", KeyEvent.KEYCODE_TAB, places = at(RIGHT_X, TOP_KEYS_Y, KeySets.GAME)),
         Def("stick", Kind.KeyStick, "Stick", icon = KeyIcon.STICK, size = STICK,
             places = at(0.095f, 0.66f, KeySets.GAME, KeySets.MAP, OWN_SETS)),
         Def("trackpad", Kind.Trackpad, "Trackpad", units = Kind.Trackpad.HALF_WIDTH, size = TRACKPAD,
-            places = at(0.6921f, 0.41f, KeySets.GAME)),
+            places = at(0.89f, 0.72f, KeySets.GAME)),
     ) + (1..9).map(::digit) + listOf(
         key("backspace", "Backspace", KeyEvent.KEYCODE_DEL,
             places = inDrawer(NUMBERS, KeySets.GAME, KeySets.WINDOW)),
@@ -271,7 +279,7 @@ object Keys {
         key("console", "Console", KeyEvent.KEYCODE_GRAVE),
         key("mouse-left", "Left click", KeyNames.MOUSE_LEFT),
         key("mouse-right", "Right click", KeyNames.MOUSE_RIGHT),
-        key("mouse-middle", "Middle click", KeyNames.MOUSE_MIDDLE),
+        key("mouse-middle", "Middle click", KeyNames.MOUSE_MIDDLE, places = at(RIGHTMOST_X, TOP_KEYS_Y, KeySets.GAME)),
         Def("keyboard", Kind.ToolKey(Tool.KEYBOARD), "Keyboard", icon = KeyIcon.KEYBOARD,
             places = inDrawer(DRAWER, KeySets.GAME, KeySets.MAP, OWN_SETS)),
         Def("edit", Kind.ToolKey(Tool.ADJUST), "Edit keys", icon = KeyIcon.EDIT,
@@ -279,10 +287,10 @@ object Keys {
         Def("hide", Kind.ToolKey(Tool.HIDE), "Hide keys", icon = KeyIcon.HIDE,
             places = inDrawer(DRAWER, KeySets.GAME, KeySets.MAP, OWN_SETS)),
         Def(DRAWER, Kind.Drawer(), "More", icon = KeyIcon.DOTS,
-            places = at(0.4198f, ROW_Y, KeySets.GAME, KeySets.MAP, OWN_SETS)),
+            places = at(DRAWER_X, ROW_Y, KeySets.GAME, KeySets.MAP, OWN_SETS)),
         // A phone's numpad: 1 2 3, 4 5 6, 7 8 9, then Backspace, 0 and Enter.
         Def(NUMBERS, Kind.Drawer(columns = 3), "Numbers", label = "123",
-            places = at(0.4797f, ROW_Y, KeySets.GAME) + at(0.2715f, BOTTOM_Y, KeySets.WINDOW)),
+            places = at(NUMBERS_X, ROW_Y, KeySets.GAME) + at(0.2715f, BOTTOM_Y, KeySets.WINDOW)),
     )
 
     fun controls(set: String, trackpad: Boolean = false): List<Control> = catalog.map { def ->
@@ -334,7 +342,7 @@ object Keys {
     private const val STICK = 0.27f
     private const val TRACKPAD = 0.24f
     const val TOP_Y = ROW_Y
-    const val BACK_X = 0.2683f
+    const val BACK_X = 0.35f
     private const val NEW_X = 0.5f
     private const val NEW_Y = 0.5f
     private const val STICK_DEAD_ZONE = 0.3f

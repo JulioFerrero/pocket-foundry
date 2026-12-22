@@ -73,11 +73,12 @@ class KeysTest {
         assertFalse(KeyNames.light(intArrayOf(KeyNames.MOUSE_LEFT)))
     }
 
-    @Test fun `the mouse's keys are there to add, in no set at first, and the picker has its buttons`() {
+    @Test fun `the mouse's keys are there to add, Middle click in the game's keys from the start, and the picker has its buttons`() {
         for (set in KeySets.BUILT_IN.keys) {
             val mouse = Keys.controls(set, trackpad = true).filter { it.codes.any(KeyNames::isMouse) }
             assertEquals(set, listOf("mouse-left", "mouse-right", "mouse-middle"), mouse.map { it.id })
-            assertTrue(set, mouse.none { it.shown })
+            assertEquals(set, if (set == KeySets.GAME) listOf("mouse-middle") else emptyList<String>(),
+                         mouse.filter { it.shown }.map { it.id })
         }
         val picked = KeyNames.KEYBOARD.flatten().map { it.first }
         assertTrue(listOf(KeyNames.MOUSE_LEFT, KeyNames.MOUSE_MIDDLE, KeyNames.MOUSE_RIGHT).all { it in picked })
@@ -214,6 +215,24 @@ class KeysTest {
         for (set in KeySets.BUILT_IN.keys) {
             for (c in Keys.controls(set).filter { it.shown && !it.inDrawer && it.kind is Kind.Key }) {
                 assertTrue("$set ${c.id} at ${c.x}", c.x < 0.5f || c.x > 0.64f)
+            }
+        }
+    }
+
+    @Test fun `the keys and the trackpad stay on the screen, off each other and off the stats in their corner`() {
+        val statsRight = 0.28f
+        val statsBottom = 0.46f
+        for (set in KeySets.BUILT_IN.keys) for (trackpad in listOf(true, false)) {
+            val shown = Keys.controls(set, trackpad).filter { it.shown && !it.inDrawer }
+            for (c in shown) {
+                val across = c.size * c.units / 2 / 2.2f
+                assertTrue("$set ${c.id}", c.x - across >= 0 && c.x + across <= 1 && c.y - c.size / 2 >= 0 && c.y + c.size / 2 <= 1)
+                assertTrue("$set ${c.id} on the stats", c.x - across > statsRight || c.y - c.size / 2 > statsBottom)
+            }
+            for ((i, a) in shown.withIndex()) for (b in shown.drop(i + 1)) {
+                val across = kotlin.math.abs(a.x - b.x) * 2.2f - (a.size * a.units + b.size * b.units) / 2
+                val down = kotlin.math.abs(a.y - b.y) - (a.size + b.size) / 2
+                assertTrue("$set ${a.id} and ${b.id}", across > 0 || down > 0)
             }
         }
     }

@@ -46,7 +46,7 @@ home button, opens the pause menu; the game freezes while it's off screen.
 **Settings -> Controls -> Mouse & keys** plays Factorio as on a computer, with its PC menus and keys. The next game
 starts that way; a controller connected at the start still gets the gamepad.
 
-![Mouse & keys: the stick, Ctrl and Shift on the left, E, F, Q and R and the trackpad on the right](../fastlane/metadata/android/en-US/images/phoneScreenshots/8-mouse-keys.jpg)
+![Mouse & keys: the stick, Ctrl and Shift on the left, Tab, middle click, E, F, Q and R beside the trackpad on the right](../fastlane/metadata/android/en-US/images/phoneScreenshots/8-mouse-keys.jpg)
 
 Your finger is the mouse:
 
@@ -65,7 +65,7 @@ Your finger is the mouse:
 three-finger taps do: any key, a combination or a mouse button, or nothing. **Long press after** there sets how long
 you hold first, as **Settings -> Long press** does.
 
-With **Touch -> Box** (the default) the gamepad's trackpad is there too, over E and F: drag in it and the cursor
+With **Touch -> Box** (the default) the gamepad's trackpad is there too, in the bottom right corner: drag in it and the cursor
 moves by how far you drag, so your finger doesn't hide what it points at, and what it shows when the cursor is over
 it (a machine's recipe, a belt's contents). A tap acts where the cursor is; a move, however small, leaves it where it
 went, with no click. **Trackpad** makes the whole screen a trackpad, **Direct** leaves it out. Edit keys moves it,
@@ -74,14 +74,18 @@ resizes it or removes it, as any key.
 The keys on screen are Factorio's own, as large as a thumb's target and kept where thumbs reach, off the middle of
 the screen (the game's) and off Factorio's own panels:
 
-- **Right thumb**, left of the minimap: E (inventory), F (pick up), Q (pipette) and R (rotate), R nearest.
+- **Right thumb**, beside the trackpad: E (inventory), F (pick up), Q (pipette) and R (rotate), R nearest. Above them,
+  Tab dismisses the game's tips and the mouse key is a middle click.
 - **Left thumb:** the stick (W, A, S and D, two at once on a diagonal), and Shift and Ctrl beside it. **Shift and Ctrl
   stay held** when tapped, their light on, till they're tapped again: Shift or Ctrl, then a tap on a chest, moves a
   stack or everything of a kind.
 - **Along the top**, the keys pressed least: Esc, M (map), T (research), the drawer, and **123**: a number pad
   (Backspace and Enter too) for combinators and trains.
-- **The drawer** (the dots): Alt (details), Z (drop), Space (shoot), X (the next quickbar row), Undo, Copy, Paste, the
-  phone's keyboard, **Edit keys** and **Hide keys**.
+- **The drawer** (the dots): Alt (details), Z (drop), Space (shoot), C (next weapon), Enter (get in or out of a car or
+  train), X (the next quickbar row), Undo, Copy, Paste, the phone's keyboard, **Edit keys** and **Hide keys**.
+
+These places are new in 0.9.9. If you had changed any key, yours all stay where they were, and the new ones wait in
+Add. Reset takes the new places.
 
 The keys follow the screen: E (and T, P) brings the inventory's keys, Shift, Ctrl and one to close it; M brings the
 map's, the stick and the top keys. The same key again, Esc or a two-finger tap brings back the game's. A window

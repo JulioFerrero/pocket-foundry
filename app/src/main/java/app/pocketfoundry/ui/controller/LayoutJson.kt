@@ -56,6 +56,30 @@ internal object LayoutJson {
         return kept
     }
 
+    fun keepKeysBefore099(saved: JSONObject): JSONObject? {
+        val each = saved.optJSONObject("sets") ?: JSONObject()
+        val ownSets = saved.optJSONArray("own sets")?.objects().orEmpty().map { it.optString("key") }
+        if (ownSets.isEmpty() && each.keys().asSequence().none { key -> each.optJSONObject(key)?.let { it.length() > 0 } == true }) return null
+        val kept = JSONObject(saved.toString())
+        val sets = kept.optJSONObject("sets") ?: JSONObject().also { kept.put("sets", it) }
+        for ((key, places) in KEYS_BEFORE_099 + ownSets.associateWith { OWN_SET_BEFORE_099 }) {
+            val set = sets.optJSONObject(key) ?: JSONObject().also { sets.put(key, it) }
+            val controls = set.optJSONObject("controls") ?: JSONObject().also { set.put("controls", it) }
+            for ((id, place) in places) {
+                if (!controls.has(id)) controls.put(id, JSONArray(listOf(place.first, place.second, 1.0)))
+            }
+        }
+        val game = sets.getJSONObject(KeySets.GAME)
+        val added = game.optJSONArray("added")?.strings().orEmpty()
+        val removed = game.optJSONArray("removed") ?: JSONArray().also { game.put("removed", it) }
+        for (id in SHOWN_SINCE_099) if (id !in added) removed.put(id)
+        if ("c" in added) {
+            val drawers = game.optJSONObject("drawer") ?: JSONObject().also { game.put("drawer", it) }
+            if (!drawers.has("c")) drawers.put("c", "")
+        }
+        return kept
+    }
+
     fun write(controls: List<Control>): JSONObject {
         val json = JSONObject()
         val own = JSONArray()
@@ -212,6 +236,16 @@ internal object LayoutJson {
         "LB" to Triple(0.075, 0.42, 0.10), "LT" to Triple(0.17, 0.42, 0.085),
         "RB" to Triple(0.83, 0.42, 0.085), "RT" to Triple(0.925, 0.42, 0.10),
     )
+    private val MAP_BEFORE_099 = mapOf(
+        "esc" to (0.2399 to 0.0799), "m" to (0.2999 to 0.0799), "t" to (0.3598 to 0.0799), "more" to (0.4198 to 0.0799),
+    )
+    private val OWN_SET_BEFORE_099 = mapOf("more" to (0.4198 to 0.0799))
+    private val KEYS_BEFORE_099 = mapOf(
+        KeySets.GAME to MAP_BEFORE_099 + mapOf("123" to (0.4797 to 0.0799), "trackpad" to (0.6921 to 0.41),
+                                               "mouse-middle" to (0.5 to 0.5)),
+        KeySets.MAP to MAP_BEFORE_099,
+    )
+    private val SHOWN_SINCE_099 = listOf("tab", "vehicle", "c", "mouse-middle")
     private const val COUNTER = "counter"
     private const val COUNTER_SCALE = "counterScale"
 }

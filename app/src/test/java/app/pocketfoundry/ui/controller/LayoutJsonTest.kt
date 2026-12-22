@@ -60,6 +60,48 @@ class LayoutJsonTest {
         assertNull(LayoutJson.keepPlacesBefore099(JSONObject("""{"opacity":0.35,"hidden":true,"counter":[0.4,0.02]}""")))
     }
 
+    @Test fun `edited keys from before 0_9_9 stay where they were, and no key joins them`() {
+        val saved = JSONObject("""{"sets":{"game":{"controls":{"e":[0.8,0.4,1.2]},"removed":["t"],"added":["c"]}},
+            "own sets":[{"key":"set-1","title":"Trains"}],"opacity":0.55,"hidden":false}""")
+        val kept = LayoutJson.keepKeysBefore099(saved)!!
+        fun load(json: JSONObject): Map<String, List<Control>> {
+            val sets = KeySets.BUILT_IN.keys.associateWithTo(LinkedHashMap()) { Keys.controls(it, trackpad = true).toMutableList() }
+            LayoutJson.readSets(json, sets, LinkedHashMap(), GestureSends(), ::catalog)()
+            return sets
+        }
+        val sets = load(kept)
+        fun at(set: String, id: String) = sets.getValue(set).first { it.id == id }
+        assertEquals(0.8f to 0.4f, at("game", "e").let { it.x to it.y })
+        assertEquals(0.2399f to 0.0799f, at("game", "esc").let { it.x to it.y })
+        assertEquals(0.6921f to 0.41f, at("game", "trackpad").let { it.x to it.y })
+        assertEquals(0.4198f, at("map", "more").x, 0f)
+        assertEquals(0.4198f, at("set-1", "more").x, 0f)
+        assertEquals(listOf(false, false, false, false), listOf("t", "tab", "vehicle", "mouse-middle").map { at("game", it).shown })
+        assertTrue(at("game", "c").shown)
+        assertFalse(at("game", "c").inDrawer)
+        val again = load(LayoutJson.putLook(LayoutJson.writeSets(sets, mapOf("set-1" to "Trains"), GestureSends()),
+                                            LayoutJson.readLook(kept, 0.8f)))
+        fun places(all: Map<String, List<Control>>) =
+            all.mapValues { (_, keys) -> keys.map { listOf(it.id, it.x, it.y, it.scale, it.shown, it.drawer) } }
+        assertEquals(places(sets), places(again))
+        assertEquals(0.55, kept.getDouble("opacity"), 0.0)
+    }
+
+    @Test fun `a middle click added before 0_9_9 stays, where it was put or where it appeared`() {
+        fun middle(controls: String) = Keys.controls(KeySets.GAME).toMutableList().also { keys ->
+            val kept = LayoutJson.keepKeysBefore099(JSONObject("""{"sets":{"game":{"added":["mouse-middle"]$controls}}}"""))!!
+            LayoutJson.read(kept.getJSONObject("sets").getJSONObject("game"), keys)()
+        }.first { it.id == "mouse-middle" }
+        assertTrue(middle("").shown)
+        assertEquals(0.5f to 0.5f, middle("").let { it.x to it.y })
+        assertEquals(0.3f to 0.4f, middle(""","controls":{"mouse-middle":[0.3,0.4,1.0]}""").let { it.x to it.y })
+    }
+
+    @Test fun `keys never touched take the new places, a changed gesture or opacity aside`() {
+        assertNull(LayoutJson.keepKeysBefore099(JSONObject("""{"sets":{},"opacity":0.35,"hidden":true}""")))
+        assertNull(LayoutJson.keepKeysBefore099(JSONObject("""{"sets":{},"gestures":{"longPress":[45]}}""")))
+    }
+
     @Test fun `the pad's buttons stay on the screen and off each other`() {
         val pad = defaultControls().filter { !it.inDrawer }
         for (c in pad) {
@@ -132,7 +174,7 @@ class LayoutJsonTest {
         assertEquals(0.8f, keys.sets.getValue(KeySets.MAP).first { it.id == "stick" }.scale)
         val trains = keys.sets.getValue("set-1")
         assertEquals(KeySets.GAME, trains.first { it.id == "k2" }.shows)
-        assertEquals(Keys.BACK_X, trains.first { it.id == "k2" }.x)
+        assertEquals(0.2683f, trains.first { it.id == "k2" }.x)
         assertEquals("F", trains.first { it.id == "k4" }.label)
         assertTrue(trains.filter { !it.own && it.shown }.map { it.id }.containsAll(listOf("stick", Keys.DRAWER)))
         assertEquals(0, keys.gestures[Gesture.TWO_FINGER_TAP].size)

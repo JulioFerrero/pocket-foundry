@@ -252,7 +252,8 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
 
     fun load() {
         if (keysMode && !prefs.getBoolean(SavedLayout.KEYS_SEE_THROUGH, false)) lowerSolidKeys()
-        if (!keysMode && !prefs.getBoolean(SavedLayout.PAD_PLACES_KEPT, false)) keepEditedPad()
+        if (keysMode) keepEdited(SavedLayout.KEYS_PLACES_KEPT, LayoutJson::keepKeysBefore099)
+        else keepEdited(SavedLayout.PAD_PLACES_KEPT, LayoutJson::keepPlacesBefore099)
         val saved = prefs.getString(savedKey, null)
         if (saved == null || saved == loaded) return
         loaded = saved
@@ -285,11 +286,12 @@ class PadLayout(private val context: Context, val keysMode: Boolean = false) {
         }
     }
 
-    private fun keepEditedPad() {
-        val edited = jsonOrNull(prefs.getString(savedKey, null))?.let(LayoutJson::keepPlacesBefore099)
+    private fun keepEdited(done: String, keep: (JSONObject) -> JSONObject?) {
+        if (prefs.getBoolean(done, false)) return
+        val edited = jsonOrNull(prefs.getString(savedKey, null))?.let(keep)
         prefs.edit {
             if (edited != null) putString(savedKey, edited.toString())
-            putBoolean(SavedLayout.PAD_PLACES_KEPT, true)
+            putBoolean(done, true)
         }
     }
 
