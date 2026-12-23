@@ -60,15 +60,27 @@ object AchievementQueue {
         }
     }
 
+    data class ResetResult(val cleared: Int, val warning: String? = null)
+
+    /** Advances an existing [snapshot] to match [current] without touching [queue] or creating a new baseline. */
+    fun syncSnapshot(current: File, snapshot: File): String? = synchronized(lock) {
+        if (!snapshot.exists()) return null
+        if (current.exists() && snapshot.length() == current.length() && sameBytes(snapshot, current)) return null
+        if (!current.exists() && snapshot.length() == 0L) return null
+        return writeSnapshot(current, snapshot)
+    }
+
     /** Clears queued achievements and resets [snapshot] to match [current] after a Steam Cloud download updates achievements.dat. */
-    fun resetToCurrent(current: File, snapshot: File, queue: File): String? = synchronized(lock) {
-        val queueWarning = if (queue.exists() && !queue.delete()) {
-            "Couldn't clear queued achievements after updating from Steam Cloud."
-        } else {
-            null
+    fun resetToCurrent(current: File, snapshot: File, queue: File): ResetResult = synchronized(lock) {
+        val queuedCount = readLocked(queue).size
+        val (cleared, queueWarning) = when {
+            !queue.exists() -> 0 to null
+            queue.delete() -> queuedCount to null
+            else -> 0 to "Couldn't clear queued achievements after updating from Steam Cloud."
         }
         val snapshotWarning = writeSnapshot(current, snapshot)
-        return listOfNotNull(queueWarning, snapshotWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+        val warning = listOfNotNull(queueWarning, snapshotWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+        return ResetResult(cleared, warning)
     }
 
     private fun collectLocked(

@@ -1,6 +1,7 @@
 package app.pocketfoundry.core.steam
 
 import app.pocketfoundry.core.steam.SteamSync.Status
+import app.pocketfoundry.ui.screens.saves.achievementNote
 import app.pocketfoundry.ui.screens.saves.cloudLook
 import app.pocketfoundry.ui.screens.saves.movedWords
 import org.junit.Assert.assertArrayEquals
@@ -44,20 +45,26 @@ class CloudAchievementsTest {
         assertEquals("Modded achievements", modded.title)
         assertTrue(vanilla.isAchievement)
         assertTrue(modded.isAchievement)
+        assertTrue(vanilla.isGameFile)
+        assertTrue(modded.isGameFile)
         assertFalse(CloudAchievements.isModded(vanilla.name))
         assertTrue(CloudAchievements.isModded(modded.name))
         assertFalse(vanilla.isBlueprint)
         assertFalse(vanilla.autosave)
     }
 
-    @Test fun `backup paths keep vanilla and modded copies separate and keep preserves bytes and timestamp`() {
+    @Test fun `backup paths keep vanilla and modded copies separate, handle uppercase names, and keep preserves bytes and timestamp`() {
         val dir = Files.createTempDirectory("ach-keep").toFile()
         try {
             val saved = Instant.parse("2026-12-23T10:00:00Z").toEpochMilli()
             val vanillaBackup = CloudAchievements.backup(dir, CloudAchievements.FILE, CloudAchievements.STEAM, saved, ZoneOffset.UTC)
             val moddedBackup = CloudAchievements.backup(dir, CloudAchievements.MODDED_FILE, CloudAchievements.STEAM, saved, ZoneOffset.UTC)
+            val upperVanilla = CloudAchievements.backup(dir, "ACHIEVEMENTS.DAT", CloudAchievements.STEAM, saved, ZoneOffset.UTC)
+            val mixedModded = CloudAchievements.backup(dir, "Achievements-Modded.DAT", CloudAchievements.STEAM, saved, ZoneOffset.UTC)
             assertEquals("achievements-steam-2026-12-23-100000.dat", vanillaBackup.name)
             assertEquals("achievements-modded-steam-2026-12-23-100000.dat", moddedBackup.name)
+            assertEquals("achievements-steam-2026-12-23-100000.dat", upperVanilla.name)
+            assertEquals("achievements-modded-steam-2026-12-23-100000.dat", mixedModded.name)
             assertNotEquals(vanillaBackup, moddedBackup)
 
             val local = File(dir, CloudAchievements.FILE).apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(saved) }
@@ -77,29 +84,102 @@ class CloudAchievementsTest {
         }
     }
 
-    @Test fun `resetToCurrent clears queued achievements and updates snapshot to downloaded cloud file`() {
+    @Test fun `resetToCurrent clears queued achievements, reports cleared count, and updates snapshot`() {
         val dir = Files.createTempDirectory("ach-reset").toFile()
         try {
             val current = File(dir, "achievements.dat").apply { writeBytes(byteArrayOf(7, 8, 9)) }
             val snapshot = File(dir, "achievements.before.dat").apply { writeBytes(byteArrayOf(1, 2, 3)) }
             val queue = File(dir, "achievements.queue")
-            AchievementQueue.enqueue(queue, listOf("automate-this", "eco-unfriendly"))
 
-            assertNull(AchievementQueue.resetToCurrent(current, snapshot, queue))
+            // Empty / missing queue reports 0 cleared.
+            val emptyReset = AchievementQueue.resetToCurrent(current, snapshot, queue)
+            assertEquals(0, emptyReset.cleared)
+            assertNull(emptyReset.warning)
+            assertArrayEquals(byteArrayOf(7, 8, 9), snapshot.readBytes())
+
+            // Non-empty queue reports exact cleared count.
+            snapshot.writeBytes(byteArrayOf(1, 2, 3))
+            AchievementQueue.enqueue(queue, listOf("automate-this", "eco-unfriendly"))
+            val reset = AchievementQueue.resetToCurrent(current, snapshot, queue)
+            assertEquals(2, reset.cleared)
+            assertNull(reset.warning)
             assertTrue(AchievementQueue.read(queue).isEmpty())
             assertFalse(queue.exists())
             assertArrayEquals(byteArrayOf(7, 8, 9), snapshot.readBytes())
 
-            // Non-empty directory blocks deletion/overwrite and produces warnings.
+            // Non-empty directory blocks deletion/overwrite and produces warnings with 0 cleared.
             val badQueue = File(dir, "bad.queue").apply { mkdirs(); File(this, "keep").writeText("x") }
             val badSnapshot = File(dir, "bad.snap").apply { mkdirs(); File(this, "keep").writeText("x") }
-            assertNotNull(AchievementQueue.resetToCurrent(current, badSnapshot, badQueue))
+            val badReset = AchievementQueue.resetToCurrent(current, badSnapshot, badQueue)
+            assertEquals(0, badReset.cleared)
+            assertNotNull(badReset.warning)
         } finally {
             dir.deleteRecursively()
         }
     }
 
-    @Test fun `cloud wording describes achievement file conflicts and transfers`() {
+    @Test fun `syncSnapshot advances existing snapshot without creating missing baseline or touching queue`() {
+        val dir = Files.createTempDirectory("ach-sync-snap").toFile()
+        try {
+            val current = File(dir, "achievements.dat").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val missingSnapshot = File(dir, "missing.before.dat")
+            val queue = File(dir, "achievements.queue")
+            AchievementQueue.enqueue(queue, listOf("automate-this"))
+
+            assertNull(AchievementQueue.syncSnapshot(current, missingSnapshot))
+            assertFalse(missingSnapshot.exists())
+            assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+
+            val snapshot = File(dir, "achievements.before.dat").apply { writeBytes(byteArrayOf(9)) }
+            assertNull(AchievementQueue.syncSnapshot(current, snapshot))
+            assertArrayEquals(byteArrayOf(1, 2, 3), snapshot.readBytes())
+            assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+
+            current.delete()
+            assertNull(AchievementQueue.syncSnapshot(current, snapshot))
+            assertEquals(0L, snapshot.length())
+            assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+
+            val badSnapshot = File(dir, "bad.snap").apply { mkdirs(); File(this, "keep").writeText("x") }
+            assertNotNull(AchievementQueue.syncSnapshot(current, badSnapshot))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `achievementPlan gates sync, snapshot advance, cloud reset, and skip correctly`() {
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(hasFiles = false, downloadedVanilla = true, conflictedVanilla = false, syncToSteam = true),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.RESET_FROM_CLOUD,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = true, conflictedVanilla = false, syncToSteam = true),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.RESET_FROM_CLOUD,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = true, conflictedVanilla = false, syncToSteam = false),
+        )
+        // Modded-only download leaves downloadedVanilla = false, so queue is not reset.
+        assertEquals(
+            CloudSync.AchievementPlan.SYNC_TO_STEAM,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = false, syncToSteam = true),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SYNC_SNAPSHOT,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = false, syncToSteam = false),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = true, syncToSteam = true),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = true, syncToSteam = false),
+        )
+    }
+
+    @Test fun `cloud wording describes achievement file conflicts, transfers, and cleared notes`() {
         val vanillaConflict = CloudSync.Conflict(ach(CloudAchievements.FILE), File(CloudAchievements.FILE))
         val moddedConflict = CloudSync.Conflict(ach(CloudAchievements.MODDED_FILE), File(CloudAchievements.MODDED_FILE))
         assertEquals("Choose achievements", cloudLook(Status.Choose(CloudSync.Result(emptyList(), emptyList(), listOf(vanillaConflict)))).words)
@@ -107,5 +187,33 @@ class CloudAchievementsTest {
         assertEquals("Choose for 2 files", cloudLook(Status.Choose(CloudSync.Result(emptyList(), emptyList(), listOf(vanillaConflict, moddedConflict)))).words)
         assertEquals("Sent 4 files to Steam.", movedWords(CloudSync.Result(emptyList(), listOf("a", "b", "c", "Achievements"), emptyList())))
         assertEquals("Got Modded achievements from Steam.", movedWords(CloudSync.Result(listOf("Modded achievements"), emptyList(), emptyList())))
+        assertEquals(
+            "Got Achievements and Blueprints from Steam, sent base and 2 achievements.",
+            movedWords(
+                CloudSync.Result(
+                    got = listOf("Achievements", "Blueprints"),
+                    sent = listOf("base"),
+                    later = emptyList(),
+                    achievements = 2,
+                )
+            ),
+        )
+        assertEquals(
+            "Cleared 1 queued achievement after updating from Steam Cloud.",
+            achievementNote(CloudSync.Result(emptyList(), emptyList(), emptyList(), clearedAchievements = 1)),
+        )
+        assertEquals(
+            "Cleared 3 queued achievements after updating from Steam Cloud. 2 achievements left in queue. Heads up.",
+            achievementNote(
+                CloudSync.Result(
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                    postponedAchievements = 2,
+                    achievementWarning = "Heads up.",
+                    clearedAchievements = 3,
+                )
+            ),
+        )
     }
 }

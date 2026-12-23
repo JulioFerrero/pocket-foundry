@@ -164,6 +164,7 @@ object SteamSync {
                 pendingAchievements = emptyList(),
                 postponedAchievements = result.postponedAchievements + result.pendingAchievements.size,
                 achievementWarning = result.achievementWarning,
+                clearedAchievements = result.clearedAchievements,
             )
         )
     }

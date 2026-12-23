@@ -1,9 +1,7 @@
 package app.pocketfoundry.core.steam
 
 import java.io.File
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -20,20 +18,14 @@ object CloudAchievements {
     const val MODDED_TITLE = "Modded achievements"
 
     const val BACKUPS = "achievement-backups"
-    const val PHONE = "phone"
-    const val STEAM = "steam"
-
-    private val ROOT = Regex("%[^%/]*%")
-    private val SAVED = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.ROOT)
+    const val PHONE = CloudSaves.PHONE
+    const val STEAM = CloudSaves.STEAM
 
     /** Returns [FILE] or [MODDED_FILE] if Steam Cloud [path] is a Factorio achievement file, or null otherwise. */
-    fun localName(path: String): String? {
-        val plain = path.replace('\\', '/').replace(ROOT, "").trimStart('/').lowercase()
-        return when (plain.removePrefix("remote/")) {
-            FILE -> FILE
-            MODDED_FILE -> MODDED_FILE
-            else -> null
-        }
+    fun localName(path: String): String? = when (CloudSaves.remoteName(path)) {
+        FILE -> FILE
+        MODDED_FILE -> MODDED_FILE
+        else -> null
     }
 
     fun isAchievementFile(name: String): Boolean =
@@ -59,14 +51,11 @@ object CloudAchievements {
         saved: Long,
         zone: ZoneId = ZoneId.systemDefault(),
     ): File {
-        val stem = fileName.removeSuffix(".dat").lowercase(Locale.ROOT)
-        return File(gameData, "$BACKUPS/$stem-$whose-${SAVED.format(Instant.ofEpochMilli(saved).atZone(zone))}.dat")
+        val stem = fileName.lowercase(Locale.ROOT).removeSuffix(".dat")
+        return File(gameData, "$BACKUPS/$stem-$whose-${CloudSaves.formatBackupTime(saved, zone)}.dat")
     }
 
     fun keep(gameData: File, file: File) {
-        val saved = file.lastModified()
-        val backup = backup(gameData, file.name, PHONE, saved)
-        file.copyTo(backup, overwrite = true)
-        backup.setLastModified(saved)
+        CloudSaves.copyBackup(file, backup(gameData, file.name, PHONE, file.lastModified()))
     }
 }

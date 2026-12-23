@@ -62,6 +62,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         val pendingAchievements: List<AchievementSync.Item> = emptyList(),
         val postponedAchievements: Int = 0,
         val achievementWarning: String? = null,
+        val clearedAchievements: Int = 0,
     )
 
     class TooHeavy(val bytes: Long) : IOException("$bytes bytes to move")
@@ -73,7 +74,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
     private class Put(val file: File, val path: String, val name: String, val sha: String,
                       val localSha: String = sha, val isBlueprint: Boolean = false,
                       val isAchievement: Boolean = false) {
-        val title get() = CloudBlueprints.titleOrNull(name) ?: CloudAchievements.titleOrNull(name) ?: name.removeSuffix(".zip")
+        val title get() = CloudSaves.title(name)
     }
 
     private val service = steam.unified.createService(Cloud::class.java)
@@ -248,13 +249,9 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             if (limit != null && bytes > limit) throw TooHeavy(bytes)
 
             if (gameData != null) {
-                for (mine in keepPhones) {
-                    if (mine.isBlueprint) CloudBlueprints.keep(gameData, mine.file)
-                    else if (mine.isAchievement) CloudAchievements.keep(gameData, mine.file)
-                }
+                for (mine in keepPhones) keepPhone(gameData, mine)
                 for (save in keepSteams) {
-                    val backup = if (save.isBlueprint) CloudBlueprints.backup(gameData, CloudBlueprints.STEAM, save.time)
-                    else CloudAchievements.backup(gameData, save.name, CloudAchievements.STEAM, save.time)
+                    val backup = backupSteam(gameData, save)
                     bring(save, backup) { onProgress("Keeping Steam's ${save.title.lowercase()}", null) }
                 }
             }
@@ -271,22 +268,31 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             val achievementsConflicted = later.any { conflict ->
                 conflict.save.isAchievement && !CloudAchievements.isModded(conflict.save.name)
             }
-            val synced = when {
-                achievementFiles == null -> AchievementSync.Outcome(0)
-                updatedAchievementsFromCloud -> {
-                    val warning = AchievementQueue.resetToCurrent(
-                        achievementFiles.current,
+            val plan = achievementPlan(
+                hasFiles = achievementFiles != null,
+                downloadedVanilla = updatedAchievementsFromCloud,
+                conflictedVanilla = achievementsConflicted,
+                syncToSteam = achievementFiles?.syncToSteam == true,
+            )
+            val synced = when (plan) {
+                AchievementPlan.SKIP -> AchievementSync.Outcome(0)
+                AchievementPlan.RESET_FROM_CLOUD -> {
+                    val reset = AchievementQueue.resetToCurrent(
+                        achievementFiles!!.current,
                         achievementFiles.snapshot,
                         achievementFiles.queue,
                     )
+                    AchievementSync.Outcome(0, warning = reset.warning, cleared = reset.cleared)
+                }
+                AchievementPlan.SYNC_SNAPSHOT -> {
+                    val warning = AchievementQueue.syncSnapshot(achievementFiles!!.current, achievementFiles.snapshot)
                     AchievementSync.Outcome(0, warning = warning)
                 }
-                !achievementFiles.syncToSteam || achievementsConflicted -> AchievementSync.Outcome(0)
-                else -> {
+                AchievementPlan.SYNC_TO_STEAM -> {
                     cancel.check()
                     onProgress("Checking achievements", null)
                     AchievementSync.sync(
-                        achievementFiles.current,
+                        achievementFiles!!.current,
                         achievementFiles.snapshot,
                         achievementFiles.queue,
                         { achievementFiles.loadPrototypes { onProgress("Reading achievement definitions", null) } },
@@ -306,11 +312,21 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 synced.pending,
                 synced.postponed,
                 synced.warning,
+                synced.cleared,
             )
         } finally {
             tempUploads.forEach { it.delete() }
         }
     }
+
+    private fun keepPhone(gameData: File, mine: Put) {
+        if (mine.isBlueprint) CloudBlueprints.keep(gameData, mine.file)
+        else if (mine.isAchievement) CloudAchievements.keep(gameData, mine.file)
+    }
+
+    private fun backupSteam(gameData: File, save: CloudSave): File =
+        if (save.isBlueprint) CloudBlueprints.backup(gameData, CloudBlueprints.STEAM, save.time)
+        else CloudAchievements.backup(gameData, save.name, CloudAchievements.STEAM, save.time)
 
     private fun packBlueprint(bp: Put, dir: File): Put {
         dir.mkdirs()
@@ -473,7 +489,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             }
             ready.setLastModified(save.time)
             cancel.check()
-            val where = if (save.isBlueprint || save.isAchievement) "Factorio's folder" else "the saves folder"
+            val where = if (save.isGameFile) "Factorio's folder" else "the saves folder"
             if (!ready.renameTo(target)) throw IOException("Couldn't put ${save.title} in $where")
             return localSha
         } finally {
@@ -524,11 +540,26 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         override fun write(b: ByteArray, off: Int, len: Int) {}
     }
 
-    private companion object {
+    internal enum class AchievementPlan { SKIP, RESET_FROM_CLOUD, SYNC_SNAPSHOT, SYNC_TO_STEAM }
+
+    internal companion object {
         const val TAG = "SteamCloud"
         const val PART = ".steam-download"
         const val BP_UPLOAD = ".steam-upload"
         // Steam's EHTTPMethod. PUT is the one it asks for, and what anything else falls back to.
         const val HTTP_POST = 3
+
+        fun achievementPlan(
+            hasFiles: Boolean,
+            downloadedVanilla: Boolean,
+            conflictedVanilla: Boolean,
+            syncToSteam: Boolean,
+        ): AchievementPlan = when {
+            !hasFiles -> AchievementPlan.SKIP
+            downloadedVanilla -> AchievementPlan.RESET_FROM_CLOUD
+            conflictedVanilla -> AchievementPlan.SKIP
+            !syncToSteam -> AchievementPlan.SYNC_SNAPSHOT
+            else -> AchievementPlan.SYNC_TO_STEAM
+        }
     }
 }

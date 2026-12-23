@@ -21,6 +21,7 @@ object AchievementSync {
         val pending: List<Item> = emptyList(),
         val postponed: Int = 0,
         val warning: String? = null,
+        val cleared: Int = 0,
     )
 
     data class Location(

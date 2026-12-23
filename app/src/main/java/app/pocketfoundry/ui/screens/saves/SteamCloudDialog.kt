@@ -253,9 +253,9 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                 val head = when {
                     saves.isEmpty() && ach.size == 1 -> "1 achievement unlocked. Sync with Steam?"
                     saves.isEmpty() && ach.isNotEmpty() -> "${ach.size} achievements unlocked. Sync with Steam?"
-                    saves.size == 1 && (saves[0].save.isBlueprint || saves[0].save.isAchievement) -> "${saves[0].save.title} changed both here and on Steam."
+                    saves.size == 1 && saves[0].save.isGameFile -> "${saves[0].save.title} changed both here and on Steam."
                     saves.size == 1 -> "\"${saves[0].save.title}\" changed both here and on Steam."
-                    saves.any { it.save.isBlueprint || it.save.isAchievement } -> "${saves.size} files changed both here and on Steam."
+                    saves.any { it.save.isGameFile } -> "${saves.size} files changed both here and on Steam."
                     else -> "${saves.size} saves changed both here and on Steam."
                 }
                 val detail = when {
@@ -403,7 +403,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                 picked = pick
                 host.close()
             }
-        val ask = if (save.isBlueprint || save.isAchievement) "Which ${save.title.lowercase()} to keep?" else "Which ${save.title} to keep?"
+        val ask = if (save.isGameFile) "Which ${save.title.lowercase()} to keep?" else "Which ${save.title} to keep?"
         host.show(ask, 560, "Later", onDismiss = { mainHandler.post { onPicked(picked) } }) {
             when {
                 save.isBlueprint -> message(

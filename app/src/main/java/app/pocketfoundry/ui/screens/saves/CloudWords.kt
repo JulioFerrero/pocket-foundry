@@ -30,7 +30,7 @@ internal fun cloudLook(status: Status): CloudLook = when (status) {
                 if (CloudAchievements.isModded(choices[0].save.name)) "Choose modded achievements" else "Choose achievements"
             choices.size == 1 && ach == 0 -> "Choose a save"
             ach > 0 -> "Choose for ${choices.size + ach} items"
-            choices.any { it.save.isBlueprint || it.save.isAchievement } -> "Choose for ${choices.size} files"
+            choices.any { it.save.isGameFile } -> "Choose for ${choices.size} files"
             else -> "Choose for ${choices.size} saves"
         }
         CloudLook(CloudMark.NEEDS_YOU, words)
@@ -59,12 +59,17 @@ internal fun movedWords(result: CloudSync.Result): String? {
 }
 
 internal fun achievementNote(result: CloudSync.Result): String? {
+    val cleared = when (result.clearedAchievements) {
+        0 -> null
+        1 -> "Cleared 1 queued achievement after updating from Steam Cloud."
+        else -> "Cleared ${result.clearedAchievements} queued achievements after updating from Steam Cloud."
+    }
     val queued = when (result.postponedAchievements) {
         0 -> null
         1 -> "1 achievement left in queue."
         else -> "${result.postponedAchievements} achievements left in queue."
     }
-    return listOfNotNull(queued, result.achievementWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+    return listOfNotNull(cleared, queued, result.achievementWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
 }
 
 internal fun autosaveWords(result: CloudSync.Result): String? {
