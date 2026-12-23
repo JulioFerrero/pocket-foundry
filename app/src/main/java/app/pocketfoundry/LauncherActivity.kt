@@ -51,6 +51,7 @@ import app.pocketfoundry.ui.screens.launcher.SettingsScreen
 import app.pocketfoundry.ui.screens.launcher.SignInActivity
 import app.pocketfoundry.ui.screens.launcher.WelcomeScreen
 import app.pocketfoundry.ui.screens.layout.LayoutActivity
+import app.pocketfoundry.ui.screens.saves.SteamCloudDialog
 import app.pocketfoundry.ui.stage.Stage
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.DialogHost
@@ -101,7 +102,18 @@ class LauncherActivity : FullScreenActivity() {
     private var afterAsking: (() -> Unit)? = null
     private var onPicked: ((List<Uri>) -> Unit)? = null
     private val sessionChanged: () -> Unit = { refresh() }
-    private val cloudChanged: () -> Unit = { if (SteamSync.running) home.showCloud(busy) else refresh() }
+    private var showedDumpDialog = false
+    private val cloudChanged: () -> Unit = {
+        val s = SteamSync.status
+        val dumping = s is SteamSync.Status.Working && s.collectingData
+        if (dumping && !showedDumpDialog && !host.isOpen) {
+            showedDumpDialog = true
+            SteamCloudDialog(this).show()
+        } else if (!dumping) {
+            showedDumpDialog = false
+        }
+        if (SteamSync.running) home.showCloud(busy) else refresh()
+    }
 
     // Android may recreate the activity while the picker is open.
     private val gamePicker = registerForActivityResult(StartActivityForResult()) { result -> picked(result)?.let(::importGame) }

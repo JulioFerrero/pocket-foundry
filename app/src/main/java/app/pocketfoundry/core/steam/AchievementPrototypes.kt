@@ -3,17 +3,18 @@ package app.pocketfoundry.core.steam
 import app.pocketfoundry.core.runtime.Program
 import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Paths
-import org.json.JSONException
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.Reader
+import java.util.concurrent.TimeUnit
 
 /**
  * Extracts Factorio's official achievement prototype definitions once per installed game version by running
- * `factorio --dump-data` in a clean temporary write-data directory, stream-filtering only `*achievement`
- * entries out of `script-output/data-raw-dump.json`, and caching the compact result as JSON.
+ * headless `factorio --dump-data` in a clean temporary write-data directory, streaming only `*achievement`
+ * entries out of `script-output/data-raw-dump.json` via [JsonReader], and caching the compact JSON result.
  */
 object AchievementPrototypes {
     data class Prototype(
@@ -29,6 +30,7 @@ object AchievementPrototypes {
     )
 
     private const val DUMP_TIMEOUT_SECONDS = 90L
+    private const val CANCEL_POLL_MS = 250L
     private const val VERSION_HEADER = "; version=13\n"
     private const val DATA_RAW_DUMP = "script-output/data-raw-dump.json"
 
@@ -56,8 +58,8 @@ object AchievementPrototypes {
     }
 
     /**
-     * Loads cached prototypes matching [paths.gameReadData], or runs `factorio --dump-data` once to rebuild
-     * the cache. Deletes the temporary `write-data` directory (including the full `data-raw-dump.json`).
+     * Loads cached prototypes matching [paths.gameReadData], or runs headless `factorio --dump-data` once to
+     * rebuild the cache. Deletes the temporary `write-data` directory (including the full `data-raw-dump.json`).
      */
     fun loadOrDump(
         paths: Paths,
@@ -87,51 +89,35 @@ object AchievementPrototypes {
         }
     }
 
-    /**
-     * Streams a Factorio `data-raw-dump.json` file, skipping every top-level section that doesn't end with
-     * `achievement` without loading the multi-MB dump into memory.
-     */
+    /** Streams a Factorio `data-raw-dump.json`, skipping every top-level section that doesn't end with `achievement`. */
     fun extractFromDataRawDump(file: File): Map<String, Prototype> =
         file.bufferedReader(Charsets.UTF_8, 64 * 1024).use(::extractFromDataRawDump)
 
     fun extractFromDataRawDump(reader: Reader): Map<String, Prototype> {
-        val input = if (reader is BufferedReader) reader else BufferedReader(reader)
         val result = LinkedHashMap<String, Prototype>()
-        val first = nextNonWhitespace(input)
-        if (first != '{'.code) throw IOException("Unexpected start of data-raw-dump.json")
-
-        var ch = nextNonWhitespace(input)
-        if (ch == '}'.code) return result
-        while (ch != -1) {
-            if (ch != '"'.code) throw IOException("Expected top-level key in data-raw-dump.json")
-            val key = readJsonString(input)
-            if (nextNonWhitespace(input) != ':'.code) throw IOException("Expected ':' after '$key' in data-raw-dump.json")
-            val valStart = nextNonWhitespace(input)
-            if (key.endsWith("achievement") && valStart == '{'.code) {
-                val sectionText = readRawValue(input, valStart)
-                val section = try {
-                    JSONObject(sectionText)
-                } catch (e: JSONException) {
-                    throw IOException("Invalid JSON in '$key' section of data-raw-dump.json", e)
+        JsonReader(reader).use { json ->
+            json.beginObject()
+            while (json.hasNext()) {
+                val sectionName = json.nextName()
+                if (sectionName.endsWith("achievement") && json.peek() == JsonToken.BEGIN_OBJECT) {
+                    json.beginObject()
+                    while (json.hasNext()) {
+                        val entryKey = json.nextName()
+                        if (json.peek() == JsonToken.BEGIN_OBJECT) {
+                            val proto = readPrototype(json, defaultType = sectionName, defaultName = entryKey)
+                            result[proto.name] = proto
+                        } else {
+                            json.skipValue()
+                        }
+                    }
+                    json.endObject()
+                } else {
+                    json.skipValue()
                 }
-                val names = section.keys()
-                while (names.hasNext()) {
-                    val name = names.next()
-                    val obj = section.optJSONObject(name) ?: continue
-                    val proto = prototypeFromJson(obj, defaultType = key, defaultName = name)
-                    result[proto.name] = proto
-                }
-            } else {
-                skipValue(input, valStart)
             }
-            ch = nextNonWhitespace(input)
-            when (ch) {
-                ','.code -> ch = nextNonWhitespace(input)
-                '}'.code -> return result
-                else -> throw IOException("Unexpected token after '$key' in data-raw-dump.json")
-            }
+            json.endObject()
         }
-        throw IOException("Truncated data-raw-dump.json")
+        return result
     }
 
     /** Parses Factorio energy strings such as "10GJ", "500MJ", or "2.5kJ" into joules. */
@@ -141,6 +127,59 @@ object AchievementPrototypes {
         val multiplier = SI_PREFIXES[match.groupValues[2]] ?: return null
         return value * multiplier
     }
+
+    private fun readPrototype(json: JsonReader, defaultType: String, defaultName: String): Prototype {
+        var type = defaultType
+        var name = defaultName
+        var amount: Double? = null
+        var distance: Double? = null
+        var minimumDistance: Double? = null
+        var minimumDamage: Double? = null
+        var minimumEnergyProduced: Double? = null
+        var moreThanManually = false
+        var objectiveCondition: String? = null
+
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "type" -> type = readStringOrSkip(json) ?: type
+                "name" -> name = readStringOrSkip(json) ?: name
+                "amount" -> amount = readDoubleOrSkip(json)
+                "distance" -> distance = readDoubleOrSkip(json)
+                "minimum_distance" -> minimumDistance = readDoubleOrSkip(json)
+                "minimum_damage" -> minimumDamage = readDoubleOrSkip(json)
+                "minimum_energy_produced" -> minimumEnergyProduced = readStringOrSkip(json)?.let(::parseEnergyJoules)
+                "more_than_manually" -> moreThanManually = readBooleanOrSkip(json) ?: false
+                "objective_condition" -> objectiveCondition = readStringOrSkip(json)
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+
+        return Prototype(
+            type = type,
+            name = name,
+            amount = amount,
+            distance = distance,
+            minimumDistance = minimumDistance,
+            minimumDamage = minimumDamage,
+            minimumEnergyProduced = minimumEnergyProduced,
+            moreThanManually = moreThanManually,
+            objectiveCondition = objectiveCondition,
+        )
+    }
+
+    private fun readStringOrSkip(json: JsonReader): String? =
+        if (json.peek() == JsonToken.STRING) json.nextString().takeIf { it.isNotEmpty() }
+        else { json.skipValue(); null }
+
+    private fun readDoubleOrSkip(json: JsonReader): Double? =
+        if (json.peek() == JsonToken.NUMBER) json.nextDouble().takeIf { !it.isNaN() }
+        else { json.skipValue(); null }
+
+    private fun readBooleanOrSkip(json: JsonReader): Boolean? =
+        if (json.peek() == JsonToken.BOOLEAN) json.nextBoolean()
+        else { json.skipValue(); null }
 
     private fun runDumpData(paths: Paths, dumpDir: File, cancel: Cancel): Program.Exit {
         if (!paths.gameBinary.isFile) throw IOException("Factorio binary not found.")
@@ -152,10 +191,17 @@ object AchievementPrototypes {
                 "write-data=${dumpDir.path}\n"
         )
         paths.achievementDumpLog.parentFile?.mkdirs()
+        // --dump-data runs headlessly without opening a window or audio device; clear display env explicitly.
+        val headlessEnv = mapOf(
+            "DISPLAY" to "",
+            "SDL_VIDEODRIVER" to "dummy",
+            "SDL_AUDIODRIVER" to "dummy",
+        )
         val program = Program.start(
             paths,
             listOf(paths.gameBinary.path, "--config", config.path, "--dump-data"),
             paths.achievementDumpLog,
+            environment = headlessEnv,
         )
         val deadline = System.nanoTime() + DUMP_TIMEOUT_SECONDS * 1_000_000_000L
         while (true) {
@@ -163,7 +209,7 @@ object AchievementPrototypes {
                 program.kill()
                 cancel.check()
             }
-            program.waitFor(1)?.let { return it }
+            program.waitFor(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)?.let { return it }
             if (System.nanoTime() >= deadline) {
                 program.kill()
                 throw IOException("Factorio --dump-data timed out after ${DUMP_TIMEOUT_SECONDS}s.")
@@ -225,134 +271,11 @@ object AchievementPrototypes {
         }
     }
 
-    private fun prototypeFromJson(obj: JSONObject, defaultType: String, defaultName: String): Prototype =
-        Prototype(
-            type = obj.optStringOrNull("type") ?: defaultType,
-            name = obj.optStringOrNull("name") ?: defaultName,
-            amount = obj.optDoubleOrNull("amount"),
-            distance = obj.optDoubleOrNull("distance"),
-            minimumDistance = obj.optDoubleOrNull("minimum_distance"),
-            minimumDamage = obj.optDoubleOrNull("minimum_damage"),
-            minimumEnergyProduced = obj.optStringOrNull("minimum_energy_produced")?.let(::parseEnergyJoules),
-            moreThanManually = obj.optBoolean("more_than_manually", false),
-            objectiveCondition = obj.optStringOrNull("objective_condition"),
-        )
-
     private fun JSONObject.optDoubleOrNull(key: String): Double? =
         if (!has(key) || isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
 
     private fun JSONObject.optStringOrNull(key: String): String? =
         if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
-
-    private fun nextNonWhitespace(reader: BufferedReader): Int {
-        while (true) {
-            val c = reader.read()
-            if (c == -1 || c > ' '.code) return c
-        }
-    }
-
-    /** Reads a JSON string whose opening quote has already been consumed. */
-    private fun readJsonString(reader: BufferedReader): String {
-        val sb = StringBuilder()
-        while (true) {
-            val c = reader.read()
-            if (c == -1) throw IOException("Unterminated string in data-raw-dump.json")
-            if (c == '"'.code) return sb.toString()
-            if (c == '\\'.code) {
-                val esc = reader.read()
-                when (esc) {
-                    '"'.code, '\\'.code, '/'.code -> sb.append(esc.toChar())
-                    'b'.code -> sb.append('\b')
-                    'f'.code -> sb.append('\u000C')
-                    'n'.code -> sb.append('\n')
-                    'r'.code -> sb.append('\r')
-                    't'.code -> sb.append('\t')
-                    'u'.code -> {
-                        val hex = CharArray(4)
-                        for (i in 0..3) {
-                            val h = reader.read()
-                            if (h == -1) throw IOException("Truncated unicode escape in data-raw-dump.json")
-                            hex[i] = h.toChar()
-                        }
-                        sb.append(String(hex).toInt(16).toChar())
-                    }
-                    else -> throw IOException("Invalid escape in data-raw-dump.json")
-                }
-            } else {
-                sb.append(c.toChar())
-            }
-        }
-    }
-
-    private fun readRawValue(reader: BufferedReader, firstChar: Int): String {
-        val sb = StringBuilder()
-        sb.append(firstChar.toChar())
-        var depth = 1
-        var inString = false
-        var escaped = false
-        while (depth > 0) {
-            val c = reader.read()
-            if (c == -1) throw IOException("Truncated JSON value in data-raw-dump.json")
-            sb.append(c.toChar())
-            if (inString) {
-                if (escaped) escaped = false
-                else if (c == '\\'.code) escaped = true
-                else if (c == '"'.code) inString = false
-            } else {
-                when (c) {
-                    '"'.code -> inString = true
-                    '{'.code, '['.code -> depth++
-                    '}'.code, ']'.code -> depth--
-                }
-            }
-        }
-        return sb.toString()
-    }
-
-    private fun skipValue(reader: BufferedReader, firstChar: Int) {
-        when (firstChar) {
-            '{'.code, '['.code -> {
-                var depth = 1
-                var inString = false
-                var escaped = false
-                while (depth > 0) {
-                    val c = reader.read()
-                    if (c == -1) throw IOException("Truncated JSON value in data-raw-dump.json")
-                    if (inString) {
-                        if (escaped) escaped = false
-                        else if (c == '\\'.code) escaped = true
-                        else if (c == '"'.code) inString = false
-                    } else {
-                        when (c) {
-                            '"'.code -> inString = true
-                            '{'.code, '['.code -> depth++
-                            '}'.code, ']'.code -> depth--
-                        }
-                    }
-                }
-            }
-            '"'.code -> {
-                var escaped = false
-                while (true) {
-                    val c = reader.read()
-                    if (c == -1) throw IOException("Unterminated string in data-raw-dump.json")
-                    if (escaped) escaped = false
-                    else if (c == '\\'.code) escaped = true
-                    else if (c == '"'.code) return
-                }
-            }
-            else -> {
-                while (true) {
-                    reader.mark(1)
-                    val c = reader.read()
-                    if (c == -1 || c == ','.code || c == '}'.code || c == ']'.code || c <= ' '.code) {
-                        if (c != -1) reader.reset()
-                        return
-                    }
-                }
-            }
-        }
-    }
 
     private val ENERGY_REGEX = Regex("""^([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*([kKMGTPEZY]?)[jJ]$""")
     private val SI_PREFIXES = mapOf(

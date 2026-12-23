@@ -12,7 +12,10 @@ class CloudLook(val mark: CloudMark, val words: String)
 internal fun cloudLook(status: Status): CloudLook = when (status) {
     Status.SignedOut -> CloudLook(CloudMark.NONE, "Sign in to sync")
     Status.NotChecked -> CloudLook(CloudMark.NONE, "Not checked yet")
-    is Status.Working -> CloudLook(CloudMark.WORKING, status.done?.let { "Syncing ${(it * 100).roundToInt()}%" } ?: "Syncing…")
+    is Status.Working -> CloudLook(
+        CloudMark.WORKING,
+        if (status.collectingData) "Reading data…" else status.done?.let { "Syncing ${(it * 100).roundToInt()}%" } ?: "Syncing…",
+    )
     is Status.Synced -> CloudLook(CloudMark.DONE, "Synced" + when (val apart = status.result.later.size) {
         0 -> ""
         1 -> ", except 1 autosave"

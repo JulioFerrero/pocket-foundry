@@ -17,7 +17,10 @@ class Program private constructor(private val process: Process, val pid: Int) {
 
     fun waitFor(): Exit = Exit(process.waitFor())
 
-    fun waitFor(seconds: Long): Exit? = if (process.waitFor(seconds, TimeUnit.SECONDS)) Exit(process.exitValue()) else null
+    fun waitFor(seconds: Long): Exit? = waitFor(seconds, TimeUnit.SECONDS)
+
+    fun waitFor(timeout: Long, unit: TimeUnit): Exit? =
+        if (process.waitFor(timeout, unit)) Exit(process.exitValue()) else null
 
     /** A program that has just exited may already be gone. */
     fun signal(signal: Int) {
