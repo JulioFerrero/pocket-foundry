@@ -48,6 +48,8 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         val current: File,
         val snapshot: File,
         val queue: File,
+        val gameReadData: File? = null,
+        val prototypesCache: File? = null,
         val loadPrototypes: (onDump: () -> Unit) -> Map<String, AchievementPrototypes.Prototype>,
     )
 
@@ -229,6 +231,8 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     steam,
                     cancel,
                     achievementActions,
+                    achievementFiles.gameReadData,
+                    achievementFiles.prototypesCache,
                 )
             } else {
                 AchievementSync.Outcome(0)

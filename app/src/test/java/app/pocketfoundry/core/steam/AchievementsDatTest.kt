@@ -173,6 +173,24 @@ class AchievementsDatTest {
         assertNull(AchievementPrototypes.parseEnergyJoules("10W"))
     }
 
+    @Test fun `extracts and safely resolves Factorio mod icon paths`() {
+        val data = temp.newFolder("data")
+        val png = File(data, "base/graphics/achievement/mass-production-3.png")
+        png.parentFile?.mkdirs()
+        png.writeBytes(byteArrayOf(1, 2, 3))
+
+        val json = """
+            {"produce-achievement":{"mass-production-3":{"type":"produce-achievement","name":"mass-production-3","amount":20000000,"icon":"__base__/graphics/achievement/mass-production-3.png"}}}
+        """.trimIndent()
+        val protos = AchievementPrototypes.extractFromDataRawDump(json.reader())
+        val icon = protos.getValue("mass-production-3").icon
+        assertEquals("__base__/graphics/achievement/mass-production-3.png", icon)
+        assertEquals(png.canonicalFile, AchievementPrototypes.resolveIcon(data, icon))
+        assertNull(AchievementPrototypes.resolveIcon(data, "__base__/../../secret.png"))
+        assertNull(AchievementPrototypes.resolveIcon(data, "__base__/graphics/achievement/missing.png"))
+        assertNull(AchievementPrototypes.resolveIcon(data, "relative/path.png"))
+    }
+
     @Test fun `caches dumped prototypes once per game version and cleans up temp dump dir`() {
         val files = temp.newFolder("files")
         val paths = Paths(files, temp.newFolder("native"))

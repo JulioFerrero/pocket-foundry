@@ -14,7 +14,7 @@ import java.io.IOException
 object AchievementSync {
     enum class Action { SYNC, POSTPONE, DISCARD }
 
-    data class Item(val id: String, val displayName: String, val description: String?)
+    data class Item(val id: String, val displayName: String, val description: String?, val icon: File? = null)
 
     class Outcome(
         val sent: Int,
@@ -41,10 +41,20 @@ object AchievementSync {
         steam: SteamConnection,
         cancel: Cancel,
         actions: Map<String, Action> = emptyMap(),
+        gameReadData: File? = null,
+        prototypesCache: File? = null,
     ): Outcome {
-        val collectWarning = AchievementQueue.collectChanges(achievementsFile, snapshotFile, queueFile, loadPrototypes)
+        var prototypes: Map<String, AchievementPrototypes.Prototype> = emptyMap()
+        val trackedLoad: () -> Map<String, AchievementPrototypes.Prototype> = {
+            loadPrototypes().also { prototypes = it }
+        }
+        val collectWarning = AchievementQueue.collectChanges(achievementsFile, snapshotFile, queueFile, trackedLoad)
         val queued = AchievementQueue.read(queueFile)
         if (queued.isEmpty()) return Outcome(0, warning = collectWarning)
+
+        if (gameReadData != null && prototypesCache != null && prototypes.isEmpty()) {
+            prototypes = AchievementPrototypes.loadCached(prototypesCache, gameReadData).orEmpty()
+        }
 
         val steamId = steam.steamId ?: return Outcome(
             0,
@@ -77,7 +87,10 @@ object AchievementSync {
                         Action.SYNC -> chosenSync += id
                         Action.DISCARD -> toDrop += id
                         Action.POSTPONE -> postponed++
-                        null -> pending += Item(id, loc.displayName ?: readableName(id), loc.description)
+                        null -> {
+                            val icon = gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) }
+                            pending += Item(id, loc.displayName ?: readableName(id), loc.description, icon)
+                        }
                     }
                 }
             }

@@ -27,8 +27,10 @@ object AchievementPrototypes {
         val minimumEnergyProduced: Double? = null,
         val moreThanManually: Boolean = false,
         val objectiveCondition: String? = null,
+        val icon: String? = null,
     )
 
+    private const val CACHE_SCHEMA = 2
     private const val DUMP_TIMEOUT_SECONDS = 90L
     private const val CANCEL_POLL_MS = 250L
     private const val VERSION_HEADER = "; version=13\n"
@@ -128,6 +130,15 @@ object AchievementPrototypes {
         return value * multiplier
     }
 
+    /** Resolves a Factorio icon path such as "__base__/graphics/achievement/x.png" under [gameReadData]. */
+    fun resolveIcon(gameReadData: File, icon: String?): File? {
+        if (icon.isNullOrBlank()) return null
+        val match = MOD_PATH_REGEX.matchEntire(icon) ?: return null
+        val file = File(File(gameReadData, match.groupValues[1]), match.groupValues[2]).canonicalFile
+        val root = gameReadData.canonicalFile
+        return file.takeIf { it.isFile && it.path.startsWith(root.path + File.separator) }
+    }
+
     private fun readPrototype(json: JsonReader, defaultType: String, defaultName: String): Prototype {
         var type = defaultType
         var name = defaultName
@@ -138,6 +149,7 @@ object AchievementPrototypes {
         var minimumEnergyProduced: Double? = null
         var moreThanManually = false
         var objectiveCondition: String? = null
+        var icon: String? = null
 
         json.beginObject()
         while (json.hasNext()) {
@@ -151,6 +163,7 @@ object AchievementPrototypes {
                 "minimum_energy_produced" -> minimumEnergyProduced = readStringOrSkip(json)?.let(::parseEnergyJoules)
                 "more_than_manually" -> moreThanManually = readBooleanOrSkip(json) ?: false
                 "objective_condition" -> objectiveCondition = readStringOrSkip(json)
+                "icon" -> icon = readStringOrSkip(json)
                 else -> json.skipValue()
             }
         }
@@ -166,6 +179,7 @@ object AchievementPrototypes {
             minimumEnergyProduced = minimumEnergyProduced,
             moreThanManually = moreThanManually,
             objectiveCondition = objectiveCondition,
+            icon = icon,
         )
     }
 
@@ -221,6 +235,7 @@ object AchievementPrototypes {
         if (!cacheFile.isFile) return null
         return runCatching {
             val root = JSONObject(cacheFile.readText(Charsets.UTF_8))
+            if (root.optInt("schema") != CACHE_SCHEMA) return null
             if (root.optString("version") != expectedVersion) return null
             val table = root.optJSONObject("achievements") ?: return null
             val result = LinkedHashMap<String, Prototype>()
@@ -240,6 +255,7 @@ object AchievementPrototypes {
                     minimumEnergyProduced = obj.optDoubleOrNull("minimum_energy_produced"),
                     moreThanManually = obj.optBoolean("more_than_manually", false),
                     objectiveCondition = obj.optStringOrNull("objective_condition"),
+                    icon = obj.optStringOrNull("icon"),
                 )
             }
             result.takeIf { it.isNotEmpty() }
@@ -257,9 +273,11 @@ object AchievementPrototypes {
             proto.minimumEnergyProduced?.let { obj.put("minimum_energy_produced", it) }
             if (proto.moreThanManually) obj.put("more_than_manually", true)
             proto.objectiveCondition?.let { obj.put("objective_condition", it) }
+            proto.icon?.let { obj.put("icon", it) }
             achievements.put(name, obj)
         }
         val root = JSONObject()
+            .put("schema", CACHE_SCHEMA)
             .put("version", version)
             .put("achievements", achievements)
         cacheFile.parentFile?.mkdirs()
@@ -277,6 +295,7 @@ object AchievementPrototypes {
     private fun JSONObject.optStringOrNull(key: String): String? =
         if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
+    private val MOD_PATH_REGEX = Regex("""^__([^/]+)__/(.+)$""")
     private val ENERGY_REGEX = Regex("""^([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*([kKMGTPEZY]?)[jJ]$""")
     private val SI_PREFIXES = mapOf(
         "" to 1.0,

@@ -113,6 +113,8 @@ object SteamSync {
                         paths.achievements,
                         paths.achievementsSnapshot,
                         paths.achievementsQueue,
+                        paths.gameReadData,
+                        paths.achievementsPrototypes,
                     ) { onDump ->
                         AchievementPrototypes.loadOrDump(paths, now.cancel, onDump = {
                             mainHandler.post {

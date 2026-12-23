@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.screens.saves
 
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.text.InputFilter
 import android.text.InputType
@@ -10,6 +11,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.LauncherActivity
@@ -348,8 +350,22 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
             titleEnd = counter,
             onDismiss = { mainHandler.post { onPicked(picked) } },
         ) {
-            add(label(launcher, item.displayName, 17f, Factorio.TEXT, 600), bottom = if (item.description != null) 4 else 12)
-            item.description?.let { add(label(launcher, it, 14f, Factorio.MUTED), bottom = 12) }
+            val bitmap = item.icon?.let { file -> runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() }
+            add(row(launcher) {
+                gravity = Gravity.CENTER_VERTICAL
+                if (bitmap != null) {
+                    val icon = ImageView(launcher).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageBitmap(bitmap)
+                        contentDescription = item.displayName
+                    }
+                    add(stack(launcher, Frame.DEEP, padding = 4) { add(icon, width = 64, height = 64) }, end = 12)
+                }
+                add(column(launcher, gap = 4) {
+                    add(label(launcher, item.displayName, 17f, Factorio.TEXT, 600))
+                    item.description?.let { add(label(launcher, it, 14f, Factorio.MUTED)) }
+                }, width = 0, weight = 1f)
+            }, bottom = 12)
             add(row(launcher) {
                 add(choice("Discard", "Don't sync", Tone.GREY, AchievementSync.Action.DISCARD),
                     width = 0, height = BUTTON_HEIGHT, weight = 1f)
