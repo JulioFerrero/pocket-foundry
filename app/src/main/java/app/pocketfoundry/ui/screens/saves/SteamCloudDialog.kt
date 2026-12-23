@@ -41,6 +41,8 @@ import app.pocketfoundry.ui.kit.add
 import app.pocketfoundry.ui.kit.button
 import app.pocketfoundry.ui.kit.capped
 import app.pocketfoundry.ui.kit.column
+import app.pocketfoundry.ui.kit.dpi
+import app.pocketfoundry.ui.kit.keepScrollBar
 import app.pocketfoundry.ui.kit.label
 import app.pocketfoundry.ui.kit.message
 import app.pocketfoundry.ui.kit.pad
@@ -259,7 +261,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                     else -> "${saves.size} saves changed both here and on Steam."
                 }
                 val detail = when {
-                    saves.isEmpty() -> "Choose Sync, Postpone, or Discard for each achievement."
+                    saves.isEmpty() -> "Review the list to sync to Steam first, postpone, or discard."
                     ach.isNotEmpty() -> "Both copies stay as they are until you choose, and ${ach.size} achievement${if (ach.size == 1) " is" else "s are"} waiting."
                     else -> "Both copies stay as they are until you choose."
                 }
@@ -292,10 +294,36 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     ) {
         val next = left.firstOrNull()
         if (next == null) {
-            if (picks[CloudSaves.key(CloudAchievements.FILE)] == CloudSync.Pick.STEAM) {
-                SteamSync.sync(launcher, picks, anySize = true)
+            val basePicks = if (result.uploadPhoneAchievements && CloudSaves.key(CloudAchievements.FILE) !in picks) {
+                picks + (CloudSaves.key(CloudAchievements.FILE) to CloudSync.Pick.PHONE)
             } else {
-                chooseNextAchievement(result.pendingAchievements, 1, result.pendingAchievements.size, emptyMap(), picks, result)
+                picks
+            }
+            if (basePicks[CloudSaves.key(CloudAchievements.FILE)] == CloudSync.Pick.STEAM) {
+                SteamSync.sync(launcher, basePicks, anySize = true)
+            } else if (result.pendingAchievements.isNotEmpty()) {
+                askAchievements(result.pendingAchievements) { choice ->
+                    when (choice) {
+                        AchievementSync.Choice.SYNC ->
+                            SteamSync.sync(launcher, basePicks, anySize = true, achievementChoice = AchievementSync.Choice.SYNC)
+                        AchievementSync.Choice.DISCARD ->
+                            SteamSync.sync(
+                                launcher,
+                                basePicks - CloudSaves.key(CloudAchievements.FILE),
+                                anySize = true,
+                                achievementChoice = AchievementSync.Choice.DISCARD,
+                            )
+                        AchievementSync.Choice.POSTPONE, AchievementSync.Choice.NONE -> {
+                            if (picks.isNotEmpty()) {
+                                SteamSync.sync(launcher, picks, anySize = true, achievementChoice = AchievementSync.Choice.POSTPONE)
+                            } else {
+                                SteamSync.postponeAchievements(result)
+                            }
+                        }
+                    }
+                }
+            } else if (picks.isNotEmpty()) {
+                SteamSync.sync(launcher, picks, anySize = true)
             }
             return
         }
@@ -308,66 +336,75 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         }
     }
 
-    private fun chooseNextAchievement(
-        left: List<AchievementSync.Item>,
-        index: Int,
-        total: Int,
-        actions: Map<String, AchievementSync.Action>,
-        picks: Map<String, CloudSync.Pick>,
-        result: CloudSync.Result,
+    private fun askAchievements(
+        items: List<AchievementSync.Item>,
+        onPicked: (AchievementSync.Choice) -> Unit,
     ) {
-        val next = left.firstOrNull()
-        if (next == null) {
-            val hasAction = picks.isNotEmpty() || actions.any { it.value != AchievementSync.Action.POSTPONE }
-            if (hasAction) SteamSync.sync(launcher, picks, anySize = true, achievementActions = actions)
-            else if (result.pendingAchievements.isNotEmpty()) SteamSync.postponeAchievements(result)
-            return
-        }
-        askAchievement(next, index, total) { action ->
-            chooseNextAchievement(left.drop(1), index + 1, total, actions + (next.id to action), picks, result)
-        }
-    }
-
-    private fun askAchievement(
-        item: AchievementSync.Item,
-        index: Int,
-        total: Int,
-        onPicked: (AchievementSync.Action) -> Unit,
-    ) {
-        var picked = AchievementSync.Action.POSTPONE
-        val counter = if (total > 1) label(launcher, "$index of $total", 14f, Factorio.MUTED) else null
-        fun choice(title: String, detail: String, tone: Tone, action: AchievementSync.Action) =
-            button(launcher, withNote(title, detail), tone) {
-                picked = action
+        var picked = AchievementSync.Choice.POSTPONE
+        val count = items.size
+        val title = if (count == 1) "1 achievement unlocked" else "$count achievements unlocked"
+        val counter = if (count > 1) label(launcher, "$count total", 14f, Factorio.MUTED) else null
+        fun action(labelText: String, detail: String, tone: Tone, choice: AchievementSync.Choice) =
+            button(launcher, withNote(labelText, detail), tone) {
+                picked = choice
                 host.close()
             }
         host.show(
-            "Achievement unlocked! Sync with Steam?",
+            title,
             560,
             "Postpone",
             titleEnd = counter,
             onDismiss = { mainHandler.post { onPicked(picked) } },
         ) {
-            val bitmap = item.icon?.let { file -> runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() }
-            add(row(launcher) {
-                gravity = Gravity.CENTER_VERTICAL
-                if (bitmap != null) {
-                    val icon = ImageView(launcher).apply {
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setImageBitmap(bitmap)
-                        contentDescription = item.displayName
-                    }
-                    add(stack(launcher, Frame.DEEP, padding = 4) { add(icon, width = 64, height = 64) }, end = 12)
+            add(
+                label(
+                    launcher,
+                    "Sync unlocks these on Steam first, then uploads achievements.dat. Discard restores Steam's copy.",
+                    13f,
+                    Factorio.MUTED,
+                ),
+                bottom = 10,
+            )
+            val list = column(launcher, gap = 8) {
+                for (item in items) {
+                    val bitmap = item.icon?.let { file -> runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() }
+                    add(row(launcher) {
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (bitmap != null) {
+                            val icon = ImageView(launcher).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                setImageBitmap(bitmap)
+                                contentDescription = item.displayName
+                            }
+                            add(stack(launcher, Frame.DEEP, padding = 3) { add(icon, width = 48, height = 48) }, end = 10)
+                        }
+                        add(column(launcher, gap = 2) {
+                            add(label(launcher, item.displayName, 16f, Factorio.TEXT, 600))
+                            item.description?.let { add(label(launcher, it, 13f, Factorio.MUTED)) }
+                        }, width = 0, weight = 1f)
+                    })
                 }
-                add(column(launcher, gap = 4) {
-                    add(label(launcher, item.displayName, 17f, Factorio.TEXT, 600))
-                    item.description?.let { add(label(launcher, it, 14f, Factorio.MUTED)) }
-                }, width = 0, weight = 1f)
-            }, bottom = 12)
+            }
+            val maxHeightPx = maxOf(
+                launcher.dpi(120),
+                minOf(launcher.dpi(280), launcher.resources.displayMetrics.heightPixels / 2),
+            )
+            val scroll = object : android.widget.ScrollView(launcher) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val capped = View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST)
+                    super.onMeasure(widthMeasureSpec, capped)
+                }
+            }.apply {
+                isVerticalFadingEdgeEnabled = true
+                setFadingEdgeLength(launcher.dpi(16))
+                addView(list)
+                keepScrollBar()
+            }
+            add(stack(launcher, Frame.DEEP, padding = 8) { add(scroll) }, bottom = 12)
             add(row(launcher) {
-                add(choice("Discard", "Don't sync", Tone.GREY, AchievementSync.Action.DISCARD),
+                add(action("Discard", "Restore from Steam", Tone.GREY, AchievementSync.Choice.DISCARD),
                     width = 0, height = BUTTON_HEIGHT, weight = 1f)
-                add(choice("Sync", "Send to Steam", Tone.GREEN, AchievementSync.Action.SYNC),
+                add(action("Sync", "Unlock & upload", Tone.GREEN, AchievementSync.Choice.SYNC),
                     width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)
             })
         }

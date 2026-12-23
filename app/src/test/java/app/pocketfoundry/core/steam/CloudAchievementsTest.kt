@@ -177,6 +177,37 @@ class CloudAchievementsTest {
             CloudSync.AchievementPlan.SKIP,
             CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = true, syncToSteam = false),
         )
+        assertEquals(
+            CloudSync.AchievementPlan.DISCARD_FROM_CLOUD,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = false,
+                syncToSteam = true,
+                discarding = true,
+            ),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = false,
+                syncToSteam = true,
+                postponing = true,
+            ),
+        )
+        // When Steam achievements are disabled, discard/postpone still just keep snapshot fresh without dumping.
+        assertEquals(
+            CloudSync.AchievementPlan.SYNC_SNAPSHOT,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = false,
+                syncToSteam = false,
+                discarding = true,
+            ),
+        )
     }
 
     @Test fun `cloud wording describes achievement file conflicts, transfers, and cleared notes`() {
@@ -203,7 +234,7 @@ class CloudAchievementsTest {
             achievementNote(CloudSync.Result(emptyList(), emptyList(), emptyList(), clearedAchievements = 1)),
         )
         assertEquals(
-            "Cleared 3 queued achievements after updating from Steam Cloud. 2 achievements left in queue. Heads up.",
+            "Cleared 3 queued achievements after updating from Steam Cloud. 2 achievements left in queue. Achievement check postponed to the next sync. Heads up.",
             achievementNote(
                 CloudSync.Result(
                     emptyList(),
@@ -212,6 +243,7 @@ class CloudAchievementsTest {
                     postponedAchievements = 2,
                     achievementWarning = "Heads up.",
                     clearedAchievements = 3,
+                    achievementNote = "Achievement check postponed to the next sync.",
                 )
             ),
         )

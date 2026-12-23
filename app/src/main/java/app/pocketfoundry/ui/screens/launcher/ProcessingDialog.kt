@@ -10,7 +10,7 @@ import app.pocketfoundry.ui.kit.label
 /** Shows a cancelable busy dialog for background version processing (e.g. headless Factorio metadata extraction). */
 class ProcessingDialog(
     private val launcher: LauncherActivity,
-    private val title: String = "Processing version information",
+    private val title: String = "Processing achievements info",
     private val message: String = "Reading achievement definitions",
     private val detail: String? = null,
     private val onCancel: (() -> Unit)? = null,

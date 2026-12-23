@@ -578,15 +578,38 @@ class AchievementsDatTest {
             }
         }
 
-        // Cancelled during dump
-        assertFailsCleanly(expectCancelled = true) {
+        // Parent sync cancelled during dump -> Cancel.Cancelled
+        var threw: Throwable? = null
+        try {
             val cancel = Cancel()
-            AchievementPrototypes.loadOrDump(paths, cancel) { _, dumpDir, c ->
+            AchievementPrototypes.loadOrDump(paths, cancel) { _, dumpDir, _ ->
+                File(dumpDir, "partial.tmp").writeText("partial")
+                cancel.ask()
+                Program.Exit(0)
+            }
+        } catch (t: Throwable) {
+            threw = t
+        }
+        assertTrue("Expected Cancel.Cancelled, got $threw", threw is Cancel.Cancelled)
+        assertFalse(paths.achievementDumpDir.exists())
+        assertFalse(AchievementPrototypes.processing)
+
+        // Processing dialog cancelled during dump -> ProcessingCancelled (parent stays uncancelled)
+        var dumpThrew: Throwable? = null
+        val parent = Cancel()
+        try {
+            AchievementPrototypes.loadOrDump(paths, parent) { _, dumpDir, c ->
                 File(dumpDir, "partial.tmp").writeText("partial")
                 c.ask()
                 Program.Exit(0)
             }
+        } catch (t: Throwable) {
+            dumpThrew = t
         }
+        assertTrue("Expected ProcessingCancelled, got $dumpThrew", dumpThrew is AchievementPrototypes.ProcessingCancelled)
+        assertFalse(parent.asked)
+        assertFalse(paths.achievementDumpDir.exists())
+        assertFalse(AchievementPrototypes.processing)
     }
 
     @Test(expected = IOException::class)
@@ -613,10 +636,11 @@ class AchievementsDatTest {
         }
         AchievementPrototypes.addListener(listener)
         try {
+            val parentCancel = Cancel()
             var workerError: Throwable? = null
             val worker = Thread {
                 try {
-                    AchievementPrototypes.loadOrDump(paths, Cancel(), onDump = {
+                    AchievementPrototypes.loadOrDump(paths, parentCancel, onDump = {
                         entered.countDown()
                         allowReturn.await(5, TimeUnit.SECONDS)
                     }) { _, _, _ -> Program.Exit(0) }
@@ -632,18 +656,54 @@ class AchievementsDatTest {
             cancelInvoked.set(true)
             AchievementPrototypes.cancelProcessing()
             assertFalse(AchievementPrototypes.processing)
+            assertFalse(parentCancel.asked)
             assertTrue("Expected listener notification on cancel", notifications.get() > beforeCancel)
             assertTrue("Expected listener to observe processing == false", sawFalseOnCancel.get())
 
             allowReturn.countDown()
             worker.join(5_000)
             assertFalse(worker.isAlive)
-            assertTrue("Expected Cancel.Cancelled, got $workerError", workerError is Cancel.Cancelled)
+            assertTrue(
+                "Expected ProcessingCancelled, got $workerError",
+                workerError is AchievementPrototypes.ProcessingCancelled,
+            )
+            assertFalse(parentCancel.asked)
             assertFalse(AchievementPrototypes.processing)
             assertFalse(paths.achievementDumpDir.exists())
         } finally {
             allowReturn.countDown()
             AchievementPrototypes.removeListener(listener)
         }
+    }
+
+    @Test fun `queue preserves diff base when advanceSnapshot is false and propagates ProcessingCancelled`() {
+        val current = temp.newFile("achievements-defer.dat").apply { delete() }
+        val snapshot = temp.newFile("achievements-defer.before.dat").apply { delete() }
+        val queue = temp.newFile("achievements-defer.queue").apply { delete() }
+        val protos = AchievementPrototypes.extractFromDataRawDump(sampleDataRawDump.reader())
+
+        // Baseline created on first sync.
+        assertNull(AchievementQueue.collectChanges(current, snapshot, queue, advanceSnapshot = false) { protos })
+        assertTrue(snapshot.exists() && snapshot.length() == 0L)
+
+        // New unlock queued without advancing snapshot (postpone keeps both queue and diff base intact).
+        current.writeBytes(datFile(listOf(Triple("build-entity-achievement", "automate-this", u32Bytes(1)))))
+        assertNull(AchievementQueue.collectChanges(current, snapshot, queue, advanceSnapshot = false) { protos })
+        assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+        assertEquals(0L, snapshot.length())
+
+        // ProcessingCancelled bubbles out instead of turning into a warning string.
+        current.writeBytes(datFile(listOf(Triple("build-entity-achievement", "automate-this", u32Bytes(2)))))
+        val cancelled = try {
+            AchievementQueue.collectChanges(current, snapshot, queue, advanceSnapshot = false) {
+                throw AchievementPrototypes.ProcessingCancelled()
+            }
+            false
+        } catch (_: AchievementPrototypes.ProcessingCancelled) {
+            true
+        }
+        assertTrue(cancelled)
+        assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+        assertEquals(0L, snapshot.length())
     }
 }

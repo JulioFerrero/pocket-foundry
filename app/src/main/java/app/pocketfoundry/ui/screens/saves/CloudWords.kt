@@ -69,7 +69,7 @@ internal fun achievementNote(result: CloudSync.Result): String? {
         1 -> "1 achievement left in queue."
         else -> "${result.postponedAchievements} achievements left in queue."
     }
-    return listOfNotNull(cleared, queued, result.achievementWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+    return listOfNotNull(cleared, queued, result.achievementNote, result.achievementWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
 }
 
 internal fun autosaveWords(result: CloudSync.Result): String? {

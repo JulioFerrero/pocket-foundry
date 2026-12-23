@@ -107,7 +107,7 @@ class LauncherActivity : FullScreenActivity() {
     private val processingDialog by lazy {
         ProcessingDialog(
             this,
-            title = "Processing version information",
+            title = "Processing achievements info",
             message = "Reading achievement definitions",
             detail = "Running Factorio headlessly once to read achievement thresholds for this version.",
             onCancel = { AchievementPrototypes.cancelProcessing() },

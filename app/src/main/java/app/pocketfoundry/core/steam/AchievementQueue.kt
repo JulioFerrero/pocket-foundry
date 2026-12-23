@@ -11,13 +11,15 @@ object AchievementQueue {
     private val lock = Any()
 
     /**
-     * Compares [current] against [snapshot] using [loadPrototypes] (invoked lazily only when a diff is needed),
-     * queues newly unlocked achievements, and advances [snapshot].
+     * Compares [current] against [snapshot] using [loadPrototypes] (invoked lazily only when a diff is needed)
+     * and queues newly unlocked achievements. Advances [snapshot] only when [advanceSnapshot] is true
+     * (so postponing keeps both the queue and the diff base intact).
      */
     fun collectChanges(
         current: File,
         snapshot: File,
         queue: File,
+        advanceSnapshot: Boolean = true,
         loadPrototypes: () -> Map<String, AchievementPrototypes.Prototype>,
     ): String? = synchronized(lock) {
         if (!snapshot.exists()) {
@@ -25,7 +27,7 @@ object AchievementQueue {
             return writeSnapshot(current, snapshot)
         }
         if (!current.exists() || current.length() == 0L) {
-            return writeSnapshot(current, snapshot)
+            return if (advanceSnapshot) writeSnapshot(current, snapshot) else null
         }
         if (snapshot.length() == current.length() && sameBytes(snapshot, current)) {
             return null
@@ -34,13 +36,15 @@ object AchievementQueue {
             loadPrototypes()
         } catch (e: app.pocketfoundry.core.system.Cancel.Cancelled) {
             throw e
+        } catch (e: AchievementPrototypes.ProcessingCancelled) {
+            throw e
         } catch (e: IOException) {
             return e.message ?: "Couldn't read Factorio's achievement definitions, so achievements weren't synced."
         }
         if (prototypes.isEmpty()) {
             return "Couldn't find Factorio's achievement definitions, so achievements weren't synced."
         }
-        return collectLocked(current, snapshot, queue, prototypes)
+        return collectLocked(current, snapshot, queue, prototypes, advanceSnapshot)
     }
 
     fun read(queue: File): List<String> = synchronized(lock) {
@@ -88,6 +92,7 @@ object AchievementQueue {
         snapshot: File,
         queue: File,
         prototypes: Map<String, AchievementPrototypes.Prototype>,
+        advanceSnapshot: Boolean,
     ): String? {
         val before = try {
             if (snapshot.length() == 0L) emptyList() else AchievementsDat.parse(snapshot)
@@ -102,7 +107,7 @@ object AchievementQueue {
         }
 
         if (!current.exists() || current.length() == 0L) {
-            return writeSnapshot(current, snapshot)
+            return if (advanceSnapshot) writeSnapshot(current, snapshot) else null
         }
 
         val after = try {
@@ -117,7 +122,7 @@ object AchievementQueue {
         if (newlyUnlocked.isNotEmpty()) {
             enqueueLocked(queue, newlyUnlocked)
         }
-        return writeSnapshot(current, snapshot)
+        return if (advanceSnapshot) writeSnapshot(current, snapshot) else null
     }
 
     private fun readLocked(queue: File): List<String> {

@@ -10,9 +10,11 @@ import `in`.dragonbra.javasteam.types.KeyValue
 import java.io.File
 import java.io.IOException
 
-/** One-way queued sync of unlocked Factorio achievements up to Steam with per-achievement confirmation. */
+/** One-way batch sync of unlocked Factorio achievements up to Steam so Steam and achievements.dat stay consistent. */
 object AchievementSync {
     enum class Action { SYNC, POSTPONE, DISCARD }
+
+    enum class Choice { NONE, SYNC, POSTPONE, DISCARD }
 
     data class Item(val id: String, val displayName: String, val description: String?, val icon: File? = null)
 
@@ -22,6 +24,8 @@ object AchievementSync {
         val postponed: Int = 0,
         val warning: String? = null,
         val cleared: Int = 0,
+        val readyToUploadFile: Boolean = false,
+        val note: String? = null,
     )
 
     data class Location(
@@ -41,7 +45,7 @@ object AchievementSync {
         loadPrototypes: () -> Map<String, AchievementPrototypes.Prototype>,
         steam: SteamConnection,
         cancel: Cancel,
-        actions: Map<String, Action> = emptyMap(),
+        choice: Choice = Choice.NONE,
         gameReadData: File? = null,
         prototypesCache: File? = null,
     ): Outcome {
@@ -49,9 +53,28 @@ object AchievementSync {
         val trackedLoad: () -> Map<String, AchievementPrototypes.Prototype> = {
             loadPrototypes().also { prototypes = it }
         }
-        val collectWarning = AchievementQueue.collectChanges(achievementsFile, snapshotFile, queueFile, trackedLoad)
+        val collectWarning = try {
+            AchievementQueue.collectChanges(
+                achievementsFile,
+                snapshotFile,
+                queueFile,
+                advanceSnapshot = false,
+                loadPrototypes = trackedLoad,
+            )
+        } catch (e: AchievementPrototypes.ProcessingCancelled) {
+            return Outcome(
+                0,
+                postponed = AchievementQueue.read(queueFile).size,
+                note = POSTPONED_BY_CANCEL_NOTE,
+                readyToUploadFile = false,
+            )
+        }
         val queued = AchievementQueue.read(queueFile)
-        if (queued.isEmpty()) return Outcome(0, warning = collectWarning)
+        if (queued.isEmpty()) {
+            val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
+            val warning = combine(collectWarning, snapWarning)
+            return Outcome(0, warning = warning, readyToUploadFile = warning == null)
+        }
 
         if (gameReadData != null && prototypesCache != null && prototypes.isEmpty()) {
             prototypes = AchievementPrototypes.loadCached(prototypesCache, gameReadData).orEmpty()
@@ -61,13 +84,19 @@ object AchievementSync {
             0,
             postponed = queued.size,
             warning = combine(collectWarning, "Steam didn't report an account ID, so achievements weren't synced."),
+            readyToUploadFile = false,
         )
         try {
             cancel.check()
             var snapshot = SteamConnection.await(steam.userStats.getUserStats(FACTORIO, steamId).toFuture())
             if (snapshot.result != EResult.OK) {
                 Log.w(TAG, "getUserStats failed: ${snapshot.result}")
-                return Outcome(0, postponed = queued.size, warning = combine(collectWarning, "Couldn't check Steam achievements (${snapshot.result})."))
+                return Outcome(
+                    0,
+                    postponed = queued.size,
+                    warning = combine(collectWarning, "Couldn't check Steam achievements (${snapshot.result})."),
+                    readyToUploadFile = false,
+                )
             }
 
             var locations = achievementLocations(snapshot.schemaKeyValues)
@@ -77,9 +106,12 @@ object AchievementSync {
                     0,
                     postponed = queued.size,
                     warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                    readyToUploadFile = false,
                 )
             }
             val alreadyUnlocked = unlockedIds(locations, snapshot.achievementBlocks, snapshot.stats)
+            val batchAction = if (choice == Choice.SYNC) Action.SYNC else Action.POSTPONE
+            val actions = if (choice == Choice.SYNC) queued.associateWith { batchAction } else emptyMap()
             val classified = classifyQueue(
                 queued = queued,
                 locations = locations,
@@ -93,16 +125,27 @@ object AchievementSync {
                     0,
                     postponed = classified.postponed,
                     warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                    readyToUploadFile = false,
                 )
             }
             for (id in classified.missingFromSchema) {
                 Log.w(TAG, "Achievement '$id' not found in Steam schema; removing from queue")
             }
-            val pending = classified.pending
-            val chosenSync = classified.chosenSync
-            val postponed = classified.postponed
             if (classified.toDrop.isNotEmpty()) AchievementQueue.remove(queueFile, classified.toDrop)
-            if (chosenSync.isEmpty()) return Outcome(0, pending, postponed, collectWarning)
+            val remaining = if (choice == Choice.SYNC) classified.chosenSync else classified.pending.map { it.id }
+            if (remaining.isEmpty()) {
+                val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
+                val warning = combine(collectWarning, snapWarning)
+                return Outcome(0, warning = warning, readyToUploadFile = warning == null)
+            }
+            val pendingItems = remaining.map { id ->
+                val loc = locations[id]
+                val icon = gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) }
+                Item(id, loc?.displayName ?: readableName(id), loc?.description, icon)
+            }
+            if (choice != Choice.SYNC) {
+                return Outcome(0, pending = pendingItems, warning = collectWarning, readyToUploadFile = false)
+            }
 
             // Retry once if Steam says our stats CRC went stale between fetch and store.
             repeat(2) { attempt ->
@@ -113,9 +156,10 @@ object AchievementSync {
                         Log.w(TAG, "getUserStats retry failed: ${snapshot.result}")
                         return Outcome(
                             0,
-                            pending,
-                            postponed + chosenSync.size,
-                            combine(collectWarning, "Couldn't check Steam achievements (${snapshot.result})."),
+                            pending = pendingItems,
+                            postponed = remaining.size,
+                            warning = combine(collectWarning, "Couldn't check Steam achievements (${snapshot.result})."),
+                            readyToUploadFile = false,
                         )
                     }
                     locations = achievementLocations(snapshot.schemaKeyValues)
@@ -123,42 +167,53 @@ object AchievementSync {
                         Log.w(TAG, "Steam returned an empty achievement schema on retry; preserving queue")
                         return Outcome(
                             0,
-                            pending,
-                            postponed + chosenSync.size,
-                            combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                            pending = pendingItems,
+                            postponed = remaining.size,
+                            warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                            readyToUploadFile = false,
                         )
                     }
                 }
-                val plan = plan(chosenSync.toSet(), snapshot.schemaKeyValues, snapshot.achievementBlocks, snapshot.stats)
+                val plan = plan(remaining.toSet(), snapshot.schemaKeyValues, snapshot.achievementBlocks, snapshot.stats)
                 if (plan.updates.isEmpty()) {
-                    AchievementQueue.remove(queueFile, chosenSync)
-                    return Outcome(0, pending, postponed, collectWarning)
+                    AchievementQueue.remove(queueFile, remaining)
+                    val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
+                    val warning = combine(collectWarning, snapWarning)
+                    return Outcome(0, warning = warning, readyToUploadFile = warning == null)
                 }
                 cancel.check()
                 val stored = SteamConnection.await(
                     steam.userStatsWriter.storeUserStats(FACTORIO, steamId, snapshot.crcStats, plan.updates).toFuture()
                 )
                 if (stored.result == EResult.OK && !stored.statsOutOfDate && stored.failedValidation.isEmpty()) {
-                    AchievementQueue.remove(queueFile, chosenSync)
-                    return Outcome(plan.toUnlock.size, pending, postponed, collectWarning)
+                    AchievementQueue.remove(queueFile, remaining)
+                    val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
+                    val warning = combine(collectWarning, snapWarning)
+                    return Outcome(plan.toUnlock.size, warning = warning, readyToUploadFile = warning == null)
                 }
                 Log.w(TAG, "storeUserStats attempt ${attempt + 1}: result=${stored.result}, " +
                     "outOfDate=${stored.statsOutOfDate}, failedValidation=${stored.failedValidation}")
                 if (!stored.statsOutOfDate || attempt == 1) {
                     return Outcome(
                         0,
-                        pending,
-                        postponed + chosenSync.size,
-                        combine(collectWarning, "Steam didn't accept achievements (${stored.result})."),
+                        pending = pendingItems,
+                        postponed = remaining.size,
+                        warning = combine(collectWarning, "Steam didn't accept achievements (${stored.result})."),
+                        readyToUploadFile = false,
                     )
                 }
             }
-            return Outcome(0, pending, postponed + chosenSync.size, collectWarning)
+            return Outcome(0, pending = pendingItems, postponed = remaining.size, warning = collectWarning, readyToUploadFile = false)
         } catch (e: Cancel.Cancelled) {
             throw e
         } catch (e: IOException) {
             Log.w(TAG, "Skipping achievement sync: ${e.message}", e)
-            return Outcome(0, postponed = AchievementQueue.read(queueFile).size, warning = combine(collectWarning, "Couldn't reach Steam to sync achievements."))
+            return Outcome(
+                0,
+                postponed = AchievementQueue.read(queueFile).size,
+                warning = combine(collectWarning, "Couldn't reach Steam to sync achievements."),
+                readyToUploadFile = false,
+            )
         }
     }
 
@@ -304,5 +359,6 @@ object AchievementSync {
         listOfNotNull(first, second).takeIf { it.isNotEmpty() }?.joinToString(" ")
 
     private const val EMPTY_SCHEMA_WARNING = "Couldn't read Steam's achievement list, so achievements weren't synced."
+    private const val POSTPONED_BY_CANCEL_NOTE = "Achievement check postponed to the next sync."
     private const val TAG = "SteamAchievements"
 }

@@ -94,7 +94,7 @@ object SteamSync {
         context: Context,
         picks: Map<String, CloudSync.Pick> = emptyMap(),
         anySize: Boolean = false,
-        achievementActions: Map<String, AchievementSync.Action> = emptyMap(),
+        achievementChoice: AchievementSync.Choice = AchievementSync.Choice.NONE,
     ) {
         val app = context.applicationContext
         val state = SteamState.of(app)
@@ -130,7 +130,7 @@ object SteamSync {
                                 told = text to percent
                                 mainHandler.post { if (trip === now) status = Status.Working(text, done) }
                             }
-                        }, achievementActions).also {
+                        }, achievementChoice).also {
                             state.lastSync = System.currentTimeMillis()
                             state.save()
                         }
@@ -153,7 +153,7 @@ object SteamSync {
         }
     }
 
-    /** Leaves pending achievements in the unlock queue until the next sync without re-opening the prompt. */
+    /** Leaves pending achievements in the unlock queue and diff base intact until the next sync. */
     fun postponeAchievements(result: CloudSync.Result) {
         status = ended(
             CloudSync.Result(
@@ -165,6 +165,8 @@ object SteamSync {
                 postponedAchievements = result.postponedAchievements + result.pendingAchievements.size,
                 achievementWarning = result.achievementWarning,
                 clearedAchievements = result.clearedAchievements,
+                uploadPhoneAchievements = result.uploadPhoneAchievements,
+                achievementNote = result.achievementNote,
             )
         )
     }

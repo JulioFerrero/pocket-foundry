@@ -34,6 +34,8 @@ object AchievementPrototypes {
         val icon: String? = null,
     )
 
+    class ProcessingCancelled : IOException("Achievement processing cancelled.")
+
     private const val CACHE_SCHEMA = 2
     private const val DUMP_TIMEOUT_SECONDS = 90L
     private const val CANCEL_POLL_MS = 250L
@@ -56,7 +58,7 @@ object AchievementPrototypes {
         listeners.remove(listener)
     }
 
-    /** Cancels the currently running headless Factorio data dump, if any. */
+    /** Cancels only the currently running headless Factorio data dump, postponing achievement sync. */
     fun cancelProcessing() {
         val cancel = activeCancel.get() ?: return
         val wasAsked = cancel.asked
@@ -94,21 +96,24 @@ object AchievementPrototypes {
     /**
      * Loads cached prototypes matching [paths.gameReadData], or runs headless `factorio --dump-data` once to
      * rebuild the cache. Deletes the temporary `write-data` directory (including the full `data-raw-dump.json`).
+     * Cancelling via [cancelProcessing] throws [ProcessingCancelled] without cancelling [cancel].
      */
     fun loadOrDump(
         paths: Paths,
         cancel: Cancel,
         onDump: () -> Unit = {},
-        dump: (Paths, File, Cancel) -> Program.Exit = ::runDumpData,
+        dump: (Paths, File, Cancel) -> Program.Exit = { p, dir, dumpCancel -> runDumpData(p, dir, dumpCancel, cancel) },
     ): Map<String, Prototype> {
         val signature = versionSignature(paths.gameReadData)
         if (signature.isEmpty()) throw IOException("Couldn't determine Factorio version from ${paths.gameReadData}.")
         loadCachedForSignature(paths.achievementsPrototypes, signature)?.let { return it }
 
+        val dumpCancel = Cancel()
         val dumpDir = paths.achievementDumpDir
         dumpLock.withLock {
             while (dumping) {
                 cancel.check()
+                if (dumpCancel.asked) throw ProcessingCancelled()
                 try {
                     dumpDone.await(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)
                 } catch (e: InterruptedException) {
@@ -118,17 +123,19 @@ object AchievementPrototypes {
             }
             loadCachedForSignature(paths.achievementsPrototypes, signature)?.let { return it }
             cancel.check()
-            activeCancel.set(cancel)
+            activeCancel.set(dumpCancel)
             dumping = true
         }
         notifyListeners()
         try {
             onDump()
             cancel.check()
+            if (dumpCancel.asked) throw ProcessingCancelled()
             dumpDir.deleteRecursively()
             if (!dumpDir.mkdirs()) throw IOException("Couldn't create temporary folder for Factorio data dump.")
-            val exit = dump(paths, dumpDir, cancel)
+            val exit = dump(paths, dumpDir, dumpCancel)
             cancel.check()
+            if (dumpCancel.asked) throw ProcessingCancelled()
             if (exit.status != 0) throw IOException("Factorio --dump-data exited with $exit.")
             val rawDump = File(dumpDir, DATA_RAW_DUMP)
             if (!rawDump.isFile) throw IOException("Factorio --dump-data didn't produce $DATA_RAW_DUMP.")
@@ -140,7 +147,7 @@ object AchievementPrototypes {
             dumpDir.deleteRecursively()
             dumpLock.withLock {
                 dumping = false
-                activeCancel.compareAndSet(cancel, null)
+                activeCancel.compareAndSet(dumpCancel, null)
                 dumpDone.signalAll()
             }
             notifyListeners()
@@ -257,7 +264,7 @@ object AchievementPrototypes {
         if (json.peek() == JsonToken.BOOLEAN) json.nextBoolean()
         else { json.skipValue(); null }
 
-    private fun runDumpData(paths: Paths, dumpDir: File, cancel: Cancel): Program.Exit {
+    private fun runDumpData(paths: Paths, dumpDir: File, dumpCancel: Cancel, parentCancel: Cancel): Program.Exit {
         if (!paths.gameBinary.isFile) throw IOException("Factorio binary not found.")
         val config = File(dumpDir, "config.ini")
         config.writeText(
@@ -281,13 +288,15 @@ object AchievementPrototypes {
         )
         val deadline = System.nanoTime() + DUMP_TIMEOUT_SECONDS * 1_000_000_000L
         while (true) {
-            if (cancel.asked) {
+            if (parentCancel.asked || dumpCancel.asked) {
                 program.kill()
                 program.waitFor(1, TimeUnit.SECONDS)
-                cancel.check()
+                parentCancel.check()
+                throw ProcessingCancelled()
             }
             program.waitFor(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)?.let {
-                cancel.check()
+                parentCancel.check()
+                if (dumpCancel.asked) throw ProcessingCancelled()
                 return it
             }
             if (System.nanoTime() >= deadline) {
