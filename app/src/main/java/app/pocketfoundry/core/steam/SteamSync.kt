@@ -28,7 +28,7 @@ object SteamSync {
         data object SignedOut : Status
         data object SignInAgain : Status
         data object NotChecked : Status
-        class Working(val text: String, val done: Float?, val collectingData: Boolean = false) : Status
+        class Working(val text: String, val done: Float?) : Status
         class Synced(val result: CloudSync.Result) : Status
         class Choose(val result: CloudSync.Result) : Status
         class Heavy(val bytes: Long) : Status
@@ -117,9 +117,6 @@ object SteamSync {
                         paths.achievementsPrototypes,
                     ) { onDump ->
                         AchievementPrototypes.loadOrDump(paths, now.cancel, onDump = {
-                            mainHandler.post {
-                                if (trip === now) status = Status.Working("Reading achievement definitions", null, collectingData = true)
-                            }
                             onDump()
                             Runtime.prepare(app)
                         })
@@ -129,13 +126,7 @@ object SteamSync {
                             val percent = done?.let { (it * 100).toInt() }
                             if (text to percent != told) {
                                 told = text to percent
-                                mainHandler.post {
-                                    if (trip === now) {
-                                        val collecting = (status as? Status.Working)?.collectingData == true &&
-                                            text == "Reading achievement definitions"
-                                        status = Status.Working(text, done, collectingData = collecting)
-                                    }
-                                }
+                                mainHandler.post { if (trip === now) status = Status.Working(text, done) }
                             }
                         }, achievementActions).also {
                             state.lastSync = System.currentTimeMillis()
@@ -158,11 +149,6 @@ object SteamSync {
             if (ended == Status.Offline) tellWhenOnline(app)
             status = ended
         }
-    }
-
-    /** Cancels any running Steam sync or headless Factorio data dump. */
-    fun cancel() {
-        trip?.stop()
     }
 
     /** Leaves pending achievements in the unlock queue until the next sync without re-opening the prompt. */

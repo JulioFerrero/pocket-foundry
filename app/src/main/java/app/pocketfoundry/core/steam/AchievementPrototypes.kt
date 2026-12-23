@@ -9,7 +9,10 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.Reader
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Extracts Factorio's official achievement prototype definitions once per installed game version by running
@@ -35,6 +38,29 @@ object AchievementPrototypes {
     private const val CANCEL_POLL_MS = 250L
     private const val VERSION_HEADER = "; version=13\n"
     private const val DATA_RAW_DUMP = "script-output/data-raw-dump.json"
+
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val processingDepth = AtomicInteger()
+    private val activeCancel = AtomicReference<Cancel?>()
+
+    val processing: Boolean get() = processingDepth.get() > 0
+
+    fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
+    }
+
+    fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
+
+    /** Cancels the currently running headless Factorio data dump, if any. */
+    fun cancelProcessing() {
+        activeCancel.get()?.ask()
+    }
+
+    private fun notifyListeners() {
+        listeners.forEach { it() }
+    }
 
     /** Identifies the installed base + official DLC versions under [gameReadData] so updates invalidate the cache. */
     fun versionSignature(gameReadData: File): String {
@@ -73,11 +99,14 @@ object AchievementPrototypes {
         if (signature.isEmpty()) throw IOException("Couldn't determine Factorio version from ${paths.gameReadData}.")
         loadCachedForSignature(paths.achievementsPrototypes, signature)?.let { return it }
 
-        onDump()
         val dumpDir = paths.achievementDumpDir
-        dumpDir.deleteRecursively()
-        if (!dumpDir.mkdirs()) throw IOException("Couldn't create temporary folder for Factorio data dump.")
+        activeCancel.set(cancel)
+        if (processingDepth.incrementAndGet() == 1) notifyListeners()
         try {
+            onDump()
+            cancel.check()
+            dumpDir.deleteRecursively()
+            if (!dumpDir.mkdirs()) throw IOException("Couldn't create temporary folder for Factorio data dump.")
             val exit = dump(paths, dumpDir, cancel)
             if (exit.status != 0) throw IOException("Factorio --dump-data exited with $exit.")
             val rawDump = File(dumpDir, DATA_RAW_DUMP)
@@ -88,6 +117,8 @@ object AchievementPrototypes {
             return prototypes
         } finally {
             dumpDir.deleteRecursively()
+            activeCancel.compareAndSet(cancel, null)
+            if (processingDepth.decrementAndGet() == 0) notifyListeners()
         }
     }
 

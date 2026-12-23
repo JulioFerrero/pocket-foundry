@@ -31,6 +31,7 @@ import app.pocketfoundry.core.logs.ScreenLog
 import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.saves.OldApp
 import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.core.steam.AchievementPrototypes
 import app.pocketfoundry.core.steam.SteamSync
 import app.pocketfoundry.core.system.GITHUB
 import app.pocketfoundry.core.system.Paths
@@ -46,12 +47,12 @@ import app.pocketfoundry.ui.screens.launcher.FirstRunQuestions
 import app.pocketfoundry.ui.screens.launcher.HomeScreen
 import app.pocketfoundry.ui.screens.launcher.ImportScreen
 import app.pocketfoundry.ui.screens.launcher.MemoryWarningDialog
+import app.pocketfoundry.ui.screens.launcher.ProcessingDialog
 import app.pocketfoundry.ui.screens.launcher.DOWNLOAD
 import app.pocketfoundry.ui.screens.launcher.SettingsScreen
 import app.pocketfoundry.ui.screens.launcher.SignInActivity
 import app.pocketfoundry.ui.screens.launcher.WelcomeScreen
 import app.pocketfoundry.ui.screens.layout.LayoutActivity
-import app.pocketfoundry.ui.screens.saves.SteamCloudDialog
 import app.pocketfoundry.ui.stage.Stage
 import app.pocketfoundry.ui.kit.Arrow
 import app.pocketfoundry.ui.kit.DialogHost
@@ -102,17 +103,21 @@ class LauncherActivity : FullScreenActivity() {
     private var afterAsking: (() -> Unit)? = null
     private var onPicked: ((List<Uri>) -> Unit)? = null
     private val sessionChanged: () -> Unit = { refresh() }
-    private var showedDumpDialog = false
-    private val cloudChanged: () -> Unit = {
-        val s = SteamSync.status
-        val dumping = s is SteamSync.Status.Working && s.collectingData
-        if (dumping && !showedDumpDialog && !host.isOpen) {
-            showedDumpDialog = true
-            SteamCloudDialog(this).show()
-        } else if (!dumping) {
-            showedDumpDialog = false
+    private val cloudChanged: () -> Unit = { if (SteamSync.running) home.showCloud(busy) else refresh() }
+    private val processingDialog by lazy {
+        ProcessingDialog(
+            this,
+            title = "Processing version information",
+            message = "Reading achievement definitions",
+            detail = "Running Factorio headlessly once to read achievement thresholds for this version.",
+            onCancel = { AchievementPrototypes.cancelProcessing() },
+        )
+    }
+    private val processingChanged: () -> Unit = {
+        mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            if (AchievementPrototypes.processing) processingDialog.show() else processingDialog.dismiss()
         }
-        if (SteamSync.running) home.showCloud(busy) else refresh()
     }
 
     // Android may recreate the activity while the picker is open.
@@ -181,11 +186,14 @@ class LauncherActivity : FullScreenActivity() {
         stage?.resume()
         Session.addListener(sessionChanged)
         SteamSync.addListener(cloudChanged)
+        AchievementPrototypes.addListener(processingChanged)
         Session.keepAlive(this)
         refresh()
+        if (AchievementPrototypes.processing) processingDialog.show() else processingDialog.dismiss()
     }
 
     override fun onPause() {
+        AchievementPrototypes.removeListener(processingChanged)
         SteamSync.removeListener(cloudChanged)
         Session.removeListener(sessionChanged)
         stage?.pause()

@@ -11,44 +11,6 @@ object AchievementQueue {
     private val lock = Any()
 
     /**
-     * Preserves any uncollected diff from a previous session when cached prototypes match [gameReadData],
-     * then snapshots [current] before launching Factorio. If the cache is missing/stale (e.g. after a game
-     * update), leaves [snapshot] untouched so the next Steam Cloud sync refreshes the cache and diffs cleanly.
-     */
-    fun captureBeforeSession(
-        current: File,
-        snapshot: File,
-        queue: File,
-        prototypesCache: File,
-        gameReadData: File,
-    ): String? = synchronized(lock) {
-        if (!snapshot.exists()) {
-            writeSnapshot(current, snapshot)
-            return null
-        }
-        val prototypes = AchievementPrototypes.loadCached(prototypesCache, gameReadData) ?: return null
-        val warning = collectLocked(current, snapshot, queue, prototypes)
-        writeSnapshot(current, snapshot)
-        return warning
-    }
-
-    /** Compares [current] against [snapshot] using cached prototypes when available. */
-    fun collectChanges(
-        current: File,
-        snapshot: File,
-        queue: File,
-        prototypesCache: File,
-        gameReadData: File,
-    ): String? = synchronized(lock) {
-        if (!snapshot.exists()) {
-            writeSnapshot(current, snapshot)
-            return null
-        }
-        val prototypes = AchievementPrototypes.loadCached(prototypesCache, gameReadData) ?: return null
-        return collectLocked(current, snapshot, queue, prototypes)
-    }
-
-    /**
      * Compares [current] against [snapshot] using [loadPrototypes] (invoked lazily only when a diff is needed),
      * queues newly unlocked achievements, and advances [snapshot].
      */
@@ -65,6 +27,9 @@ object AchievementQueue {
         }
         if (!current.exists() || current.length() == 0L) {
             writeSnapshot(current, snapshot)
+            return null
+        }
+        if (snapshot.length() == current.length() && sameBytes(snapshot, current)) {
             return null
         }
         val prototypes = try {
@@ -168,6 +133,21 @@ object AchievementQueue {
         val text = names.joinToString("\n", postfix = "\n")
         writeAtomic(queue, text.toByteArray(Charsets.UTF_8))
     }
+
+    private fun sameBytes(a: File, b: File): Boolean = runCatching {
+        if (a.length() != b.length()) return@runCatching false
+        a.inputStream().buffered().use { ia ->
+            b.inputStream().buffered().use { ib ->
+                while (true) {
+                    val ca = ia.read()
+                    val cb = ib.read()
+                    if (ca != cb) return@runCatching false
+                    if (ca < 0) return@runCatching true
+                }
+                true
+            }
+        }
+    }.getOrDefault(false)
 
     private fun writeAtomic(target: File, bytes: ByteArray) {
         target.parentFile?.mkdirs()

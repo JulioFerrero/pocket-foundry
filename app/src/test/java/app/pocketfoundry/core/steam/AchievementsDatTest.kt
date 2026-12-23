@@ -330,26 +330,27 @@ class AchievementsDatTest {
         )
     }
 
-    @Test fun `queue preserves snapshot when prototype cache is stale and collects once refreshed`() {
-        val data = temp.newFolder("data")
-        val cache = temp.newFile("achievements-prototypes.json").apply { delete() }
+    @Test fun `queue records baseline on first sync, skips unchanged files, and queues new unlocks`() {
         val current = temp.newFile("achievements.dat").apply { delete() }
         val snapshot = temp.newFile("achievements.before.dat").apply { delete() }
         val queue = temp.newFile("achievements.queue").apply { delete() }
         val protos = AchievementPrototypes.extractFromDataRawDump(sampleDataRawDump.reader())
+        var loads = 0
 
-        assertNull(AchievementQueue.captureBeforeSession(current, snapshot, queue, cache, data))
+        // First sync creates a 0-byte baseline without invoking prototype loading.
+        assertNull(AchievementQueue.collectChanges(current, snapshot, queue) { loads++; protos })
         assertTrue(snapshot.exists() && snapshot.length() == 0L)
+        assertEquals(0, loads)
 
-        // Unlock happens before prototype cache exists: captureBeforeSession keeps the original snapshot intact.
+        // Unlock happens before the next sync; sync loads prototypes lazily and queues the unlock.
         current.writeBytes(datFile(listOf(Triple("build-entity-achievement", "automate-this", u32Bytes(1)))))
-        assertNull(AchievementQueue.captureBeforeSession(current, snapshot, queue, cache, data))
-        assertTrue(AchievementQueue.read(queue).isEmpty())
-        assertEquals(0L, snapshot.length())
-
-        // Sync refreshes prototypes lazily and collects the unlock against the preserved snapshot.
-        assertNull(AchievementQueue.collectChanges(current, snapshot, queue) { protos })
+        assertNull(AchievementQueue.collectChanges(current, snapshot, queue) { loads++; protos })
+        assertEquals(1, loads)
         assertEquals(listOf("automate-this"), AchievementQueue.read(queue))
+
+        // Unchanged achievements.dat on the next sync does not reload prototypes.
+        assertNull(AchievementQueue.collectChanges(current, snapshot, queue) { loads++; protos })
+        assertEquals(1, loads)
 
         AchievementQueue.remove(queue, listOf("automate-this"))
         assertFalse(queue.exists())

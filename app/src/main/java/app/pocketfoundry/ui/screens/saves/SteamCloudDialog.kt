@@ -103,7 +103,6 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     private val signIn = button(launcher, "Sign in", Tone.GREEN, Arrow.RIGHT) { signIn() }
     private val syncNow = button(launcher, "Sync now", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
     private val syncAnyway = button(launcher, "Sync anyway", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
-    private val cancelDump = button(launcher, "Cancel", Tone.GREY) { SteamSync.cancel() }
     private val choose = button(launcher, "Choose", Tone.GREEN, Arrow.RIGHT) {
         (SteamSync.status as? Status.Choose)?.let {
             chooseNext(conflicts(it.result), emptyMap(), it.result)
@@ -123,7 +122,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
 
     fun show() {
         SteamSync.addListener(statusChanged)
-        host.show("Steam Cloud", 520, "Close", signIn, syncNow, syncAnyway, cancelDump, choose, titleEnd = accountBar, onDismiss = {
+        host.show("Steam Cloud", 520, "Close", signIn, syncNow, syncAnyway, choose, titleEnd = accountBar, onDismiss = {
             SteamSync.removeListener(statusChanged)
             stop()
         }) {
@@ -139,7 +138,7 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     }
 
     private fun only(vararg views: View) {
-        for (view in listOf(lead, form, codeBox, progress.view, headline, note, accountBar, signIn, syncNow, syncAnyway, cancelDump, choose)) view.shown = view in views
+        for (view in listOf(lead, form, codeBox, progress.view, headline, note, accountBar, signIn, syncNow, syncAnyway, choose)) view.shown = view in views
     }
 
     private fun note(text: String, error: Boolean = false) {
@@ -238,14 +237,8 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
         signOut.isEnabled = true
         when (val status = SteamSync.status) {
             is Status.Working -> {
-                if (status.collectingData) {
-                    only(accountBar, progress.view, note, cancelDump)
-                    progress.busy(status.text)
-                    note("Running Factorio headlessly once to read achievement thresholds for this version.")
-                } else {
-                    only(accountBar, progress.view)
-                    if (status.done == null) progress.busy(status.text) else progress.show(status.text, status.done)
-                }
+                only(accountBar, progress.view)
+                if (status.done == null) progress.busy(status.text) else progress.show(status.text, status.done)
             }
             is Status.Synced -> {
                 val extra = listOfNotNull(autosaveWords(status.result), achievementNote(status.result))
