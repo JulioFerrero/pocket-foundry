@@ -1,5 +1,6 @@
 package app.pocketfoundry.ui.screens.saves
 
+import app.pocketfoundry.core.steam.CloudAchievements
 import app.pocketfoundry.core.steam.CloudBlueprints
 import app.pocketfoundry.core.steam.CloudSync
 import app.pocketfoundry.core.steam.SteamSync.Status
@@ -25,9 +26,11 @@ internal fun cloudLook(status: Status): CloudLook = when (status) {
         val words = when {
             choices.isEmpty() && ach > 0 -> "Sync $achWord"
             choices.size == 1 && choices[0].save.isBlueprint && ach == 0 -> "Choose blueprints"
+            choices.size == 1 && choices[0].save.isAchievement && ach == 0 ->
+                if (CloudAchievements.isModded(choices[0].save.name)) "Choose modded achievements" else "Choose achievements"
             choices.size == 1 && ach == 0 -> "Choose a save"
             ach > 0 -> "Choose for ${choices.size + ach} items"
-            choices.any { it.save.isBlueprint } -> "Choose for ${choices.size} files"
+            choices.any { it.save.isBlueprint || it.save.isAchievement } -> "Choose for ${choices.size} files"
             else -> "Choose for ${choices.size} saves"
         }
         CloudLook(CloudMark.NEEDS_YOU, words)
@@ -73,7 +76,9 @@ internal fun autosaveWords(result: CloudSync.Result): String? {
 
 private fun names(titles: List<String>) = when {
     titles.isEmpty() -> null
-    titles.size > 3 -> "${titles.size} " + if (CloudBlueprints.TITLE in titles) "files" else "saves"
+    titles.size > 3 -> "${titles.size} " + if (titles.any { it in FILE_TITLES }) "files" else "saves"
     titles.size == 1 -> titles[0]
     else -> titles.dropLast(1).joinToString(", ") + " and " + titles.last()
 }
+
+private val FILE_TITLES = setOf(CloudBlueprints.TITLE, CloudAchievements.TITLE, CloudAchievements.MODDED_TITLE)

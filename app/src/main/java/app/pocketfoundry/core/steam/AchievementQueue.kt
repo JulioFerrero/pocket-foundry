@@ -60,6 +60,17 @@ object AchievementQueue {
         }
     }
 
+    /** Clears queued achievements and resets [snapshot] to match [current] after a Steam Cloud download updates achievements.dat. */
+    fun resetToCurrent(current: File, snapshot: File, queue: File): String? = synchronized(lock) {
+        val queueWarning = if (queue.exists() && !queue.delete()) {
+            "Couldn't clear queued achievements after updating from Steam Cloud."
+        } else {
+            null
+        }
+        val snapshotWarning = writeSnapshot(current, snapshot)
+        return listOfNotNull(queueWarning, snapshotWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
     private fun collectLocked(
         current: File,
         snapshot: File,

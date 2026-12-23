@@ -10,6 +10,7 @@ import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Paths
+import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
 import app.pocketfoundry.core.system.background
 import app.pocketfoundry.core.system.mainHandler
@@ -115,6 +116,7 @@ object SteamSync {
                         paths.achievementsQueue,
                         paths.gameReadData,
                         paths.achievementsPrototypes,
+                        syncToSteam = Settings(app).steamAchievements,
                     ) { onDump ->
                         AchievementPrototypes.loadOrDump(paths, now.cancel, onDump = {
                             onDump()
@@ -201,7 +203,9 @@ object SteamSync {
         val saves = Saves.all(paths).map { "${it.name}:${it.length()}:${it.lastModified()}" }
         val blueprints = listOfNotNull(CloudBlueprints.localFile(paths.gameData))
             .map { "${it.name}:${it.length()}:${it.lastModified()}" }
-        return saves + blueprints
+        val achievements = CloudAchievements.localFiles(paths.gameData)
+            .map { "${it.name}:${it.length()}:${it.lastModified()}" }
+        return saves + blueprints + achievements
     }
 
     private fun metered(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
