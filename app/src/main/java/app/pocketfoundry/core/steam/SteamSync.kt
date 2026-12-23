@@ -153,7 +153,7 @@ object SteamSync {
 
     /** Leaves pending achievements in the unlock queue until the next sync without re-opening the prompt. */
     fun postponeAchievements(result: CloudSync.Result) {
-        status = Status.Synced(
+        status = ended(
             CloudSync.Result(
                 result.got,
                 result.sent,

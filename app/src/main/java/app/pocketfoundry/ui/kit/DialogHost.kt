@@ -14,7 +14,7 @@ import android.widget.LinearLayout
 class DialogHost(private val activity: Activity, private val onClosed: () -> Unit) {
     class Handle internal constructor()
 
-    private class Shown(val handle: Handle, val scrim: View, val focusBefore: View?, val onDismiss: () -> Unit)
+    private class Shown(val handle: Handle, val scrim: View, var focusBefore: View?, val onDismiss: () -> Unit)
 
     private val shown = ArrayList<Shown>()
 
@@ -71,6 +71,9 @@ class DialogHost(private val activity: Activity, private val onClosed: () -> Uni
         if (index < 0) return
         val wasTop = index == shown.lastIndex
         val entry = shown.removeAt(index)
+        if (index == 0 && shown.isNotEmpty()) {
+            shown[0].focusBefore = entry.focusBefore
+        }
         if (wasTop) dismissTop(entry) else entry.onDismiss()
         onClosed()
     }

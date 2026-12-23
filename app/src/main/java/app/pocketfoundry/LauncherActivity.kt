@@ -113,11 +113,13 @@ class LauncherActivity : FullScreenActivity() {
             onCancel = { AchievementPrototypes.cancelProcessing() },
         )
     }
+    private var resumed = false
+    private val updateProcessingDialog = Runnable {
+        if (!resumed || isFinishing || isDestroyed) return@Runnable
+        if (AchievementPrototypes.processing) processingDialog.show() else processingDialog.dismiss()
+    }
     private val processingChanged: () -> Unit = {
-        mainHandler.post {
-            if (isFinishing || isDestroyed) return@post
-            if (AchievementPrototypes.processing) processingDialog.show() else processingDialog.dismiss()
-        }
+        mainHandler.post(updateProcessingDialog)
     }
 
     // Android may recreate the activity while the picker is open.
@@ -183,16 +185,19 @@ class LauncherActivity : FullScreenActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         stage?.resume()
         Session.addListener(sessionChanged)
         SteamSync.addListener(cloudChanged)
         AchievementPrototypes.addListener(processingChanged)
         Session.keepAlive(this)
         refresh()
-        if (AchievementPrototypes.processing) processingDialog.show() else processingDialog.dismiss()
+        updateProcessingDialog.run()
     }
 
     override fun onPause() {
+        resumed = false
+        mainHandler.removeCallbacks(updateProcessingDialog)
         AchievementPrototypes.removeListener(processingChanged)
         SteamSync.removeListener(cloudChanged)
         Session.removeListener(sessionChanged)

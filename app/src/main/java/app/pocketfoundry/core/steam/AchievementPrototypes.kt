@@ -11,8 +11,9 @@ import java.io.IOException
 import java.io.Reader
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Extracts Factorio's official achievement prototype definitions once per installed game version by running
@@ -40,10 +41,12 @@ object AchievementPrototypes {
     private const val DATA_RAW_DUMP = "script-output/data-raw-dump.json"
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
-    private val processingDepth = AtomicInteger()
+    private val dumpLock = ReentrantLock()
+    private val dumpDone = dumpLock.newCondition()
+    @Volatile private var dumping = false
     private val activeCancel = AtomicReference<Cancel?>()
 
-    val processing: Boolean get() = processingDepth.get() > 0
+    val processing: Boolean get() = dumping && activeCancel.get()?.asked != true
 
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)
@@ -55,7 +58,10 @@ object AchievementPrototypes {
 
     /** Cancels the currently running headless Factorio data dump, if any. */
     fun cancelProcessing() {
-        activeCancel.get()?.ask()
+        val cancel = activeCancel.get() ?: return
+        val wasAsked = cancel.asked
+        cancel.ask()
+        if (!wasAsked) notifyListeners()
     }
 
     private fun notifyListeners() {
@@ -100,14 +106,29 @@ object AchievementPrototypes {
         loadCachedForSignature(paths.achievementsPrototypes, signature)?.let { return it }
 
         val dumpDir = paths.achievementDumpDir
-        activeCancel.set(cancel)
-        if (processingDepth.incrementAndGet() == 1) notifyListeners()
+        dumpLock.withLock {
+            while (dumping) {
+                cancel.check()
+                try {
+                    dumpDone.await(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("Interrupted while waiting for Factorio data dump.", e)
+                }
+            }
+            loadCachedForSignature(paths.achievementsPrototypes, signature)?.let { return it }
+            cancel.check()
+            activeCancel.set(cancel)
+            dumping = true
+        }
+        notifyListeners()
         try {
             onDump()
             cancel.check()
             dumpDir.deleteRecursively()
             if (!dumpDir.mkdirs()) throw IOException("Couldn't create temporary folder for Factorio data dump.")
             val exit = dump(paths, dumpDir, cancel)
+            cancel.check()
             if (exit.status != 0) throw IOException("Factorio --dump-data exited with $exit.")
             val rawDump = File(dumpDir, DATA_RAW_DUMP)
             if (!rawDump.isFile) throw IOException("Factorio --dump-data didn't produce $DATA_RAW_DUMP.")
@@ -117,8 +138,12 @@ object AchievementPrototypes {
             return prototypes
         } finally {
             dumpDir.deleteRecursively()
-            activeCancel.compareAndSet(cancel, null)
-            if (processingDepth.decrementAndGet() == 0) notifyListeners()
+            dumpLock.withLock {
+                dumping = false
+                activeCancel.compareAndSet(cancel, null)
+                dumpDone.signalAll()
+            }
+            notifyListeners()
         }
     }
 
@@ -128,27 +153,31 @@ object AchievementPrototypes {
 
     fun extractFromDataRawDump(reader: Reader): Map<String, Prototype> {
         val result = LinkedHashMap<String, Prototype>()
-        JsonReader(reader).use { json ->
-            json.beginObject()
-            while (json.hasNext()) {
-                val sectionName = json.nextName()
-                if (sectionName.endsWith("achievement") && json.peek() == JsonToken.BEGIN_OBJECT) {
-                    json.beginObject()
-                    while (json.hasNext()) {
-                        val entryKey = json.nextName()
-                        if (json.peek() == JsonToken.BEGIN_OBJECT) {
-                            val proto = readPrototype(json, defaultType = sectionName, defaultName = entryKey)
-                            result[proto.name] = proto
-                        } else {
-                            json.skipValue()
+        try {
+            JsonReader(reader).use { json ->
+                json.beginObject()
+                while (json.hasNext()) {
+                    val sectionName = json.nextName()
+                    if (sectionName.endsWith("achievement") && json.peek() == JsonToken.BEGIN_OBJECT) {
+                        json.beginObject()
+                        while (json.hasNext()) {
+                            val entryKey = json.nextName()
+                            if (json.peek() == JsonToken.BEGIN_OBJECT) {
+                                val proto = readPrototype(json, defaultType = sectionName, defaultName = entryKey)
+                                result[proto.name] = proto
+                            } else {
+                                json.skipValue()
+                            }
                         }
+                        json.endObject()
+                    } else {
+                        json.skipValue()
                     }
-                    json.endObject()
-                } else {
-                    json.skipValue()
                 }
+                json.endObject()
             }
-            json.endObject()
+        } catch (e: IllegalStateException) {
+            throw IOException("Malformed Factorio data dump: ${e.message}", e)
         }
         return result
     }
@@ -165,9 +194,11 @@ object AchievementPrototypes {
     fun resolveIcon(gameReadData: File, icon: String?): File? {
         if (icon.isNullOrBlank()) return null
         val match = MOD_PATH_REGEX.matchEntire(icon) ?: return null
-        val file = File(File(gameReadData, match.groupValues[1]), match.groupValues[2]).canonicalFile
-        val root = gameReadData.canonicalFile
-        return file.takeIf { it.isFile && it.path.startsWith(root.path + File.separator) }
+        return runCatching {
+            val file = File(File(gameReadData, match.groupValues[1]), match.groupValues[2]).canonicalFile
+            val root = gameReadData.canonicalFile
+            file.takeIf { it.isFile && it.path.startsWith(root.path + File.separator) }
+        }.getOrNull()
     }
 
     private fun readPrototype(json: JsonReader, defaultType: String, defaultName: String): Prototype {
@@ -252,11 +283,16 @@ object AchievementPrototypes {
         while (true) {
             if (cancel.asked) {
                 program.kill()
+                program.waitFor(1, TimeUnit.SECONDS)
                 cancel.check()
             }
-            program.waitFor(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)?.let { return it }
+            program.waitFor(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)?.let {
+                cancel.check()
+                return it
+            }
             if (System.nanoTime() >= deadline) {
                 program.kill()
+                program.waitFor(1, TimeUnit.SECONDS)
                 throw IOException("Factorio --dump-data timed out after ${DUMP_TIMEOUT_SECONDS}s.")
             }
         }

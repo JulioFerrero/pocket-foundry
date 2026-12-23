@@ -78,4 +78,37 @@ class SteamSyncTest {
         val mixed = CloudSync.Result(emptyList(), emptyList(), listOf(bp, clash("base")))
         assertEquals("Choose for 2 files", cloudLook(Status.Choose(mixed)).words)
     }
+
+    @Test fun `postponing achievements keeps Choose status when named save conflicts remain`() {
+        val pending = listOf(AchievementSync.Item("eco-unfriendly", "Eco unfriendly", null))
+        val withConflict = CloudSync.Result(
+            got = emptyList(),
+            sent = emptyList(),
+            later = listOf(clash("_autosave1"), clash("base")),
+            pendingAchievements = pending,
+            postponedAchievements = 1,
+            achievementWarning = "note",
+        )
+        SteamSync.postponeAchievements(withConflict)
+        val choose = SteamSync.status
+        assertTrue(choose is Status.Choose)
+        choose as Status.Choose
+        assertTrue(choose.result.pendingAchievements.isEmpty())
+        assertEquals(2, choose.result.postponedAchievements)
+        assertEquals("note", choose.result.achievementWarning)
+
+        val onlyAutosave = CloudSync.Result(
+            got = emptyList(),
+            sent = emptyList(),
+            later = listOf(clash("_autosave1")),
+            pendingAchievements = pending,
+            postponedAchievements = 0,
+        )
+        SteamSync.postponeAchievements(onlyAutosave)
+        val synced = SteamSync.status
+        assertTrue(synced is Status.Synced)
+        synced as Status.Synced
+        assertTrue(synced.result.pendingAchievements.isEmpty())
+        assertEquals(1, synced.result.postponedAchievements)
+    }
 }

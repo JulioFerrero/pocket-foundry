@@ -16,8 +16,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class AchievementsDatTest {
     @get:Rule val temp = TemporaryFolder()
@@ -464,5 +469,181 @@ class AchievementsDatTest {
         assertEquals(listOf(1 to 0b0011, 2 to 0b0001), plan.updates)
         assertFalse("not-on-steam" in plan.toUnlock)
         assertTrue(AchievementSync.plan(setOf("automate-this"), root, blocks, rawStats).updates.isEmpty())
+    }
+
+    @Test(expected = Cancel.Cancelled::class)
+    fun `queue collectChanges propagates Cancel_Cancelled from loadPrototypes`() {
+        val current = temp.newFile("achievements.dat")
+        val snapshot = temp.newFile("achievements.before.dat")
+        val queue = temp.newFile("achievements.queue").apply { delete() }
+        snapshot.writeBytes(datFile(emptyList()))
+        current.writeBytes(datFile(listOf(Triple("build-entity-achievement", "automate-this", u32Bytes(1)))))
+
+        AchievementQueue.collectChanges(current, snapshot, queue) { throw Cancel.Cancelled() }
+    }
+
+    @Test fun `queue collectChanges warns when saving snapshot fails`() {
+        val current = temp.newFile("achievements.dat").apply { delete() }
+        val snapshotDir = temp.newFolder("achievements.before.dat")
+        File(snapshotDir, "blocker").writeText("keep")
+        val queue = temp.newFile("achievements.queue").apply { delete() }
+
+        val warning = AchievementQueue.collectChanges(current, snapshotDir, queue) { emptyMap() }
+        assertNotNull(warning)
+        assertTrue("Expected snapshot warning, got: $warning", warning!!.contains("snapshot"))
+        assertFalse(File(snapshotDir.path + ".part").exists())
+    }
+
+    @Test fun `classifyQueue preserves queue when Steam returns an empty schema`() {
+        val queued = listOf("automate-this", "eco-unfriendly")
+        val empty = AchievementSync.classifyQueue(
+            queued = queued,
+            locations = emptyMap(),
+            alreadyUnlocked = emptySet(),
+            actions = mapOf("automate-this" to AchievementSync.Action.DISCARD),
+        )
+        assertTrue(empty.emptySchema)
+        assertTrue(empty.toDrop.isEmpty())
+        assertTrue(empty.chosenSync.isEmpty())
+        assertTrue(empty.pending.isEmpty())
+        assertEquals(2, empty.postponed)
+
+        val locations = mapOf(
+            "a" to AchievementSync.Location(1, 0, "A", "Desc A"),
+            "b" to AchievementSync.Location(1, 1),
+            "c" to AchievementSync.Location(1, 2),
+            "d" to AchievementSync.Location(1, 3),
+            "already" to AchievementSync.Location(1, 4),
+        )
+        val classified = AchievementSync.classifyQueue(
+            queued = listOf("a", "b", "c", "d", "already", "missing"),
+            locations = locations,
+            alreadyUnlocked = setOf("already"),
+            actions = mapOf(
+                "b" to AchievementSync.Action.SYNC,
+                "c" to AchievementSync.Action.DISCARD,
+                "d" to AchievementSync.Action.POSTPONE,
+            ),
+        )
+        assertFalse(classified.emptySchema)
+        assertEquals(listOf("c", "already", "missing"), classified.toDrop)
+        assertEquals(listOf("missing"), classified.missingFromSchema)
+        assertEquals(listOf("b"), classified.chosenSync)
+        assertEquals(1, classified.postponed)
+        assertEquals(listOf("a"), classified.pending.map { it.id })
+        assertEquals("A", classified.pending.single().displayName)
+    }
+
+    @Test fun `loadOrDump cleans up dumpDir and clears processing on cancellation and failure paths`() {
+        val files = temp.newFolder("files-errors")
+        val paths = Paths(files, temp.newFolder("native-errors"))
+        writeGameInfo(paths.gameReadData, "base", "2.1.28")
+
+        fun assertFailsCleanly(expectCancelled: Boolean = false, block: () -> Unit) {
+            var threw: Throwable? = null
+            try {
+                block()
+            } catch (t: Throwable) {
+                threw = t
+            }
+            if (expectCancelled) {
+                assertTrue("Expected Cancel.Cancelled, got $threw", threw is Cancel.Cancelled)
+            } else {
+                assertTrue("Expected IOException, got $threw", threw is IOException && threw !is Cancel.Cancelled)
+            }
+            assertFalse(paths.achievementDumpDir.exists())
+            assertFalse(AchievementPrototypes.processing)
+        }
+
+        // Non-zero exit
+        assertFailsCleanly {
+            AchievementPrototypes.loadOrDump(paths, Cancel()) { _, dumpDir, _ ->
+                File(dumpDir, "artifact.tmp").writeText("leftover")
+                Program.Exit(1)
+            }
+        }
+
+        // Missing dump file
+        assertFailsCleanly {
+            AchievementPrototypes.loadOrDump(paths, Cancel()) { _, _, _ -> Program.Exit(0) }
+        }
+
+        // Empty prototypes
+        assertFailsCleanly {
+            AchievementPrototypes.loadOrDump(paths, Cancel()) { _, dumpDir, _ ->
+                val out = File(dumpDir, "script-output/data-raw-dump.json")
+                out.parentFile?.mkdirs()
+                out.writeText("{}", Charsets.UTF_8)
+                Program.Exit(0)
+            }
+        }
+
+        // Cancelled during dump
+        assertFailsCleanly(expectCancelled = true) {
+            val cancel = Cancel()
+            AchievementPrototypes.loadOrDump(paths, cancel) { _, dumpDir, c ->
+                File(dumpDir, "partial.tmp").writeText("partial")
+                c.ask()
+                Program.Exit(0)
+            }
+        }
+    }
+
+    @Test(expected = IOException::class)
+    fun `extractFromDataRawDump wraps malformed root json as IOException`() {
+        AchievementPrototypes.extractFromDataRawDump("[]".reader())
+    }
+
+    @Test fun `cancelProcessing flips processing to false immediately and notifies listeners`() {
+        val files = temp.newFolder("files-cancel")
+        val paths = Paths(files, temp.newFolder("native-cancel"))
+        writeGameInfo(paths.gameReadData, "base", "2.1.28")
+
+        val entered = CountDownLatch(1)
+        val allowReturn = CountDownLatch(1)
+        val notifications = AtomicInteger()
+        val sawFalseOnCancel = AtomicBoolean(false)
+        val cancelInvoked = AtomicBoolean(false)
+
+        val listener: () -> Unit = {
+            notifications.incrementAndGet()
+            if (cancelInvoked.get() && !AchievementPrototypes.processing) {
+                sawFalseOnCancel.set(true)
+            }
+        }
+        AchievementPrototypes.addListener(listener)
+        try {
+            var workerError: Throwable? = null
+            val worker = Thread {
+                try {
+                    AchievementPrototypes.loadOrDump(paths, Cancel(), onDump = {
+                        entered.countDown()
+                        allowReturn.await(5, TimeUnit.SECONDS)
+                    }) { _, _, _ -> Program.Exit(0) }
+                } catch (t: Throwable) {
+                    workerError = t
+                }
+            }
+            worker.start()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertTrue(AchievementPrototypes.processing)
+
+            val beforeCancel = notifications.get()
+            cancelInvoked.set(true)
+            AchievementPrototypes.cancelProcessing()
+            assertFalse(AchievementPrototypes.processing)
+            assertTrue("Expected listener notification on cancel", notifications.get() > beforeCancel)
+            assertTrue("Expected listener to observe processing == false", sawFalseOnCancel.get())
+
+            allowReturn.countDown()
+            worker.join(5_000)
+            assertFalse(worker.isAlive)
+            assertTrue("Expected Cancel.Cancelled, got $workerError", workerError is Cancel.Cancelled)
+            assertFalse(AchievementPrototypes.processing)
+            assertFalse(paths.achievementDumpDir.exists())
+        } finally {
+            allowReturn.countDown()
+            AchievementPrototypes.removeListener(listener)
+        }
     }
 }

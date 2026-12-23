@@ -22,18 +22,18 @@ object AchievementQueue {
     ): String? = synchronized(lock) {
         if (!snapshot.exists()) {
             // First time seeing this file with no baseline: record current state without queueing old progress.
-            writeSnapshot(current, snapshot)
-            return null
+            return writeSnapshot(current, snapshot)
         }
         if (!current.exists() || current.length() == 0L) {
-            writeSnapshot(current, snapshot)
-            return null
+            return writeSnapshot(current, snapshot)
         }
         if (snapshot.length() == current.length() && sameBytes(snapshot, current)) {
             return null
         }
         val prototypes = try {
             loadPrototypes()
+        } catch (e: app.pocketfoundry.core.system.Cancel.Cancelled) {
+            throw e
         } catch (e: IOException) {
             return e.message ?: "Couldn't read Factorio's achievement definitions, so achievements weren't synced."
         }
@@ -69,15 +69,17 @@ object AchievementQueue {
         val before = try {
             if (snapshot.length() == 0L) emptyList() else AchievementsDat.parse(snapshot)
         } catch (e: UnparseableAchievements) {
-            writeSnapshot(current, snapshot)
-            return "Couldn't read the previous achievements snapshot, so session achievements weren't queued."
+            val snapshotWarning = writeSnapshot(current, snapshot)
+            return listOfNotNull(
+                "Couldn't read the previous achievements snapshot, so session achievements weren't queued.",
+                snapshotWarning,
+            ).joinToString(" ")
         } catch (e: IOException) {
             return "Couldn't read the previous achievements snapshot."
         }
 
         if (!current.exists() || current.length() == 0L) {
-            writeSnapshot(current, snapshot)
-            return null
+            return writeSnapshot(current, snapshot)
         }
 
         val after = try {
@@ -92,8 +94,7 @@ object AchievementQueue {
         if (newlyUnlocked.isNotEmpty()) {
             enqueueLocked(queue, newlyUnlocked)
         }
-        writeSnapshot(current, snapshot)
-        return null
+        return writeSnapshot(current, snapshot)
     }
 
     private fun readLocked(queue: File): List<String> {
@@ -118,11 +119,12 @@ object AchievementQueue {
         }
     }
 
-    private fun writeSnapshot(current: File, snapshot: File) {
-        runCatching {
-            val bytes = if (current.exists() && current.length() > 0L) current.readBytes() else ByteArray(0)
-            writeAtomic(snapshot, bytes)
-        }
+    private fun writeSnapshot(current: File, snapshot: File): String? = try {
+        val bytes = if (current.exists() && current.length() > 0L) current.readBytes() else ByteArray(0)
+        writeAtomic(snapshot, bytes)
+        null
+    } catch (e: IOException) {
+        "Couldn't save the achievements snapshot, so session achievements may be checked again next sync."
     }
 
     private fun writeQueue(queue: File, names: List<String>) {
@@ -154,8 +156,11 @@ object AchievementQueue {
         val part = File(target.path + ".part")
         part.writeBytes(bytes)
         if (!part.renameTo(target)) {
-            target.writeBytes(bytes)
-            part.delete()
+            try {
+                target.writeBytes(bytes)
+            } finally {
+                part.delete()
+            }
         }
     }
 }

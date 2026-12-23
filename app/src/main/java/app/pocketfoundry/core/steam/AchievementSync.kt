@@ -70,31 +70,37 @@ object AchievementSync {
             }
 
             var locations = achievementLocations(snapshot.schemaKeyValues)
-            val alreadyUnlocked = unlockedIds(locations, snapshot.achievementBlocks, snapshot.stats)
-            val toDrop = ArrayList<String>()
-            val pending = ArrayList<Item>()
-            val chosenSync = ArrayList<String>()
-            var postponed = 0
-            for (id in queued) {
-                val loc = locations[id]
-                if (loc == null) {
-                    Log.w(TAG, "Achievement '$id' not found in Steam schema; removing from queue")
-                    toDrop += id
-                } else if (id in alreadyUnlocked) {
-                    toDrop += id
-                } else {
-                    when (actions[id]) {
-                        Action.SYNC -> chosenSync += id
-                        Action.DISCARD -> toDrop += id
-                        Action.POSTPONE -> postponed++
-                        null -> {
-                            val icon = gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) }
-                            pending += Item(id, loc.displayName ?: readableName(id), loc.description, icon)
-                        }
-                    }
-                }
+            if (locations.isEmpty()) {
+                Log.w(TAG, "Steam returned an empty achievement schema; preserving queue")
+                return Outcome(
+                    0,
+                    postponed = queued.size,
+                    warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                )
             }
-            if (toDrop.isNotEmpty()) AchievementQueue.remove(queueFile, toDrop)
+            val alreadyUnlocked = unlockedIds(locations, snapshot.achievementBlocks, snapshot.stats)
+            val classified = classifyQueue(
+                queued = queued,
+                locations = locations,
+                alreadyUnlocked = alreadyUnlocked,
+                actions = actions,
+                resolveIcon = { id -> gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) } },
+            )
+            if (classified.emptySchema) {
+                Log.w(TAG, "Steam returned an empty achievement schema; preserving queue")
+                return Outcome(
+                    0,
+                    postponed = classified.postponed,
+                    warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                )
+            }
+            for (id in classified.missingFromSchema) {
+                Log.w(TAG, "Achievement '$id' not found in Steam schema; removing from queue")
+            }
+            val pending = classified.pending
+            val chosenSync = classified.chosenSync
+            val postponed = classified.postponed
+            if (classified.toDrop.isNotEmpty()) AchievementQueue.remove(queueFile, classified.toDrop)
             if (chosenSync.isEmpty()) return Outcome(0, pending, postponed, collectWarning)
 
             // Retry once if Steam says our stats CRC went stale between fetch and store.
@@ -112,6 +118,15 @@ object AchievementSync {
                         )
                     }
                     locations = achievementLocations(snapshot.schemaKeyValues)
+                    if (locations.isEmpty()) {
+                        Log.w(TAG, "Steam returned an empty achievement schema on retry; preserving queue")
+                        return Outcome(
+                            0,
+                            pending,
+                            postponed + chosenSync.size,
+                            combine(collectWarning, EMPTY_SCHEMA_WARNING),
+                        )
+                    }
                 }
                 val plan = plan(chosenSync.toSet(), snapshot.schemaKeyValues, snapshot.achievementBlocks, snapshot.stats)
                 if (plan.updates.isEmpty()) {
@@ -229,6 +244,56 @@ object AchievementSync {
         return blockMasks
     }
 
+    internal class QueueClassification(
+        val toDrop: List<String>,
+        val missingFromSchema: List<String>,
+        val pending: List<Item>,
+        val chosenSync: List<String>,
+        val postponed: Int,
+        val emptySchema: Boolean = false,
+    )
+
+    internal fun classifyQueue(
+        queued: List<String>,
+        locations: Map<String, Location>,
+        alreadyUnlocked: Set<String>,
+        actions: Map<String, Action>,
+        resolveIcon: (String) -> File? = { null },
+    ): QueueClassification {
+        if (locations.isEmpty()) {
+            return QueueClassification(
+                toDrop = emptyList(),
+                missingFromSchema = emptyList(),
+                pending = emptyList(),
+                chosenSync = emptyList(),
+                postponed = queued.size,
+                emptySchema = true,
+            )
+        }
+        val toDrop = ArrayList<String>()
+        val missingFromSchema = ArrayList<String>()
+        val pending = ArrayList<Item>()
+        val chosenSync = ArrayList<String>()
+        var postponed = 0
+        for (id in queued) {
+            val loc = locations[id]
+            if (loc == null) {
+                missingFromSchema += id
+                toDrop += id
+            } else if (id in alreadyUnlocked) {
+                toDrop += id
+            } else {
+                when (actions[id]) {
+                    Action.SYNC -> chosenSync += id
+                    Action.DISCARD -> toDrop += id
+                    Action.POSTPONE -> postponed++
+                    null -> pending += Item(id, loc.displayName ?: readableName(id), loc.description, resolveIcon(id))
+                }
+            }
+        }
+        return QueueClassification(toDrop, missingFromSchema, pending, chosenSync, postponed)
+    }
+
     internal fun readableName(id: String): String =
         id.split('-').filter { it.isNotEmpty() }.joinToString(" ") { part ->
             part.replaceFirstChar { it.uppercaseChar() }
@@ -237,5 +302,6 @@ object AchievementSync {
     private fun combine(first: String?, second: String?): String? =
         listOfNotNull(first, second).takeIf { it.isNotEmpty() }?.joinToString(" ")
 
+    private const val EMPTY_SCHEMA_WARNING = "Couldn't read Steam's achievement list, so achievements weren't synced."
     private const val TAG = "SteamAchievements"
 }
