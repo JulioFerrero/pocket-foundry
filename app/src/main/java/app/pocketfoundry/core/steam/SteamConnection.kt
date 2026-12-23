@@ -2,22 +2,29 @@ package app.pocketfoundry.core.steam
 
 import android.os.Build
 import app.pocketfoundry.core.system.Cancel
+import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
+import `in`.dragonbra.javasteam.enums.EMsg
+import `in`.dragonbra.javasteam.enums.EPersonaState
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesAuthSteamclient.CAuthentication_Token_Revoke_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesAuthSteamclient.EAuthTokenRevokeAction
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver.CMsgClientGamesPlayed
 import `in`.dragonbra.javasteam.rpc.service.Authentication
 import `in`.dragonbra.javasteam.steam.authentication.AuthSessionDetails
 import `in`.dragonbra.javasteam.steam.authentication.AuthenticationException
 import `in`.dragonbra.javasteam.steam.authentication.IAuthenticator
 import `in`.dragonbra.javasteam.steam.handlers.steamcloud.SteamCloud
+import `in`.dragonbra.javasteam.steam.handlers.steamfriends.SteamFriends
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
+import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackMsg
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
+import `in`.dragonbra.javasteam.types.GameID
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -53,6 +60,7 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
     private val callbacks = CallbackManager(client)
     private val connected = CompletableFuture<Unit>()
     private val loggedOn = CompletableFuture<LoggedOnCallback>()
+    val closed = CompletableFuture<Unit>()
     @Volatile private var open = true
 
     init {
@@ -132,6 +140,10 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
 
     val cloud: SteamCloud get() = client.getHandler(SteamCloud::class.java)!!
 
+    val friends: SteamFriends get() = client.getHandler(SteamFriends::class.java)!!
+
+    val user: SteamUser get() = client.getHandler(SteamUser::class.java)!!
+
     val unified: SteamUnifiedMessages get() = client.getHandler(SteamUnifiedMessages::class.java)!!
 
     val cellId: Int get() = client.cellID ?: 0
@@ -140,6 +152,32 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
     val instance: Long get() = runCatching { loggedOn.getNow(null) }.getOrNull()?.clientInstanceId ?: 0L
 
     val deviceName get() = "Pocket Foundry on ${Build.MODEL}"
+
+    fun <T : CallbackMsg> on(type: Class<T>, handler: (T) -> Unit) {
+        callbacks.subscribe(type) { if (open) handler(it) }
+    }
+
+    fun setOnline() {
+        friends.setPersonaState(EPersonaState.Online)
+    }
+
+    /** Tells Steam which game this session is playing, or clears the list when [appId] is null. */
+    fun setGamePlaying(appId: Int?) {
+        val request = ClientMsgProtobuf<CMsgClientGamesPlayed.Builder>(
+            CMsgClientGamesPlayed::class.java,
+            EMsg.ClientGamesPlayed
+        )
+        if (appId != null) {
+            request.body.addGamesPlayed(
+                CMsgClientGamesPlayed.GamePlayed.newBuilder().setGameId(GameID(appId).toUInt64())
+            )
+        }
+        client.send(request)
+    }
+
+    fun logOff() {
+        runCatching { user.logOff() }
+    }
 
     override fun close() {
         open = false
@@ -151,6 +189,7 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
         val lost = SteamOffline("Steam closed the connection")
         connected.completeExceptionally(lost)
         loggedOn.completeExceptionally(lost)
+        closed.complete(Unit)
     }
 
     companion object {

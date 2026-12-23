@@ -202,6 +202,9 @@ under its own name.
   [pocket-foundry-drivers](https://github.com/JulioFerrero/pocket-foundry-drivers) on GitHub, outside F-Droid's
   checks. Pocket Foundry asks once, after the import; without them it plays on the phone's own driver or an
   imported one.
+- **Show playing on Steam:** off until you turn it on. When signed in via Steam Cloud, shows Factorio as playing (and
+  Online) on your Steam profile while you play, skipping cleanly if another device is already playing a game. Clears
+  after 5 minutes paused in the background or when you quit.
 - **Controls:** the gamepad, or [Mouse & keys](#mouse--keys), for the next game.
 - Pausing in the background, and vibration.
 
