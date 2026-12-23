@@ -65,6 +65,11 @@ class Paths(val files: File, nativeLibs: File) {
     val atlasCacheNames = File(gameData, "atlas-cache.dat.astc")
     val saves = File(gameData, "saves")
     val mods = File(gameData, "mods")
+    val achievements = File(gameData, "achievements.dat")
+    val achievementsSnapshot = File(files, "achievements.before.dat")
+    val achievementsQueue = File(files, "achievements.queue")
+    val achievementsPrototypes = File(files, "achievements-prototypes.json")
+    val achievementDumpDir = File(tmp, "achievements-dump")
 
     val drivers = File(files, "drivers")
     val catalog = File(files, "catalog.json")
@@ -81,6 +86,7 @@ class Paths(val files: File, nativeLibs: File) {
     val x11Log = File(logs, "x11.log")
     val driverCheckLog = File(logs, "drivercheck.log")
     val benchmarkLog = File(logs, "benchmark.log")
+    val achievementDumpLog = File(logs, "achievements-dump.log")
     fun toolLog(name: String) = File(logs, "$name.log")
 
     val loader = File(nativeLibs, "libld-linux.so")

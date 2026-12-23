@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.widget.doAfterTextChanged
 import app.pocketfoundry.LauncherActivity
+import app.pocketfoundry.core.steam.AchievementSync
 import app.pocketfoundry.core.steam.CloudBlueprints
 import app.pocketfoundry.core.steam.CloudSaves
 import app.pocketfoundry.core.steam.CloudSync
@@ -101,7 +102,9 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     private val syncNow = button(launcher, "Sync now", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
     private val syncAnyway = button(launcher, "Sync anyway", Tone.GREEN) { SteamSync.sync(launcher, anySize = true) }
     private val choose = button(launcher, "Choose", Tone.GREEN, Arrow.RIGHT) {
-        (SteamSync.status as? Status.Choose)?.let { chooseNext(conflicts(it.result), emptyMap()) }
+        (SteamSync.status as? Status.Choose)?.let {
+            chooseNext(conflicts(it.result), emptyMap(), it.result)
+        }
     }
     private val statusChanged: () -> Unit = { showStatus() }
     private var signingIn = false
@@ -235,16 +238,29 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                 only(accountBar, progress.view)
                 if (status.done == null) progress.busy(status.text) else progress.show(status.text, status.done)
             }
-            is Status.Synced -> told(movedWords(status.result) ?: "Up to date.", autosaveWords(status.result) ?: SYNCS_ITSELF, syncNow)
+            is Status.Synced -> {
+                val extra = listOfNotNull(autosaveWords(status.result), achievementNote(status.result))
+                    .takeIf { it.isNotEmpty() }?.joinToString(" ")
+                told(movedWords(status.result) ?: "Up to date.", extra ?: SYNCS_ITSELF, syncNow)
+                if (status.result.achievementWarning != null) note(extra ?: status.result.achievementWarning, error = true)
+            }
             is Status.Choose -> {
                 val saves = conflicts(status.result)
+                val ach = status.result.pendingAchievements
                 val head = when {
+                    saves.isEmpty() && ach.size == 1 -> "1 achievement unlocked. Sync with Steam?"
+                    saves.isEmpty() && ach.isNotEmpty() -> "${ach.size} achievements unlocked. Sync with Steam?"
                     saves.size == 1 && saves[0].save.isBlueprint -> "${saves[0].save.title} changed both here and on Steam."
                     saves.size == 1 -> "\"${saves[0].save.title}\" changed both here and on Steam."
                     saves.any { it.save.isBlueprint } -> "${saves.size} files changed both here and on Steam."
                     else -> "${saves.size} saves changed both here and on Steam."
                 }
-                told(head, "Both copies stay as they are until you choose.", choose)
+                val detail = when {
+                    saves.isEmpty() -> "Choose Sync, Postpone, or Discard for each achievement."
+                    ach.isNotEmpty() -> "Both copies stay as they are until you choose, and ${ach.size} achievement${if (ach.size == 1) " is" else "s are"} waiting."
+                    else -> "Both copies stay as they are until you choose."
+                }
+                told(head, detail, choose)
             }
             is Status.Heavy -> told("${status.bytes / 1_000_000} MB is waiting for Wi-Fi.",
                                     "On mobile data, it only syncs up to 20 MB by itself.", syncAnyway)
@@ -266,13 +282,74 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
     private fun conflicts(result: CloudSync.Result) =
         result.later.filter { !it.save.autosave }.ifEmpty { result.later }
 
-    private fun chooseNext(left: List<CloudSync.Conflict>, picks: Map<String, CloudSync.Pick>) {
+    private fun chooseNext(
+        left: List<CloudSync.Conflict>,
+        picks: Map<String, CloudSync.Pick>,
+        result: CloudSync.Result,
+    ) {
         val next = left.firstOrNull()
         if (next == null) {
-            if (picks.isNotEmpty()) SteamSync.sync(launcher, picks, anySize = true)
+            chooseNextAchievement(result.pendingAchievements, 1, result.pendingAchievements.size, emptyMap(), picks, result)
             return
         }
-        pick(next) { chooseNext(left.drop(1), if (it == CloudSync.Pick.LATER) picks else picks + (CloudSaves.key(next.save.name) to it)) }
+        pick(next) {
+            chooseNext(
+                left.drop(1),
+                if (it == CloudSync.Pick.LATER) picks else picks + (CloudSaves.key(next.save.name) to it),
+                result,
+            )
+        }
+    }
+
+    private fun chooseNextAchievement(
+        left: List<AchievementSync.Item>,
+        index: Int,
+        total: Int,
+        actions: Map<String, AchievementSync.Action>,
+        picks: Map<String, CloudSync.Pick>,
+        result: CloudSync.Result,
+    ) {
+        val next = left.firstOrNull()
+        if (next == null) {
+            val hasAction = picks.isNotEmpty() || actions.any { it.value != AchievementSync.Action.POSTPONE }
+            if (hasAction) SteamSync.sync(launcher, picks, anySize = true, achievementActions = actions)
+            else if (result.pendingAchievements.isNotEmpty()) SteamSync.postponeAchievements(result)
+            return
+        }
+        askAchievement(next, index, total) { action ->
+            chooseNextAchievement(left.drop(1), index + 1, total, actions + (next.id to action), picks, result)
+        }
+    }
+
+    private fun askAchievement(
+        item: AchievementSync.Item,
+        index: Int,
+        total: Int,
+        onPicked: (AchievementSync.Action) -> Unit,
+    ) {
+        var picked = AchievementSync.Action.POSTPONE
+        val counter = if (total > 1) label(launcher, "$index of $total", 14f, Factorio.MUTED) else null
+        fun choice(title: String, detail: String, tone: Tone, action: AchievementSync.Action) =
+            button(launcher, withNote(title, detail), tone) {
+                picked = action
+                host.close()
+            }
+        host.show(
+            "Achievement unlocked! Sync with Steam?",
+            560,
+            "Postpone",
+            titleEnd = counter,
+            onDismiss = { mainHandler.post { onPicked(picked) } },
+        ) {
+            add(label(launcher, item.displayName, 17f, Factorio.TEXT, 600), bottom = if (item.description != null) 4 else 12)
+            item.description?.let { add(label(launcher, it, 14f, Factorio.MUTED), bottom = 12) }
+            add(row(launcher) {
+                add(choice("Discard", "Don't sync", Tone.GREY, AchievementSync.Action.DISCARD),
+                    width = 0, height = BUTTON_HEIGHT, weight = 1f)
+                add(choice("Sync", "Send to Steam", Tone.GREEN, AchievementSync.Action.SYNC),
+                    width = 0, height = BUTTON_HEIGHT, weight = 1f, start = 8)
+            })
+        }
     }
 
     private fun <T> trip(work: (Cancel) -> T, onDone: (Result<T>) -> Unit) {

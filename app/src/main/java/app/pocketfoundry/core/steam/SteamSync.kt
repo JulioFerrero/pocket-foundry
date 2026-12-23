@@ -6,6 +6,7 @@ import android.net.Network
 import android.os.SystemClock
 import android.util.Log
 import app.pocketfoundry.core.game.Session
+import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Paths
@@ -88,7 +89,12 @@ object SteamSync {
         else -> sinceMs >= CHECK_MS || savesChanged()
     }
 
-    fun sync(context: Context, picks: Map<String, CloudSync.Pick> = emptyMap(), anySize: Boolean = false) {
+    fun sync(
+        context: Context,
+        picks: Map<String, CloudSync.Pick> = emptyMap(),
+        anySize: Boolean = false,
+        achievementActions: Map<String, AchievementSync.Action> = emptyMap(),
+    ) {
         val app = context.applicationContext
         val state = SteamState.of(app)
         val account = state.account ?: return
@@ -103,16 +109,27 @@ object SteamSync {
                     state.account = steam.logOn(account, state.loginId)
                     state.save()
                     val paths = Paths(app)
-                    CloudSync(steam, state, paths.saves, now.cancel, paths.gameData).run(picks, limit) { text, done ->
-                        val percent = done?.let { (it * 100).toInt() }
-                        if (text to percent != told) {
-                            told = text to percent
-                            mainHandler.post { if (trip === now) status = Status.Working(text, done) }
-                        }
-                    }.also {
-                        state.lastSync = System.currentTimeMillis()
-                        state.save()
+                    val achievementFiles = CloudSync.AchievementFiles(
+                        paths.achievements,
+                        paths.achievementsSnapshot,
+                        paths.achievementsQueue,
+                    ) { onDump ->
+                        AchievementPrototypes.loadOrDump(paths, now.cancel, onDump = {
+                            onDump()
+                            Runtime.prepare(app)
+                        })
                     }
+                    CloudSync(steam, state, paths.saves, now.cancel, paths.gameData, achievementFiles = achievementFiles)
+                        .run(picks, limit, { text, done ->
+                            val percent = done?.let { (it * 100).toInt() }
+                            if (text to percent != told) {
+                                told = text to percent
+                                mainHandler.post { if (trip === now) status = Status.Working(text, done) }
+                            }
+                        }, achievementActions).also {
+                            state.lastSync = System.currentTimeMillis()
+                            state.save()
+                        }
                 }
             } finally {
                 now.finished.countDown()
@@ -130,6 +147,21 @@ object SteamSync {
             if (ended == Status.Offline) tellWhenOnline(app)
             status = ended
         }
+    }
+
+    /** Leaves pending achievements in the unlock queue until the next sync without re-opening the prompt. */
+    fun postponeAchievements(result: CloudSync.Result) {
+        status = Status.Synced(
+            CloudSync.Result(
+                result.got,
+                result.sent,
+                result.later,
+                result.achievements,
+                pendingAchievements = emptyList(),
+                postponedAchievements = result.postponedAchievements + result.pendingAchievements.size,
+                achievementWarning = result.achievementWarning,
+            )
+        )
     }
 
     fun signedIn(context: Context) {
@@ -151,7 +183,8 @@ object SteamSync {
     }
 
     internal fun ended(result: CloudSync.Result): Status =
-        if (result.later.any { !it.save.autosave }) Status.Choose(result) else Status.Synced(result)
+        if (result.later.any { !it.save.autosave } || result.pendingAchievements.isNotEmpty()) Status.Choose(result)
+        else Status.Synced(result)
 
     internal fun ended(error: Throwable): Status = when {
         error is SteamRefused && error.again -> Status.SignInAgain

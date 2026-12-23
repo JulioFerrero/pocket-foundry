@@ -38,12 +38,28 @@ import java.util.zip.ZipInputStream
 /** Brings saves and global blueprints both ways between this phone and Factorio's Steam Cloud. Nothing is ever deleted on either side. */
 class CloudSync(private val steam: SteamConnection, private val state: SteamState, private val saves: File,
                 private val cancel: Cancel, private val gameData: File? = null,
-                private val zstd: ZstdCodec = NativeZstdCodec) {
+                private val zstd: ZstdCodec = NativeZstdCodec,
+                private val achievementFiles: AchievementFiles? = null) {
     enum class Pick { PHONE, STEAM, LATER }
 
     class Conflict(val save: CloudSave, val file: File)
 
-    class Result(val got: List<String>, val sent: List<String>, val later: List<Conflict>)
+    class AchievementFiles(
+        val current: File,
+        val snapshot: File,
+        val queue: File,
+        val loadPrototypes: (onDump: () -> Unit) -> Map<String, AchievementPrototypes.Prototype>,
+    )
+
+    class Result(
+        val got: List<String>,
+        val sent: List<String>,
+        val later: List<Conflict>,
+        val achievements: Int = 0,
+        val pendingAchievements: List<AchievementSync.Item> = emptyList(),
+        val postponedAchievements: Int = 0,
+        val achievementWarning: String? = null,
+    )
 
     class TooHeavy(val bytes: Long) : IOException("$bytes bytes to move")
 
@@ -63,7 +79,12 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
      * doesn't name stays as it is on both. More than [limit] bytes to move throws [TooHeavy] before any moves.
      * [onProgress] has no fraction for a wait of no known length.
      */
-    fun run(picks: Map<String, Pick>, limit: Long?, onProgress: (String, Float?) -> Unit): Result {
+    fun run(
+        picks: Map<String, Pick>,
+        limit: Long?,
+        onProgress: (String, Float?) -> Unit,
+        achievementActions: Map<String, AchievementSync.Action> = emptyMap(),
+    ): Result {
         onProgress("Checking Steam Cloud", null)
         val list = AppFileChangeList(call(service.getAppFileChangelist(
             CCloud_GetAppFileChangelist_Request.newBuilder().setAppid(FACTORIO).setSyncedChangeNumber(0).build()
@@ -197,7 +218,30 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 download(save, target) { moved -> onProgress("Downloading ${save.title}", (done + moved) / total) }
                 done += save.size
             }
-            return Result(get.map { it.first.title }, sent.map { it.title }, later)
+            val synced = if (achievementFiles != null) {
+                cancel.check()
+                onProgress("Checking achievements", null)
+                AchievementSync.sync(
+                    achievementFiles.current,
+                    achievementFiles.snapshot,
+                    achievementFiles.queue,
+                    { achievementFiles.loadPrototypes { onProgress("Reading achievement definitions", null) } },
+                    steam,
+                    cancel,
+                    achievementActions,
+                )
+            } else {
+                AchievementSync.Outcome(0)
+            }
+            return Result(
+                get.map { it.first.title },
+                sent.map { it.title },
+                later,
+                synced.sent,
+                synced.pending,
+                synced.postponed,
+                synced.warning,
+            )
         } finally {
             tempUploads.forEach { it.delete() }
         }

@@ -20,9 +20,13 @@ internal fun cloudLook(status: Status): CloudLook = when (status) {
     })
     is Status.Choose -> {
         val choices = status.result.later.filter { !it.save.autosave }
+        val ach = status.result.pendingAchievements.size
+        val achWord = if (ach == 1) "1 achievement" else "$ach achievements"
         val words = when {
-            choices.size == 1 && choices[0].save.isBlueprint -> "Choose blueprints"
-            choices.size == 1 -> "Choose a save"
+            choices.isEmpty() && ach > 0 -> "Sync $achWord"
+            choices.size == 1 && choices[0].save.isBlueprint && ach == 0 -> "Choose blueprints"
+            choices.size == 1 && ach == 0 -> "Choose a save"
+            ach > 0 -> "Choose for ${choices.size + ach} items"
             choices.any { it.save.isBlueprint } -> "Choose for ${choices.size} files"
             else -> "Choose for ${choices.size} saves"
         }
@@ -37,12 +41,27 @@ internal fun cloudLook(status: Status): CloudLook = when (status) {
 internal fun movedWords(result: CloudSync.Result): String? {
     val got = names(result.got)
     val sent = names(result.sent)
+    val ach = when (result.achievements) {
+        0 -> null
+        1 -> "1 achievement"
+        else -> "${result.achievements} achievements"
+    }
+    val pushed = listOfNotNull(sent, ach).takeIf { it.isNotEmpty() }?.joinToString(" and ")
     return when {
-        got != null && sent != null -> "Got $got from Steam, sent $sent."
+        got != null && pushed != null -> "Got $got from Steam, sent $pushed."
         got != null -> "Got $got from Steam."
-        sent != null -> "Sent $sent to Steam."
+        pushed != null -> "Sent $pushed to Steam."
         else -> null
     }
+}
+
+internal fun achievementNote(result: CloudSync.Result): String? {
+    val queued = when (result.postponedAchievements) {
+        0 -> null
+        1 -> "1 achievement left in queue."
+        else -> "${result.postponedAchievements} achievements left in queue."
+    }
+    return listOfNotNull(queued, result.achievementWarning).takeIf { it.isNotEmpty() }?.joinToString(" ")
 }
 
 internal fun autosaveWords(result: CloudSync.Result): String? {

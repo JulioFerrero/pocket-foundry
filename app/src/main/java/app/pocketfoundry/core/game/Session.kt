@@ -25,6 +25,7 @@ import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.runtime.Sdl
 import app.pocketfoundry.core.saves.GameFilesProvider
 import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.core.steam.AchievementQueue
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
@@ -268,6 +269,15 @@ object Session {
                 if (testing) emptyMap() else ColdMemory.environment(context, paths)
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         paths.gpuMemory.delete()
+        if (!testing) {
+            AchievementQueue.captureBeforeSession(
+                paths.achievements,
+                paths.achievementsSnapshot,
+                paths.achievementsQueue,
+                paths.achievementsPrototypes,
+                paths.gameReadData,
+            )?.let { Log.w(TAG, it) }
+        }
         val started = Program.start(paths, command, paths.gameLog,
                                     Sdl.environment(paths) + environment + ("SDL_VIDEO_X11_SCALING_FACTOR" to uiScale),
                                     route.libraryPath(paths, driver))
@@ -327,6 +337,15 @@ object Session {
             ScreenLog.add("game exited ($exit$unstarted)$memory")
             XServer.stop()
             val paths = Paths(context)
+            if (!game.testing) {
+                AchievementQueue.collectChanges(
+                    paths.achievements,
+                    paths.achievementsSnapshot,
+                    paths.achievementsQueue,
+                    paths.achievementsPrototypes,
+                    paths.gameReadData,
+                )?.let { Log.w(TAG, it) }
+            }
             val settings = Settings(context)
             val played = GameEnding.Played(exit, quit, game.testing, game.watch.windowOpened, noWindow,
                                            deviceLost = game.watch.stopped == Stop.LOST_GPU)
