@@ -214,7 +214,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting(label(launcher, "", 15f).apply { text = withNote("Keep fast cores awake", "warmer, more battery", Factorio.FAINT) },
                 checkBox(launcher, settings.keepCoresAwake) { settings.keepCoresAwake = it }, controlHeight = SMALL_HEIGHT),
         checkSetting("Detailed logs", settings.detailedLogs) { settings.detailedLogs = it },
-        noteSetting("Steam achievement sync", "prompt to unlock earned achievements on Steam", steamAchievements),
+        noteSetting("Steam achievements", "prompt to unlock earned achievements on Steam", steamAchievements),
         setting(driverDownloadsLabel, driverDownloads, controlHeight = SMALL_HEIGHT),
         setting(label(launcher, "", 15f).apply { text = withNote("Beta drivers", "newer versions, first", Factorio.FAINT) },
                 checkBox(launcher, settings.betaDrivers) { settings.betaDrivers = it }, controlHeight = SMALL_HEIGHT),
