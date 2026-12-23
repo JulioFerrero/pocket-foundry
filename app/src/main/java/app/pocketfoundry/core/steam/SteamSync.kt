@@ -110,13 +110,19 @@ object SteamSync {
                     state.account = steam.logOn(account, state.loginId)
                     state.save()
                     val paths = Paths(app)
+                    val syncAchievements = Settings(app).steamAchievements
+                    val achievementsInitialized = Settings(app).steamAchievementsInitialized
                     val achievementFiles = CloudSync.AchievementFiles(
                         paths.achievements,
                         paths.achievementsSnapshot,
                         paths.achievementsQueue,
                         paths.gameReadData,
                         paths.achievementsPrototypes,
-                        syncToSteam = Settings(app).steamAchievements,
+                        syncToSteam = syncAchievements,
+                        needsInit = syncAchievements && !achievementsInitialized,
+                        onInitialized = {
+                            if (Settings(app).steamAchievements) Settings(app).steamAchievementsInitialized = true
+                        },
                     ) { onDump ->
                         AchievementPrototypes.loadOrDump(paths, now.cancel, onDump = {
                             onDump()
@@ -206,8 +212,12 @@ object SteamSync {
         val saves = Saves.all(paths).map { "${it.name}:${it.length()}:${it.lastModified()}" }
         val blueprints = listOfNotNull(CloudBlueprints.localFile(paths.gameData))
             .map { "${it.name}:${it.length()}:${it.lastModified()}" }
-        val achievements = CloudAchievements.localFiles(paths.gameData)
-            .map { "${it.name}:${it.length()}:${it.lastModified()}" }
+        val achievements = if (Settings(context).steamAchievements) {
+            CloudAchievements.localFiles(paths.gameData)
+                .map { "${it.name}:${it.length()}:${it.lastModified()}" }
+        } else {
+            emptyList()
+        }
         return saves + blueprints + achievements
     }
 

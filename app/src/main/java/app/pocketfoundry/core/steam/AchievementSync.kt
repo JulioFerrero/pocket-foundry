@@ -12,8 +12,6 @@ import java.io.IOException
 
 /** One-way batch sync of unlocked Factorio achievements up to Steam so Steam and achievements.dat stay consistent. */
 object AchievementSync {
-    enum class Action { SYNC, POSTPONE, DISCARD }
-
     enum class Choice { NONE, SYNC, POSTPONE, DISCARD }
 
     data class Item(val id: String, val displayName: String, val description: String?, val icon: File? = null)
@@ -69,12 +67,14 @@ object AchievementSync {
                 readyToUploadFile = false,
             )
         }
-        val queued = AchievementQueue.read(queueFile)
-        if (queued.isEmpty()) {
+        fun complete(sent: Int = 0): Outcome {
             val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
             val warning = combine(collectWarning, snapWarning)
-            return Outcome(0, warning = warning, readyToUploadFile = warning == null)
+            return Outcome(sent, warning = warning, readyToUploadFile = warning == null)
         }
+
+        val queued = AchievementQueue.read(queueFile)
+        if (queued.isEmpty()) return complete()
 
         if (gameReadData != null && prototypesCache != null && prototypes.isEmpty()) {
             prototypes = AchievementPrototypes.loadCached(prototypesCache, gameReadData).orEmpty()
@@ -110,20 +110,17 @@ object AchievementSync {
                 )
             }
             val alreadyUnlocked = unlockedIds(locations, snapshot.achievementBlocks, snapshot.stats)
-            val batchAction = if (choice == Choice.SYNC) Action.SYNC else Action.POSTPONE
-            val actions = if (choice == Choice.SYNC) queued.associateWith { batchAction } else emptyMap()
             val classified = classifyQueue(
                 queued = queued,
                 locations = locations,
                 alreadyUnlocked = alreadyUnlocked,
-                actions = actions,
                 resolveIcon = { id -> gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) } },
             )
             if (classified.emptySchema) {
                 Log.w(TAG, "Steam returned an empty achievement schema; preserving queue")
                 return Outcome(
                     0,
-                    postponed = classified.postponed,
+                    postponed = queued.size,
                     warning = combine(collectWarning, EMPTY_SCHEMA_WARNING),
                     readyToUploadFile = false,
                 )
@@ -132,20 +129,12 @@ object AchievementSync {
                 Log.w(TAG, "Achievement '$id' not found in Steam schema; removing from queue")
             }
             if (classified.toDrop.isNotEmpty()) AchievementQueue.remove(queueFile, classified.toDrop)
-            val remaining = if (choice == Choice.SYNC) classified.chosenSync else classified.pending.map { it.id }
-            if (remaining.isEmpty()) {
-                val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
-                val warning = combine(collectWarning, snapWarning)
-                return Outcome(0, warning = warning, readyToUploadFile = warning == null)
-            }
-            val pendingItems = remaining.map { id ->
-                val loc = locations[id]
-                val icon = gameReadData?.let { AchievementPrototypes.resolveIcon(it, prototypes[id]?.icon) }
-                Item(id, loc?.displayName ?: readableName(id), loc?.description, icon)
-            }
+            val pendingItems = classified.remaining
+            if (pendingItems.isEmpty()) return complete()
             if (choice != Choice.SYNC) {
                 return Outcome(0, pending = pendingItems, warning = collectWarning, readyToUploadFile = false)
             }
+            val remaining = pendingItems.map { it.id }
 
             // Retry once if Steam says our stats CRC went stale between fetch and store.
             repeat(2) { attempt ->
@@ -177,9 +166,7 @@ object AchievementSync {
                 val plan = plan(remaining.toSet(), snapshot.schemaKeyValues, snapshot.achievementBlocks, snapshot.stats)
                 if (plan.updates.isEmpty()) {
                     AchievementQueue.remove(queueFile, remaining)
-                    val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
-                    val warning = combine(collectWarning, snapWarning)
-                    return Outcome(0, warning = warning, readyToUploadFile = warning == null)
+                    return complete()
                 }
                 cancel.check()
                 val stored = SteamConnection.await(
@@ -187,9 +174,7 @@ object AchievementSync {
                 )
                 if (stored.result == EResult.OK && !stored.statsOutOfDate && stored.failedValidation.isEmpty()) {
                     AchievementQueue.remove(queueFile, remaining)
-                    val snapWarning = if (collectWarning == null) AchievementQueue.syncSnapshot(achievementsFile, snapshotFile) else null
-                    val warning = combine(collectWarning, snapWarning)
-                    return Outcome(plan.toUnlock.size, warning = warning, readyToUploadFile = warning == null)
+                    return complete(plan.toUnlock.size)
                 }
                 Log.w(TAG, "storeUserStats attempt ${attempt + 1}: result=${stored.result}, " +
                     "outOfDate=${stored.statsOutOfDate}, failedValidation=${stored.failedValidation}")
@@ -303,9 +288,7 @@ object AchievementSync {
     internal class QueueClassification(
         val toDrop: List<String>,
         val missingFromSchema: List<String>,
-        val pending: List<Item>,
-        val chosenSync: List<String>,
-        val postponed: Int,
+        val remaining: List<Item>,
         val emptySchema: Boolean = false,
     )
 
@@ -313,24 +296,19 @@ object AchievementSync {
         queued: List<String>,
         locations: Map<String, Location>,
         alreadyUnlocked: Set<String>,
-        actions: Map<String, Action>,
         resolveIcon: (String) -> File? = { null },
     ): QueueClassification {
         if (locations.isEmpty()) {
             return QueueClassification(
                 toDrop = emptyList(),
                 missingFromSchema = emptyList(),
-                pending = emptyList(),
-                chosenSync = emptyList(),
-                postponed = queued.size,
+                remaining = emptyList(),
                 emptySchema = true,
             )
         }
         val toDrop = ArrayList<String>()
         val missingFromSchema = ArrayList<String>()
-        val pending = ArrayList<Item>()
-        val chosenSync = ArrayList<String>()
-        var postponed = 0
+        val remaining = ArrayList<Item>()
         for (id in queued) {
             val loc = locations[id]
             if (loc == null) {
@@ -339,15 +317,10 @@ object AchievementSync {
             } else if (id in alreadyUnlocked) {
                 toDrop += id
             } else {
-                when (actions[id]) {
-                    Action.SYNC -> chosenSync += id
-                    Action.DISCARD -> toDrop += id
-                    Action.POSTPONE -> postponed++
-                    null -> pending += Item(id, loc.displayName ?: readableName(id), loc.description, resolveIcon(id))
-                }
+                remaining += Item(id, loc.displayName ?: readableName(id), loc.description, resolveIcon(id))
             }
         }
-        return QueueClassification(toDrop, missingFromSchema, pending, chosenSync, postponed)
+        return QueueClassification(toDrop, missingFromSchema, remaining)
     }
 
     internal fun readableName(id: String): String =

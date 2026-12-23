@@ -500,38 +500,31 @@ class AchievementsDatTest {
             queued = queued,
             locations = emptyMap(),
             alreadyUnlocked = emptySet(),
-            actions = mapOf("automate-this" to AchievementSync.Action.DISCARD),
         )
         assertTrue(empty.emptySchema)
         assertTrue(empty.toDrop.isEmpty())
-        assertTrue(empty.chosenSync.isEmpty())
-        assertTrue(empty.pending.isEmpty())
-        assertEquals(2, empty.postponed)
+        assertTrue(empty.remaining.isEmpty())
 
         val locations = mapOf(
             "a" to AchievementSync.Location(1, 0, "A", "Desc A"),
             "b" to AchievementSync.Location(1, 1),
-            "c" to AchievementSync.Location(1, 2),
-            "d" to AchievementSync.Location(1, 3),
-            "already" to AchievementSync.Location(1, 4),
+            "already" to AchievementSync.Location(1, 2),
         )
+        val iconCalls = mutableListOf<String>()
         val classified = AchievementSync.classifyQueue(
-            queued = listOf("a", "b", "c", "d", "already", "missing"),
+            queued = listOf("a", "b", "already", "missing"),
             locations = locations,
             alreadyUnlocked = setOf("already"),
-            actions = mapOf(
-                "b" to AchievementSync.Action.SYNC,
-                "c" to AchievementSync.Action.DISCARD,
-                "d" to AchievementSync.Action.POSTPONE,
-            ),
+            resolveIcon = { id -> iconCalls += id; File("$id.png") },
         )
         assertFalse(classified.emptySchema)
-        assertEquals(listOf("c", "already", "missing"), classified.toDrop)
+        assertEquals(listOf("already", "missing"), classified.toDrop)
         assertEquals(listOf("missing"), classified.missingFromSchema)
-        assertEquals(listOf("b"), classified.chosenSync)
-        assertEquals(1, classified.postponed)
-        assertEquals(listOf("a"), classified.pending.map { it.id })
-        assertEquals("A", classified.pending.single().displayName)
+        assertEquals(listOf("a", "b"), classified.remaining.map { it.id })
+        assertEquals("A", classified.remaining.first().displayName)
+        assertEquals("B", classified.remaining.last().displayName)
+        assertEquals(listOf("a", "b"), iconCalls)
+        assertEquals(File("a.png"), classified.remaining.first().icon)
     }
 
     @Test fun `loadOrDump cleans up dumpDir and clears processing on cancellation and failure paths`() {
@@ -539,18 +532,14 @@ class AchievementsDatTest {
         val paths = Paths(files, temp.newFolder("native-errors"))
         writeGameInfo(paths.gameReadData, "base", "2.1.28")
 
-        fun assertFailsCleanly(expectCancelled: Boolean = false, block: () -> Unit) {
+        fun assertFailsCleanly(block: () -> Unit) {
             var threw: Throwable? = null
             try {
                 block()
             } catch (t: Throwable) {
                 threw = t
             }
-            if (expectCancelled) {
-                assertTrue("Expected Cancel.Cancelled, got $threw", threw is Cancel.Cancelled)
-            } else {
-                assertTrue("Expected IOException, got $threw", threw is IOException && threw !is Cancel.Cancelled)
-            }
+            assertTrue("Expected IOException, got $threw", threw is IOException && threw !is Cancel.Cancelled)
             assertFalse(paths.achievementDumpDir.exists())
             assertFalse(AchievementPrototypes.processing)
         }

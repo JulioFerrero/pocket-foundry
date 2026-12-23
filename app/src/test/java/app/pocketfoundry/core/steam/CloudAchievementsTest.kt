@@ -157,7 +157,7 @@ class CloudAchievementsTest {
             CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = true, conflictedVanilla = false, syncToSteam = true),
         )
         assertEquals(
-            CloudSync.AchievementPlan.RESET_FROM_CLOUD,
+            CloudSync.AchievementPlan.SKIP,
             CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = true, conflictedVanilla = false, syncToSteam = false),
         )
         // Modded-only download leaves downloadedVanilla = false, so queue is not reset.
@@ -166,8 +166,28 @@ class CloudAchievementsTest {
             CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = false, syncToSteam = true),
         )
         assertEquals(
-            CloudSync.AchievementPlan.SYNC_SNAPSHOT,
+            CloudSync.AchievementPlan.SKIP,
             CloudSync.achievementPlan(hasFiles = true, downloadedVanilla = false, conflictedVanilla = false, syncToSteam = false),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.INIT_FROM_CLOUD,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = true,
+                syncToSteam = true,
+                needsInit = true,
+            ),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = false,
+                syncToSteam = false,
+                needsInit = true,
+            ),
         )
         assertEquals(
             CloudSync.AchievementPlan.SKIP,
@@ -197,9 +217,9 @@ class CloudAchievementsTest {
                 postponing = true,
             ),
         )
-        // When Steam achievements are disabled, discard/postpone still just keep snapshot fresh without dumping.
+        // When Steam achievements are disabled, discard/init/sync are all skipped completely.
         assertEquals(
-            CloudSync.AchievementPlan.SYNC_SNAPSHOT,
+            CloudSync.AchievementPlan.SKIP,
             CloudSync.achievementPlan(
                 hasFiles = true,
                 downloadedVanilla = false,
@@ -208,6 +228,62 @@ class CloudAchievementsTest {
                 discarding = true,
             ),
         )
+        assertEquals(
+            CloudSync.AchievementPlan.DISCARD_FROM_CLOUD,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = true,
+                syncToSteam = true,
+                discarding = true,
+            ),
+        )
+        assertEquals(
+            CloudSync.AchievementPlan.SKIP,
+            CloudSync.achievementPlan(
+                hasFiles = true,
+                downloadedVanilla = false,
+                conflictedVanilla = true,
+                syncToSteam = false,
+                discarding = true,
+            ),
+        )
+    }
+
+    @Test fun `discardWithoutCloud backs up and deletes local achievements_dat, clears queue, and resets snapshot`() {
+        val dir = Files.createTempDirectory("ach-discard-no-cloud").toFile()
+        try {
+            val saved = Instant.parse("2026-12-23T11:00:00Z").toEpochMilli()
+            val current = File(dir, CloudAchievements.FILE).apply {
+                writeBytes(byteArrayOf(10, 20, 30))
+                setLastModified(saved)
+            }
+            val snapshot = File(dir, "achievements.before.dat").apply { writeBytes(byteArrayOf(1, 2)) }
+            val queue = File(dir, "achievements.queue")
+            AchievementQueue.enqueue(queue, listOf("automate-this", "eco-unfriendly"))
+
+            val outcome = CloudSync.discardWithoutCloud(dir, current, snapshot, queue)
+            assertFalse(current.exists())
+            assertTrue(AchievementQueue.read(queue).isEmpty())
+            assertEquals(2, outcome.cleared)
+            assertNull(outcome.warning)
+            assertEquals("No achievements.dat in Steam Cloud; backed up and removed local copy.", outcome.note)
+            assertTrue(snapshot.exists() && snapshot.length() == 0L)
+
+            val backup = CloudAchievements.backup(dir, CloudAchievements.FILE, CloudAchievements.PHONE, saved)
+            assertTrue(backup.isFile)
+            assertArrayEquals(byteArrayOf(10, 20, 30), backup.readBytes())
+
+            // When deleting the local file fails, report a warning and leave note null.
+            current.writeBytes(byteArrayOf(40, 50))
+            val failedOutcome = CloudSync.discardWithoutCloud(dir, current, snapshot, queue) { false }
+            assertTrue(current.exists())
+            assertNull(failedOutcome.note)
+            assertEquals("Couldn't remove local achievements.dat after discarding.", failedOutcome.warning)
+            assertArrayEquals(byteArrayOf(40, 50), snapshot.readBytes())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun `cloud wording describes achievement file conflicts, transfers, and cleared notes`() {

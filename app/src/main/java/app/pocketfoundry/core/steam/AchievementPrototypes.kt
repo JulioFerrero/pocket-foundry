@@ -113,7 +113,6 @@ object AchievementPrototypes {
         dumpLock.withLock {
             while (dumping) {
                 cancel.check()
-                if (dumpCancel.asked) throw ProcessingCancelled()
                 try {
                     dumpDone.await(CANCEL_POLL_MS, TimeUnit.MILLISECONDS)
                 } catch (e: InterruptedException) {

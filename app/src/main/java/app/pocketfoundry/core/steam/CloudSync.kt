@@ -51,6 +51,8 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         val gameReadData: File? = null,
         val prototypesCache: File? = null,
         val syncToSteam: Boolean = true,
+        val needsInit: Boolean = false,
+        val onInitialized: () -> Unit = {},
         val loadPrototypes: (onDump: () -> Unit) -> Map<String, AchievementPrototypes.Prototype>,
     )
 
@@ -187,32 +189,36 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     Step.DELETED -> {}
                 }
             }
-            for (fileName in CloudAchievements.FILES) {
-                val key = CloudSaves.key(fileName)
-                val cloudFile = cloudAchievements[key]
-                val localFile = File(gameData, fileName).takeIf { it.isFile }
-                if (cloudFile == null && localFile == null) continue
-                val phoneSha = localFile?.let(::sha)
-                when (CloudSaves.step(cloudFile?.sha, phoneSha, state.synced[key])) {
-                    Step.GET -> get += cloudFile!! to File(gameData, fileName)
-                    Step.SAME -> if (cloudFile != null) state.synced[key] = cloudFile.sha
-                    Step.PUT -> put += Put(
-                        localFile!!,
-                        cloudFile?.path ?: fileName,
-                        fileName,
-                        phoneSha!!,
-                        localSha = phoneSha,
-                        isAchievement = true,
-                    )
-                    Step.BOTH_CHANGED -> both += cloudFile!! to Put(
-                        localFile!!,
-                        cloudFile.path,
-                        fileName,
-                        phoneSha!!,
-                        localSha = phoneSha,
-                        isAchievement = true,
-                    )
-                    Step.DELETED -> {}
+            val syncAchievementFiles = achievementFiles?.syncToSteam == true
+            val initAchievements = syncAchievementFiles && achievementFiles.needsInit
+            if (syncAchievementFiles && !initAchievements) {
+                for (fileName in CloudAchievements.FILES) {
+                    val key = CloudSaves.key(fileName)
+                    val cloudFile = cloudAchievements[key]
+                    val localFile = File(gameData, fileName).takeIf { it.isFile }
+                    if (cloudFile == null && localFile == null) continue
+                    val phoneSha = localFile?.let(::sha)
+                    when (CloudSaves.step(cloudFile?.sha, phoneSha, state.synced[key])) {
+                        Step.GET -> get += cloudFile!! to File(gameData, fileName)
+                        Step.SAME -> if (cloudFile != null) state.synced[key] = cloudFile.sha
+                        Step.PUT -> put += Put(
+                            localFile!!,
+                            cloudFile?.path ?: fileName,
+                            fileName,
+                            phoneSha!!,
+                            localSha = phoneSha,
+                            isAchievement = true,
+                        )
+                        Step.BOTH_CHANGED -> both += cloudFile!! to Put(
+                            localFile!!,
+                            cloudFile.path,
+                            fileName,
+                            phoneSha!!,
+                            localSha = phoneSha,
+                            isAchievement = true,
+                        )
+                        Step.DELETED -> {}
+                    }
                 }
             }
         }
@@ -288,28 +294,69 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 downloadedVanilla = updatedAchievementsFromCloud,
                 conflictedVanilla = achievementsConflicted,
                 syncToSteam = achievementFiles?.syncToSteam == true,
+                needsInit = achievementFiles?.needsInit == true,
                 discarding = achievementChoice == AchievementSync.Choice.DISCARD,
                 postponing = achievementChoice == AchievementSync.Choice.POSTPONE,
             )
             var uploadPhoneAchievements = false
             val synced = when (plan) {
                 AchievementPlan.SKIP -> AchievementSync.Outcome(0)
+                AchievementPlan.INIT_FROM_CLOUD -> {
+                    val files = achievementFiles!!
+                    if (gameData == null) {
+                        AchievementSync.Outcome(0, warning = "Couldn't find Factorio's data folder to initialize achievements.")
+                    } else {
+                        val warnings = ArrayList<String>()
+                        var downloadedAny = false
+                        var backedUpAny = false
+                        for (fileName in CloudAchievements.FILES) {
+                            val key = CloudSaves.key(fileName)
+                            val cloudFile = cloudAchievements[key]
+                            val localFile = File(gameData, fileName)
+                            if (cloudFile != null) {
+                                if (localFile.isFile) {
+                                    CloudAchievements.keep(gameData, localFile)
+                                    backedUpAny = true
+                                }
+                                download(cloudFile, localFile) { onProgress("Downloading ${cloudFile.title}", null) }
+                                gotTitles += cloudFile.title
+                                downloadedAny = true
+                            } else {
+                                val hadLocal = localFile.isFile
+                                val outcome = discardWithoutCloud(gameData, localFile)
+                                if (hadLocal && outcome.warning == null) backedUpAny = true
+                                outcome.warning?.let { warnings += it }
+                                state.synced.remove(key)
+                                state.hashes.remove(key)
+                            }
+                        }
+                        state.save()
+                        val reset = AchievementQueue.resetToCurrent(files.current, files.snapshot, files.queue)
+                        reset.warning?.let { warnings += it }
+                        val warning = warnings.takeIf { it.isNotEmpty() }?.joinToString(" ")
+                        if (warning == null) files.onInitialized()
+                        val note = when {
+                            warning != null -> null
+                            downloadedAny -> "Initialized achievements from Steam Cloud."
+                            backedUpAny -> "No achievements in Steam Cloud; started empty (local copy backed up)."
+                            else -> "No achievements in Steam Cloud; started empty."
+                        }
+                        AchievementSync.Outcome(0, warning = warning, cleared = reset.cleared, note = note)
+                    }
+                }
                 AchievementPlan.DISCARD_FROM_CLOUD -> {
                     val files = achievementFiles!!
                     val cloudAch = cloudAchievements[CloudSaves.key(CloudAchievements.FILE)]
-                    if (gameData != null && files.current.isFile) {
-                        CloudAchievements.keep(gameData, files.current)
-                    }
-                    val note = if (cloudAch != null && gameData != null) {
+                    if (cloudAch != null && gameData != null) {
+                        if (files.current.isFile) CloudAchievements.keep(gameData, files.current)
                         val target = File(gameData, CloudAchievements.FILE)
                         download(cloudAch, target) { onProgress("Restoring ${cloudAch.title}", null) }
                         gotTitles += cloudAch.title
-                        null
+                        val reset = AchievementQueue.resetToCurrent(files.current, files.snapshot, files.queue)
+                        AchievementSync.Outcome(0, warning = reset.warning, cleared = reset.cleared)
                     } else {
-                        "No achievements.dat in Steam Cloud to restore from."
+                        discardWithoutCloud(gameData, files.current, files.snapshot, files.queue)
                     }
-                    val reset = AchievementQueue.resetToCurrent(files.current, files.snapshot, files.queue)
-                    AchievementSync.Outcome(0, warning = reset.warning, cleared = reset.cleared, note = note)
                 }
                 AchievementPlan.RESET_FROM_CLOUD -> {
                     val reset = AchievementQueue.resetToCurrent(
@@ -318,10 +365,6 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                         achievementFiles.queue,
                     )
                     AchievementSync.Outcome(0, warning = reset.warning, cleared = reset.cleared)
-                }
-                AchievementPlan.SYNC_SNAPSHOT -> {
-                    val warning = AchievementQueue.syncSnapshot(achievementFiles!!.current, achievementFiles.snapshot)
-                    AchievementSync.Outcome(0, warning = warning)
                 }
                 AchievementPlan.SYNC_TO_STEAM -> {
                     cancel.check()
@@ -589,7 +632,7 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
         override fun write(b: ByteArray, off: Int, len: Int) {}
     }
 
-    internal enum class AchievementPlan { SKIP, DISCARD_FROM_CLOUD, RESET_FROM_CLOUD, SYNC_SNAPSHOT, SYNC_TO_STEAM }
+    internal enum class AchievementPlan { SKIP, INIT_FROM_CLOUD, DISCARD_FROM_CLOUD, RESET_FROM_CLOUD, SYNC_TO_STEAM }
 
     internal companion object {
         const val TAG = "SteamCloud"
@@ -603,16 +646,48 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
             downloadedVanilla: Boolean,
             conflictedVanilla: Boolean,
             syncToSteam: Boolean,
+            needsInit: Boolean = false,
             discarding: Boolean = false,
             postponing: Boolean = false,
         ): AchievementPlan = when {
-            !hasFiles -> AchievementPlan.SKIP
+            !hasFiles || !syncToSteam -> AchievementPlan.SKIP
+            needsInit -> AchievementPlan.INIT_FROM_CLOUD
             downloadedVanilla -> AchievementPlan.RESET_FROM_CLOUD
-            conflictedVanilla -> AchievementPlan.SKIP
-            !syncToSteam -> AchievementPlan.SYNC_SNAPSHOT
             discarding -> AchievementPlan.DISCARD_FROM_CLOUD
+            conflictedVanilla -> AchievementPlan.SKIP
             postponing -> AchievementPlan.SKIP
             else -> AchievementPlan.SYNC_TO_STEAM
+        }
+
+        internal fun discardWithoutCloud(
+            gameData: File?,
+            current: File,
+            snapshot: File? = null,
+            queue: File? = null,
+            deleteLocal: (File) -> Boolean = File::delete,
+        ): AchievementSync.Outcome {
+            var deleteWarning: String? = null
+            var removed = false
+            if (current.isFile) {
+                if (gameData != null) CloudAchievements.keep(gameData, current)
+                if (deleteLocal(current)) {
+                    removed = true
+                } else {
+                    deleteWarning = "Couldn't remove local ${current.name} after discarding."
+                }
+            }
+            val reset = if (snapshot != null && queue != null) {
+                AchievementQueue.resetToCurrent(current, snapshot, queue)
+            } else {
+                AchievementQueue.ResetResult(0)
+            }
+            val note = when {
+                deleteWarning != null -> null
+                removed -> "No ${current.name} in Steam Cloud; backed up and removed local copy."
+                else -> "No ${current.name} in Steam Cloud to restore from."
+            }
+            val warning = listOfNotNull(deleteWarning, reset.warning).takeIf { it.isNotEmpty() }?.joinToString(" ")
+            return AchievementSync.Outcome(0, warning = warning, cleared = reset.cleared, note = note)
         }
     }
 }

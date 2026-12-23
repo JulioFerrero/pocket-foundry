@@ -306,13 +306,19 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                     when (choice) {
                         AchievementSync.Choice.SYNC ->
                             SteamSync.sync(launcher, basePicks, anySize = true, achievementChoice = AchievementSync.Choice.SYNC)
-                        AchievementSync.Choice.DISCARD ->
+                        AchievementSync.Choice.DISCARD -> {
+                            val discardPicks = if (result.uploadPhoneAchievements) {
+                                basePicks + (CloudSaves.key(CloudAchievements.FILE) to CloudSync.Pick.STEAM)
+                            } else {
+                                basePicks - CloudSaves.key(CloudAchievements.FILE)
+                            }
                             SteamSync.sync(
                                 launcher,
-                                basePicks - CloudSaves.key(CloudAchievements.FILE),
+                                discardPicks,
                                 anySize = true,
                                 achievementChoice = AchievementSync.Choice.DISCARD,
                             )
+                        }
                         AchievementSync.Choice.POSTPONE, AchievementSync.Choice.NONE -> {
                             if (picks.isNotEmpty()) {
                                 SteamSync.sync(launcher, picks, anySize = true, achievementChoice = AchievementSync.Choice.POSTPONE)
@@ -385,10 +391,8 @@ class SteamCloudDialog(private val launcher: LauncherActivity) {
                     })
                 }
             }
-            val maxHeightPx = maxOf(
-                launcher.dpi(120),
-                minOf(launcher.dpi(280), launcher.resources.displayMetrics.heightPixels / 2),
-            )
+            val maxHeightPx = (launcher.resources.displayMetrics.heightPixels - launcher.dpi(260))
+                .coerceIn(launcher.dpi(80), launcher.dpi(240))
             val scroll = object : android.widget.ScrollView(launcher) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     val capped = View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST)
