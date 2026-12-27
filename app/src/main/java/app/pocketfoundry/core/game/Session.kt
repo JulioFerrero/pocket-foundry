@@ -25,6 +25,7 @@ import app.pocketfoundry.core.runtime.Runtime
 import app.pocketfoundry.core.runtime.Sdl
 import app.pocketfoundry.core.saves.GameFilesProvider
 import app.pocketfoundry.core.saves.Saves
+import app.pocketfoundry.core.steam.SteamAchievementBridge
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
@@ -245,6 +246,7 @@ object Session {
     private fun startBridges(context: Context, paths: Paths) {
         AudioBridge.start(paths)
         InputBridge.start(context.applicationContext)
+        SteamAchievementBridge.start(context.applicationContext)
     }
 
     private fun launchGame(context: Context, paths: Paths, driver: String, gameArgs: List<String>) {
@@ -262,10 +264,12 @@ object Session {
         val compression = FactorioConfig.write(context, paths, driver, applied, keyboard = input != Input.PAD)
         if (!testing) GameFilesProvider.unnumberMods(paths.mods).forEach { ScreenLog.add(it) }
         val route = Route.of(paths, driver)
-        val environment =
+        val environment = GameEnvironment.mergeEnvironment(
             GameEnvironment.layer(applied.environment, paths, route, low = settings.spriteQuality == SpriteQuality.LOW,
-                                  astc = compression == Drivers.Compression.ASTC) +
-                if (testing) emptyMap() else ColdMemory.environment(context, paths)
+                                  astc = compression == Drivers.Compression.ASTC),
+            if (testing) emptyMap() else ColdMemory.environment(context, paths),
+            if (testing) emptyMap() else SteamAchievementBridge.environment(context, paths),
+        )
         val uiScale = "%.4f".format(Locale.ROOT, X11Prefs(context).uiScale)
         paths.gpuMemory.delete()
         val started = Program.start(paths, command, paths.gameLog,

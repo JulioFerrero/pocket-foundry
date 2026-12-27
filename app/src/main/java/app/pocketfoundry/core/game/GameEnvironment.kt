@@ -14,8 +14,10 @@ internal object GameEnvironment {
     internal const val GPU_MEMORY = "POCKETFOUNDRY_GPU_MEMORY"
     internal const val LOW_ASTC = "POCKETFOUNDRY_LOW_ASTC"
     internal const val LOW_ASTC_PINS = "POCKETFOUNDRY_LOW_ASTC_PINS"
+    private const val LD_PRELOAD = "LD_PRELOAD"
     private const val SDL_GL = "SDL_OPENGL_LIBRARY"
     private const val SDL_EGL = "SDL_EGL_LIBRARY"
+    private val LD_PRELOAD_SEPARATORS = Regex("[:\\s]+")
 
     /**
      * glibc keeps the blocks the game frees for later. Giving back those of 1 MB and more, loading the sprites peaked
@@ -49,5 +51,22 @@ internal object GameEnvironment {
             listOfNotNull(if (low) LOW_HALF to "1" else null, if (counted) GPU_MEMORY to paths.gpuMemory.path else null,
                           if (astc) LOW_ASTC to paths.astcCache.path else null,
                           if (astc) LOW_ASTC_PINS to paths.atlasCacheNames.path else null)
+    }
+
+    /** Merges environment maps while concatenating distinct `LD_PRELOAD` entries in order. */
+    internal fun mergeEnvironment(vararg maps: Map<String, String>): Map<String, String> {
+        val merged = LinkedHashMap<String, String>()
+        val preloads = LinkedHashSet<String>()
+        for (map in maps) {
+            for ((key, value) in map) {
+                if (key == LD_PRELOAD) {
+                    value.split(LD_PRELOAD_SEPARATORS).filter { it.isNotEmpty() }.forEach(preloads::add)
+                } else {
+                    merged[key] = value
+                }
+            }
+        }
+        if (preloads.isNotEmpty()) merged[LD_PRELOAD] = preloads.joinToString(":")
+        return merged
     }
 }
