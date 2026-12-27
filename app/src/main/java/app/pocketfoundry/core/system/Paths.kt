@@ -25,6 +25,7 @@ class Paths(val files: File, nativeLibs: File) {
     val hybrisLinker = File(hybris, "libhybris/linker")
     val glLayer = File(lib, "libpocketfoundry-low.so")
     val coldMemory = File(lib, "libpocketfoundry-cold.so")
+    val steamAchievements = File(lib, "libpocketfoundry-steam.so")
     val hybrisIcd = File(hybris, "hybris_icd.json")
 
     fun program(name: String) = File(prefix, "bin/$name")
@@ -34,13 +35,14 @@ class Paths(val files: File, nativeLibs: File) {
     val speedTestSdl = program("pocketfoundry-speedtest-sdl")
 
     val shipped get() = listOf(xkb, xLocales, gconv, sdl, eglVendors, drirc, hybris, hybrisIcd, glLayer, coldMemory,
-                               windowManager, driverCheck, speedTest, speedTestSdl)
+                               steamAchievements, windowManager, driverCheck, speedTest, speedTestSdl)
 
     /** No /tmp on Android. */
     val xSocket = File(tmp, ".X11-unix/X$DISPLAY")
     val xLock = File(tmp, ".X$DISPLAY-lock")
     val audioSocket = File(tmp, "pocketfoundry-audio")
     val inputSocket = File(tmp, "pocketfoundry-input")
+    val steamSocket = File(tmp, "pocketfoundry-steam")
     val screenSocket = File(tmp, "pocketfoundry-screen")
     val frameRate = File(tmp, "pocketfoundry-frame-rate")
     val frames = File(tmp, "pocketfoundry-frames")
@@ -65,6 +67,8 @@ class Paths(val files: File, nativeLibs: File) {
     val atlasCacheNames = File(gameData, "atlas-cache.dat.astc")
     val saves = File(gameData, "saves")
     val mods = File(gameData, "mods")
+    /** Out of backups alongside steam.json so reinstalls can't restore another account's queued unlocks. */
+    val achievementsQueue = File(files.parentFile, "no_backup/pocketfoundry-achievements.queue")
 
     val drivers = File(files, "drivers")
     val catalog = File(files, "catalog.json")
