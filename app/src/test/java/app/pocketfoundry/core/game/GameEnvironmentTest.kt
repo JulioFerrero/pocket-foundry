@@ -10,11 +10,13 @@ import java.io.File
 class GameEnvironmentTest {
     private val paths = Paths(File("/files"), File("/lib"))
     private val layer = paths.glLayer.path
-    private val mobileGlues = mapOf("SDL_OPENGL_LIBRARY" to "/d/libmobileglues.so", "SDL_EGL_LIBRARY" to "/d/libmgx11.so",
-                                    "SDL_VIDEO_FORCE_EGL" to "1")
+    private val mobileGlues = mapOf(
+        "SDL_OPENGL_LIBRARY" to "/d/libmobileglues.so", "SDL_EGL_LIBRARY" to "/d/libmgx11.so",
+        "SDL_VIDEO_FORCE_EGL" to "1")
 
     @Test fun `in front of Mesa the layer loads the runtime's OpenGL and EGL and counts the GPU memory`() {
-        val over = GameEnvironment.layer(mapOf("MESA_LOADER_DRIVER_OVERRIDE" to "zink"), paths, Route.PHONE, low = false)
+        val over = GameEnvironment.layer(mapOf("MESA_LOADER_DRIVER_OVERRIDE" to "zink"), paths, Route.PHONE,
+                                         low = false)
         assertEquals(layer, over["SDL_OPENGL_LIBRARY"])
         assertEquals(layer, over["SDL_EGL_LIBRARY"])
         assertEquals("libGL.so.1", over[GameEnvironment.LOW_GL])
@@ -57,5 +59,34 @@ class GameEnvironmentTest {
         assertEquals(layer, low["SDL_OPENGL_LIBRARY"])
         assertEquals("1", low[GameEnvironment.LOW_HALF])
         assertNull(low[GameEnvironment.GPU_MEMORY])
+    }
+
+    @Test fun `mergeEnvironment combines maps and LD_PRELOAD entries without overwriting or duplicating them`() {
+        val base = mapOf("FOO" to "bar", "LD_PRELOAD" to "/a.so:/b.so /c.so")
+        val merged = GameEnvironment.mergeEnvironment(
+            base,
+            mapOf("COLD" to "1", "LD_PRELOAD" to "/b.so:/d.so"),
+            mapOf("STEAM" to paths.steamSocket.path, "LD_PRELOAD" to paths.steamAchievements.path),
+            emptyMap(),
+        )
+        assertEquals("/a.so:/b.so:/c.so:/d.so:${paths.steamAchievements.path}", merged["LD_PRELOAD"])
+        assertEquals("bar", merged["FOO"])
+        assertEquals("1", merged["COLD"])
+        assertEquals(paths.steamSocket.path, merged["STEAM"])
+        assertNull(
+            GameEnvironment.mergeEnvironment(
+                mapOf("FOO" to "bar"),
+                mapOf("LD_PRELOAD" to " :\t "),
+            )["LD_PRELOAD"]
+        )
+    }
+
+    @Test fun `mergeEnvironment overrides later scalar variables`() {
+        val merged = GameEnvironment.mergeEnvironment(
+            mapOf("FOO" to "one", "KEEP" to "yes"),
+            mapOf("FOO" to "two"),
+        )
+        assertEquals("two", merged["FOO"])
+        assertEquals("yes", merged["KEEP"])
     }
 }
