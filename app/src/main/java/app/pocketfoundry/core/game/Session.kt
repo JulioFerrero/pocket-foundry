@@ -26,6 +26,7 @@ import app.pocketfoundry.core.runtime.Sdl
 import app.pocketfoundry.core.saves.GameFilesProvider
 import app.pocketfoundry.core.saves.Saves
 import app.pocketfoundry.core.steam.SteamAchievementBridge
+import app.pocketfoundry.core.steam.SteamPresence
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.Settings.SpriteQuality
@@ -119,6 +120,7 @@ object Session {
                     }
                 }
                 XServer.stop()
+                SteamPresence.stop()
                 LastRun.closed(context)
                 throw e
             }
@@ -196,6 +198,7 @@ object Session {
             GamePings.pause()
             ScreenLog.add("game paused: the app is in the background")
             setState(State.PAUSED)
+            SteamPresence.pause()
         }
     }
 
@@ -207,6 +210,7 @@ object Session {
             GamePings.resume()
             ScreenLog.add("game resumed")
             setState(State.RUNNING)
+            SteamPresence.resume()
         }
     }
 
@@ -218,6 +222,7 @@ object Session {
             game.signal(OsConstants.SIGCONT)
             game.signal(OsConstants.SIGTERM)
             setState(State.QUITTING)
+            SteamPresence.stop()
             // A game hung in the GPU driver ignores SIGTERM.
             mainHandler.postDelayed({ if (game.isAlive) game.kill() }, KILL_AFTER_MS)
         }
@@ -286,6 +291,7 @@ object Session {
             lastGame = null
             setState(State.RUNNING)
         }
+        if (!testing) SteamPresence.start(context)
         val app = context.applicationContext
         thread(name = "pocketfoundry-game-exit", isDaemon = true) { onGameExit(app, game, started.waitFor()) }
         game.watch.start(started, paths.gameLog) { state == State.QUITTING }
@@ -324,6 +330,7 @@ object Session {
     private fun onGameExit(context: Context, game: Game, exit: Program.Exit) {
         synchronized(setup) {
             val quit = claim(game) ?: return
+            SteamPresence.stop()
             LastRun.closed(context)
             val noWindow = game.watch.stopped == Stop.NO_WINDOW
             val unstarted = if (noWindow && exit.signal != null) " as it opened no window" else ""

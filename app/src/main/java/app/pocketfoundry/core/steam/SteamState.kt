@@ -68,6 +68,7 @@ class SteamState(private val file: File, private val vault: Vault = Keystore) {
     /** Steam ends any other session signed in with the same id: the PC's included. */
     var loginId = 0
         private set
+    val presenceLoginId get() = loginId + 1
     var lastSync = 0L
     /** Each save's, achievement file's, or blueprint library's local .dat SHA-1 when the phone and Steam last held the same file. */
     val synced = HashMap<String, String>()

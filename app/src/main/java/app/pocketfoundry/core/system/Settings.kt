@@ -62,6 +62,7 @@ class Settings(private val prefs: SharedPreferences, betaApp: Boolean = false) {
     var soundsByRam by prefs.bool("soundsByRam", false)
     /** Unlocks Factorio achievements on Steam via runtime hook and syncs achievement files with Steam Cloud. */
     var steamAchievements by prefs.bool("steamAchievements", false)
+    var showPlayingOnSteam by prefs.bool("showPlayingOnSteam", false)
 
     fun setPhoneDefaults(phone: Phone, onlyUnset: Boolean) = prefs.edit {
         fun put(key: String, value: Boolean) { if (!onlyUnset || !prefs.contains(key)) putBoolean(key, value) }
