@@ -23,7 +23,6 @@ class AchievementSyncTest {
         displayName: String? = null,
         displayChildren: List<Pair<String, String>>? = null,
     ): KeyValue = KeyValue("$bitIndex").apply {
-        children += KeyValue("bit", bitIndex.toString())
         children += KeyValue("name", name)
         if (displayName != null || displayChildren != null) {
             children += KeyValue("display").apply {

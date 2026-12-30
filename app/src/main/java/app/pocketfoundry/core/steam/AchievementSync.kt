@@ -140,7 +140,7 @@ object AchievementSync {
             val bits = entry["bits"]
             if (statId < 0 || bits == KeyValue.INVALID) continue
             for (bitEntry in bits.children) {
-                val bitIndex = bitEntry["bit"].asInteger(-1)
+                val bitIndex = bitEntry["bit"].asInteger(bitEntry.name?.toIntOrNull() ?: -1)
                 val name = bitEntry["name"].value
                 if (!name.isNullOrEmpty() && bitIndex in 0..31) {
                     val nameNode = bitEntry["display"]["name"]
