@@ -19,11 +19,13 @@ import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnified
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
+import `in`.dragonbra.javasteam.steam.handlers.steamuserstats.SteamUserStats
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackMsg
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
+import `in`.dragonbra.javasteam.types.SteamID
 import `in`.dragonbra.javasteam.types.GameID
 import java.io.Closeable
 import java.io.IOException
@@ -65,13 +67,14 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
 
     init {
         cancel?.check()
+        client.addHandler(UserStatsWriter())
         callbacks.subscribe(ConnectedCallback::class.java) { connected.complete(Unit) }
         callbacks.subscribe(LoggedOnCallback::class.java) { loggedOn.complete(it) }
         callbacks.subscribe(DisconnectedCallback::class.java) { lost() }
         thread(name = "pocketfoundry-steam", isDaemon = true) {
             try {
                 while (open) callbacks.runWaitCallbacks(500)
-            } catch (e: CancellationException) {
+            } catch (e: Exception) {
                 if (open) throw e
             }
         }
@@ -145,6 +148,12 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
     val user: SteamUser get() = client.getHandler(SteamUser::class.java)!!
 
     val unified: SteamUnifiedMessages get() = client.getHandler(SteamUnifiedMessages::class.java)!!
+
+    val userStats: SteamUserStats get() = client.getHandler(SteamUserStats::class.java)!!
+
+    val userStatsWriter: UserStatsWriter get() = client.getHandler(UserStatsWriter::class.java)!!
+
+    val steamId: SteamID? get() = runCatching { loggedOn.getNow(null) }.getOrNull()?.clientSteamID
 
     val cellId: Int get() = client.cellID ?: 0
 

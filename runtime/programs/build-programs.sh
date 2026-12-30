@@ -30,5 +30,7 @@ $CXX -shared -o "$LIB/libpocketfoundry-low.so" "$OBJ"/*.o -static-libstdc++ -sta
 # It reads the game's stack to see who asks for the memory, through frame pointers.
 $CC $CFLAGS -fPIC -shared -fno-omit-frame-pointer -ftls-model=initial-exec -o "$LIB/libpocketfoundry-cold.so" \
     "$RUNTIME/programs/pocketfoundry-cold.c" -ldl -lpthread
+$CC $CFLAGS -mbranch-protection=standard -fPIC -shared -o "$LIB/libpocketfoundry-steam.so" \
+    "$RUNTIME/programs/pocketfoundry-steam.c" -ldl
 $STRIP "$BIN"/* "$LIB"/*
 echo "built: $(file -b "$BIN/pocketfoundry-wm")"

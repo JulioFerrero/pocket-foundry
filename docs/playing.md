@@ -154,6 +154,12 @@ add blueprints to that empty one, the app asks before it replaces the one on Ste
 have the same names on the phone and the PC, so if each made its own, neither is synced. To take a game with you, save it
 under its own name.
 
+With **Steam achievements** on in Settings, achievements you earn on the phone unlock on Steam while you play, or at the
+next sync if the phone is offline. Those you earned on the phone before turning it on don't. Only games without mods
+count on Steam. It also keeps your achievement progress (`achievements.dat` and `achievements-modded.dat`) the same on
+the phone and the PC. An older Factorio can't read the progress a newer one saved, so if the phone's was started over,
+the app asks before it replaces the one on Steam. The one you don't pick is kept in `achievement-backups`.
+
 ## Settings
 
 - **Resolution** the game draws at. Default comes from the screen's density, so the game looks the same size on any

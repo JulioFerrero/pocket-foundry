@@ -93,4 +93,11 @@ class SettingsTest {
         Settings(prefs, betaApp = true).betaDrivers = false
         assertEquals(false, Settings(prefs, betaApp = true).betaDrivers)
     }
+
+    @Test fun `steam achievements are off by default and persist when turned on`() {
+        val prefs = FakePrefs()
+        assertFalse(Settings(prefs).steamAchievements)
+        Settings(prefs).steamAchievements = true
+        assertTrue(Settings(prefs).steamAchievements)
+    }
 }

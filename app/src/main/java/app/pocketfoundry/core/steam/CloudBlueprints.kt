@@ -2,10 +2,7 @@ package app.pocketfoundry.core.steam
 
 import app.pocketfoundry.core.steam.CloudSaves.Step
 import java.io.File
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Factorio's global blueprint library in Steam Cloud.
@@ -20,20 +17,14 @@ object CloudBlueprints {
     const val BACKUPS = "blueprint-backups"
     /** Where Factorio puts a library a newer Factorio saved, before it starts an empty one. */
     private const val SET_ASIDE = "blueprint-storage-backup.dat"
-    const val PHONE = "phone"
-    const val STEAM = "steam"
-
-    private val ROOT = Regex("%[^%/]*%")
-    private val SAVED = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.ROOT)
+    const val PHONE = CloudSaves.PHONE
+    const val STEAM = CloudSaves.STEAM
 
     /**
      * Returns [FILE] if Steam Cloud [path] is Factorio's global blueprint library, or null otherwise.
      * Factorio stores it via ISteamRemoteStorage in the root (no prefix) or under remote/.
      */
-    fun localName(path: String): String? {
-        val plain = path.replace('\\', '/').replace(ROOT, "").trimStart('/').lowercase()
-        return FILE.takeIf { plain == CLOUD || plain.removePrefix("remote/") == CLOUD }
-    }
+    fun localName(path: String): String? = FILE.takeIf { CloudSaves.remoteName(path) == CLOUD }
 
     fun isBlueprint(name: String): Boolean = name.equals(FILE, ignoreCase = true)
 
@@ -46,13 +37,10 @@ object CloudBlueprints {
 
     /** Where the library the player didn't pick is kept, named by whose it was and when it was saved. */
     fun backup(gameData: File, whose: String, saved: Long, zone: ZoneId = ZoneId.systemDefault()): File =
-        File(gameData, "$BACKUPS/$whose-${SAVED.format(Instant.ofEpochMilli(saved).atZone(zone))}.dat")
+        File(gameData, "$BACKUPS/$whose-${CloudSaves.formatBackupTime(saved, zone)}.dat")
 
     fun keep(gameData: File, library: File) {
-        val saved = library.lastModified()
-        val backup = backup(gameData, PHONE, saved)
-        library.copyTo(backup, overwrite = true)
-        backup.setLastModified(saved)
+        CloudSaves.copyBackup(library, backup(gameData, PHONE, library.lastModified()))
     }
 
     /**
