@@ -16,6 +16,8 @@ import app.pocketfoundry.core.game.Session
 import app.pocketfoundry.core.logs.GameResults
 import app.pocketfoundry.core.logs.Reports
 import app.pocketfoundry.core.saves.GameFilesProvider
+import app.pocketfoundry.core.steam.SteamPresence
+import app.pocketfoundry.core.steam.SteamState
 import app.pocketfoundry.core.system.GITHUB
 import app.pocketfoundry.core.system.Paths
 import app.pocketfoundry.core.system.Phone
@@ -70,12 +72,18 @@ class SettingsScreen(private val launcher: LauncherActivity) {
     private val fastStart = label(launcher, FAST_START, 15f)
     private val shareResultsLabel = label(launcher, "", 15f)
     private val driverDownloadsLabel = label(launcher, "", 15f)
+    private val steamStatusLabel = label(launcher, "", 15f)
     private val shareResults = checkBox(launcher, settings.shareResults == Consent.ON) { on ->
         settings.shareResults = if (on) Consent.ON else Consent.OFF
     }
     private val driverDownloads = checkBox(launcher, settings.driverDownloads == Consent.ON) { on ->
         if (on == (settings.driverDownloads == Consent.ON)) return@checkBox
         if (on) launcher.turnOnDriverDownloads() else settings.driverDownloads = Consent.OFF
+    }
+    private val steamStatus = checkBox(launcher, settings.showPlayingOnSteam) { on ->
+        if (SteamState.loaded?.account == null || on == settings.showPlayingOnSteam) return@checkBox
+        settings.showPlayingOnSteam = on
+        SteamPresence.onSettingChanged(launcher, on)
     }
     private val resolution = Dropdown(launcher, resolutionNames()) {
         x11.resolutionScale = x11.resolutionScales[it]
@@ -213,6 +221,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting(label(launcher, "", 15f).apply { text = withNote("Keep fast cores awake", "warmer, more battery", Factorio.FAINT) },
                 checkBox(launcher, settings.keepCoresAwake) { settings.keepCoresAwake = it }, controlHeight = SMALL_HEIGHT),
         checkSetting("Detailed logs", settings.detailedLogs) { settings.detailedLogs = it },
+        setting(steamStatusLabel, steamStatus, controlHeight = SMALL_HEIGHT),
         setting(driverDownloadsLabel, driverDownloads, controlHeight = SMALL_HEIGHT),
         setting(label(launcher, "", 15f).apply { text = withNote("Beta drivers", "newer versions, first", Factorio.FAINT) },
                 checkBox(launcher, settings.betaDrivers) { settings.betaDrivers = it }, controlHeight = SMALL_HEIGHT),
@@ -220,6 +229,19 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         setting("Privacy", link(launcher, "What's sent and kept", Reports.PRIVACY, 15f).apply {
             gravity = Gravity.CENTER_VERTICAL
         }, controlHeight = SMALL_HEIGHT))
+
+    private fun showSteamStatus() {
+        val loaded = SteamState.loaded
+        val account = loaded?.account
+        steamStatus.isEnabled = account != null
+        steamStatus.isChecked = account != null && settings.showPlayingOnSteam
+        val note = when {
+            account != null -> "as ${account.name} · clears after 5 min paused"
+            loaded == null -> "loading Steam account…"
+            else -> "sign in via Steam Cloud first"
+        }
+        steamStatusLabel.text = withNote("Show playing on Steam", note, Factorio.FAINT)
+    }
 
     private fun showDriverDownloads() {
         driverDownloadsLabel.text = withNote("Driver downloads",
@@ -329,6 +351,7 @@ class SettingsScreen(private val launcher: LauncherActivity) {
         credit.shown = !Session.inGame
         importAgain.isEnabled = !Session.inGame && idle
         driverDownloads.isChecked = settings.driverDownloads == Consent.ON
+        showSteamStatus()
         showDriverDownloads()
         shareResults.isChecked = settings.shareResults == Consent.ON
         showShareResults()
