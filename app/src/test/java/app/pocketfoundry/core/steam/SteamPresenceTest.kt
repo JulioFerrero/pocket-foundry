@@ -69,6 +69,126 @@ class SteamPresenceTest {
         assertEquals(true, link.closed)
     }
 
+    @Test fun `says goodbye before the connection closes`() {
+        for (end in listOf("quit", "long pause", "setting off")) {
+            val scheduler = FakeScheduler()
+            val log = ArrayList<String>()
+            val controller = PresenceController(
+                enabled = { true },
+                hasAccount = { true },
+                scheduler = scheduler,
+                connect = { cancel, _ ->
+                    cancel.onAsk { log += "connection cut" }
+                    object : PresenceController.Link {
+                        override fun showPlaying(appId: Int) {}
+                        override fun close(clearGame: Boolean) { log += "goodbye, clear=$clearGame" }
+                    }
+                },
+            )
+            controller.start()
+            when (end) {
+                "quit" -> controller.stop()
+                "long pause" -> { controller.pause(); scheduler.firePending() }
+                else -> controller.onSettingChanged(false)
+            }
+            assertEquals(end, listOf("goodbye, clear=true"), log)
+        }
+    }
+
+    @Test fun `quitting while it still connects cuts the attempt`() {
+        val waiting = ArrayList<() -> Unit>()
+        val scheduler = object : PresenceController.Scheduler {
+            override fun schedule(delayMs: Long, task: () -> Unit): () -> Unit = {}
+            override fun runAsync(task: () -> Unit) { waiting += task }
+        }
+        var asked: Cancel? = null
+        val link = FakeLink()
+        lateinit var controller: PresenceController
+        controller = PresenceController(
+            enabled = { true },
+            hasAccount = { true },
+            scheduler = scheduler,
+            connect = { cancel, _ ->
+                asked = cancel
+                controller.stop()
+                link
+            },
+        )
+        controller.start()
+        waiting.removeAt(0)()
+        assertEquals(true, asked?.asked)
+        assertEquals(emptyList<Int>(), link.played)
+        assertEquals(false, link.closed)
+    }
+
+    @Test fun `comes back after a drop or a failed start, waiting longer each time`() {
+        val scheduler = FakeScheduler()
+        val links = ArrayList<FakeLink>()
+        var events: PresenceController.Events? = null
+        var online = false
+        var connects = 0
+        val controller = PresenceController(
+            enabled = { true },
+            hasAccount = { true },
+            scheduler = scheduler,
+            retryMs = listOf(10L, 20L, 30L),
+            connect = { _, callbacks ->
+                connects++
+                events = callbacks
+                if (online) FakeLink().also { links += it } else null
+            },
+        )
+        controller.start()
+        assertEquals(10L, scheduler.lastDelay())
+        scheduler.firePending()
+        assertEquals(20L, scheduler.lastDelay())
+        online = true
+        scheduler.firePending()
+        assertEquals(3, connects)
+        assertEquals(listOf(FACTORIO), links.single().played)
+
+        events!!.onDisconnected("network")
+        assertEquals(false, links[0].closed)
+        assertEquals(30L, scheduler.lastDelay())
+        scheduler.firePending()
+        assertEquals(listOf(FACTORIO), links[1].played)
+
+        events!!.onDisconnected("network")
+        assertEquals(30L, scheduler.lastDelay())
+        controller.stop()
+        scheduler.firePending()
+        assertEquals(4, connects)
+    }
+
+    @Test fun `doesn't come back while another device plays or after signing out`() {
+        val scheduler = FakeScheduler()
+        var events: PresenceController.Events? = null
+        var signedIn = true
+        var connects = 0
+        val controller = PresenceController(
+            enabled = { true },
+            hasAccount = { signedIn },
+            scheduler = scheduler,
+            connect = { _, callbacks ->
+                connects++
+                events = callbacks
+                FakeLink()
+            },
+        )
+        controller.start()
+        events!!.onPlayingSessionState(true)
+        events!!.onDisconnected("after")
+        scheduler.firePending()
+        assertEquals(1, connects)
+
+        controller.start()
+        assertEquals(2, connects)
+        signedIn = false
+        events!!.onDisconnected("signed out")
+        scheduler.firePending()
+        assertEquals(2, connects)
+    }
+
     @Test fun `does not connect when disabled or signed out`() {
         var enabled = false
         var signedIn = true

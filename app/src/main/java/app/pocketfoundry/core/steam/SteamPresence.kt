@@ -6,6 +6,7 @@ import app.pocketfoundry.core.steam.CloudSaves.FACTORIO
 import app.pocketfoundry.core.system.Cancel
 import app.pocketfoundry.core.system.Settings
 import app.pocketfoundry.core.system.TAG
+import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.PlayingSessionStateCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
@@ -24,6 +25,7 @@ internal class PresenceController(
     private val hasAccount: () -> Boolean,
     private val scheduler: Scheduler,
     private val pauseClearMs: Long = SteamPresence.PAUSE_CLEAR_MS,
+    private val retryMs: List<Long> = SteamPresence.RETRY_MS,
     private val connect: (cancel: Cancel, events: Events) -> Link?,
 ) {
     interface Link {
@@ -55,12 +57,15 @@ internal class PresenceController(
     private var activeCancel: Cancel? = null
     private var activeLink: Link? = null
     private var cancelPauseClear: (() -> Unit)? = null
+    private var retries = 0
+    private var cancelRetry: (() -> Unit)? = null
 
     fun start() {
         synchronized(lock) {
             inGame = true
             paused = false
             blocked = false
+            retries = 0
             cancelPauseTimer()
             beginIfNeeded()
         }
@@ -80,6 +85,7 @@ internal class PresenceController(
         synchronized(lock) {
             if (!inGame) return
             paused = false
+            retries = 0
             cancelPauseTimer()
             beginIfNeeded()
         }
@@ -102,6 +108,7 @@ internal class PresenceController(
             if (!isEnabled) {
                 teardown(clearGame = true)
             } else {
+                retries = 0
                 if (!paused) beginIfNeeded()
                 null
             }
@@ -123,6 +130,7 @@ internal class PresenceController(
     private fun beginIfNeeded() {
         if (!inGame || paused || blocked || connecting || activeLink != null) return
         if (!enabled() || !hasAccount()) return
+        dropRetry()
         val gen = ++generation
         val cancel = Cancel()
         connecting = true
@@ -143,7 +151,7 @@ internal class PresenceController(
             override fun onDisconnected(reason: String) {
                 val toClose = synchronized(lock) {
                     if (gen != generation) return
-                    teardown(clearGame = false)
+                    teardown(clearGame = false).also { retryLater() }
                 }
                 closeAsync(toClose)
             }
@@ -156,6 +164,7 @@ internal class PresenceController(
                 } else if (link == null) {
                     connecting = false
                     activeCancel = null
+                    retryLater()
                     false
                 } else {
                     connecting = false
@@ -168,7 +177,7 @@ internal class PresenceController(
                 val ok = runCatching { link.showPlaying(FACTORIO) }.isSuccess
                 if (!ok) {
                     val toClose = synchronized(lock) {
-                        if (gen == generation) teardown(clearGame = false) else null
+                        if (gen == generation) teardown(clearGame = false).also { retryLater() } else null
                     }
                     closeAsync(toClose)
                 }
@@ -176,6 +185,21 @@ internal class PresenceController(
                 runCatching { link.close(clearGame = false) }
             }
         }
+    }
+
+    private fun retryLater() {
+        if (!inGame || paused || blocked || !enabled() || !hasAccount()) return
+        val delay = retryMs[retries.coerceAtMost(retryMs.lastIndex)]
+        retries++
+        val gen = generation
+        cancelRetry = scheduler.schedule(delay) {
+            synchronized(lock) { if (gen == generation) beginIfNeeded() }
+        }
+    }
+
+    private fun dropRetry() {
+        cancelRetry?.invoke()
+        cancelRetry = null
     }
 
     private fun cancelPauseTimer() {
@@ -187,13 +211,14 @@ internal class PresenceController(
     private fun teardown(clearGame: Boolean): Pair<Link, Boolean>? {
         generation++
         connecting = false
+        dropRetry()
         val clear = clearGame && shown && !blocked
         shown = false
         val cancel = activeCancel
         activeCancel = null
         val link = activeLink
         activeLink = null
-        cancel?.ask()
+        if (link == null) cancel?.ask()
         return link?.let { it to clear }
     }
 
@@ -205,6 +230,7 @@ internal class PresenceController(
 
 object SteamPresence {
     const val PAUSE_CLEAR_MS = 5 * 60_000L
+    val RETRY_MS = listOf(15_000L, 30_000L, 60_000L, 2 * 60_000L, 5 * 60_000L)
     private const val SESSION_STATE_WAIT_SECONDS = 5L
 
     private val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -281,7 +307,8 @@ object SteamPresence {
                 sessionState.complete(true)
                 if (active.get()) {
                     Log.i(TAG, "Steam presence logged off: ${cb.result}")
-                    events.onDisconnected("Steam logged off (${cb.result})")
+                    if (cb.result == EResult.LoggedInElsewhere) events.onPlayingSessionState(true)
+                    else events.onDisconnected("Steam logged off (${cb.result})")
                 }
             }
             conn.on(DisconnectedCallback::class.java) {
@@ -289,7 +316,7 @@ object SteamPresence {
                 sessionState.complete(true)
                 if (active.get()) events.onDisconnected("Steam closed the connection")
             }
-            val renewed = conn.logOn(account, state.loginId)
+            val renewed = conn.logOn(account, state.presenceLoginId)
             if (renewed !== account && !cancel.asked) {
                 state.account = renewed
                 state.save()

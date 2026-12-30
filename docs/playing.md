@@ -204,7 +204,8 @@ under its own name.
   imported one.
 - **Show playing on Steam:** off until you turn it on. When signed in via Steam Cloud, shows Factorio as playing (and
   Online) on your Steam profile while you play, skipping cleanly if another device is already playing a game. Clears
-  after 5 minutes paused in the background or when you quit.
+  after 5 minutes paused in the background or when you quit. If the connection drops, it comes back by itself within a
+  few minutes.
 - **Controls:** the gamepad, or [Mouse & keys](#mouse--keys), for the next game.
 - Pausing in the background, and vibration.
 
