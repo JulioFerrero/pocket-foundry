@@ -74,7 +74,7 @@ class SteamConnection(cancel: Cancel? = null) : Closeable {
         thread(name = "pocketfoundry-steam", isDaemon = true) {
             try {
                 while (open) callbacks.runWaitCallbacks(500)
-            } catch (e: CancellationException) {
+            } catch (e: Exception) {
                 if (open) throw e
             }
         }
