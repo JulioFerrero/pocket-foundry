@@ -12,6 +12,27 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 class CloudAchievementsTest {
+    private fun progress(vararg version: Int, size: Int = 100): File =
+        File.createTempFile("achievements", ".dat").apply {
+            deleteOnExit()
+            writeBytes(ByteArray(size).also { bytes ->
+                version.forEachIndexed { at, part ->
+                    bytes[at * 2] = part.toByte()
+                    bytes[at * 2 + 1] = (part shr 8).toByte()
+                }
+            })
+        }
+
+    @Test fun `progress from an older Factorio or a smaller file was started over`() {
+        val synced = progress(2, 1, 24, 0)
+        assertTrue(CloudAchievements.startedOver(progress(2, 1, 23, 0, size = 500), synced))
+        assertTrue(CloudAchievements.startedOver(progress(2, 1, 24, 0, size = 60), synced))
+        assertTrue(CloudAchievements.startedOver(progress(2, size = 3), synced))
+        assertFalse(CloudAchievements.startedOver(progress(2, 1, 24, 0, size = 100), synced))
+        assertFalse(CloudAchievements.startedOver(progress(2, 1, 25, 0, size = 140), synced))
+        assertFalse(CloudAchievements.startedOver(progress(2, 1, 256, 0), synced))
+    }
+
     @Test fun `achievement file names come from Steam remote storage root or remote folder`() {
         assertEquals("achievements.dat", CloudAchievements.localName("achievements.dat"))
         assertEquals("achievements.dat", CloudAchievements.localName("ACHIEVEMENTS.DAT"))

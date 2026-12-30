@@ -77,17 +77,6 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
      */
     fun run(picks: Map<String, Pick>, limit: Long?, onProgress: (String, Float?) -> Unit): Result {
         val syncAchievements = achievementsQueue != null
-        val achievements = achievementsQueue?.let { queue ->
-            if (AchievementQueue.read(queue).isNotEmpty()) onProgress("Syncing Steam achievements", null)
-            val outcome = try {
-                AchievementSync.flushQueue(queue, steam, cancel)
-            } catch (e: Exception) {
-                if (cancel.asked || e is SteamOffline || e is SteamRefused) throw e
-                Log.w(TAG, "Steam achievement flush failed", e)
-                AchievementSync.Outcome(emptyList(), warning = "Couldn't unlock Steam achievements (${e.message ?: "error"}).")
-            }
-            outcome.also(SteamAchievementBridge::logOutcome)
-        } ?: AchievementSync.Outcome(emptyList())
         onProgress("Checking Steam Cloud", null)
         val list = AppFileChangeList(call(service.getAppFileChangelist(
             CCloud_GetAppFileChangelist_Request.newBuilder().setAppid(FACTORIO).setSyncedChangeNumber(0).build()
@@ -187,7 +176,9 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                     val localFile = File(gameData, fileName).takeIf { it.isFile }
                     if (cloudFile == null && localFile == null) continue
                     val phoneSha = localFile?.let(::sha)
-                    when (CloudSaves.step(cloudFile?.sha, phoneSha, state.synced[key])) {
+                    val step = CloudSaves.step(cloudFile?.sha, phoneSha, state.synced[key])
+                    val startedOver = step == Step.PUT && cloudFile != null && startedOver(localFile!!, cloudFile, gameData)
+                    when (if (startedOver) Step.BOTH_CHANGED else step) {
                         Step.GET -> get += cloudFile!! to File(gameData, fileName)
                         Step.SAME -> if (cloudFile != null) state.synced[key] = cloudFile.sha
                         Step.PUT -> put += Put(
@@ -263,9 +254,32 @@ class CloudSync(private val steam: SteamConnection, private val state: SteamStat
                 download(save, target) { moved -> onProgress("Downloading ${save.title}", (done + moved) / total) }
                 done += save.size
             }
+            val achievements = achievementsQueue?.let { unlock(it, onProgress) } ?: AchievementSync.Outcome(emptyList())
             return Result(get.map { it.first.title }, sent.map { it.title }, later, achievements.unlocked, achievements.warning)
         } finally {
             tempUploads.forEach { it.delete() }
+        }
+    }
+
+    private fun unlock(queue: File, onProgress: (String, Float?) -> Unit): AchievementSync.Outcome {
+        if (AchievementQueue.read(queue).isNotEmpty()) onProgress("Syncing Steam achievements", null)
+        val outcome = try {
+            AchievementSync.flushQueue(queue, steam, cancel)
+        } catch (e: Exception) {
+            if (cancel.asked) throw e
+            Log.w(TAG, "Steam achievement flush failed", e)
+            AchievementSync.Outcome(emptyList(), warning = "Couldn't unlock Steam achievements (${e.message ?: "error"}).")
+        }
+        return outcome.also(SteamAchievementBridge::logOutcome)
+    }
+
+    private fun startedOver(phone: File, cloud: CloudSave, gameData: File): Boolean {
+        val steams = File.createTempFile(PART, ".dat", gameData)
+        return try {
+            bring(cloud, steams) {}
+            CloudAchievements.startedOver(phone, steams)
+        } finally {
+            steams.delete()
         }
     }
 

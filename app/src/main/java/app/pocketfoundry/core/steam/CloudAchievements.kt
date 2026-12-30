@@ -1,5 +1,6 @@
 package app.pocketfoundry.core.steam
 
+import java.io.DataInputStream
 import java.io.File
 import java.time.ZoneId
 import java.util.Locale
@@ -18,6 +19,7 @@ object CloudAchievements {
     const val MODDED_TITLE = "Modded achievements"
 
     const val BACKUPS = "achievement-backups"
+    private const val VERSION_BYTES = 8
 
     /** Returns [FILE] or [MODDED_FILE] if Steam Cloud [path] is a Factorio achievement file, or null otherwise. */
     fun localName(path: String): String? = when (CloudSaves.remoteName(path)) {
@@ -37,6 +39,20 @@ object CloudAchievements {
     /** Existing achievement files in Factorio's write-data directory. */
     fun localFiles(gameData: File): List<File> =
         FILES.map { File(gameData, it) }.filter { it.isFile }
+
+    fun startedOver(phone: File, synced: File): Boolean {
+        val phoneVersion = version(phone) ?: return true
+        val syncedVersion = version(synced) ?: return false
+        return phoneVersion < syncedVersion || phone.length() < synced.length()
+    }
+
+    private fun version(file: File): Long? = file.inputStream().use { input ->
+        val bytes = ByteArray(VERSION_BYTES)
+        if (DataInputStream(input).runCatching { readFully(bytes) }.isFailure) return null
+        (0 until VERSION_BYTES step 2).fold(0L) { version, at ->
+            (version shl 16) or ((bytes[at + 1].toLong() and 0xFF) shl 8) or (bytes[at].toLong() and 0xFF)
+        }
+    }
 
     /** Where the achievement file the player didn't pick is kept, named by file, owner, and timestamp. */
     fun backup(
